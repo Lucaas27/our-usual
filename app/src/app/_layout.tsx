@@ -8,7 +8,9 @@ import {
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
+import { AppState } from "react-native";
 import { clearLeftoverPhotos } from "../photos";
+import { reloadPlaces, today } from "../places";
 import { ThemeProvider, useTheme } from "../theme";
 
 // A link straight to another screen still gets the list behind it.
@@ -46,6 +48,17 @@ export default function RootLayout() {
   const ready = loaded || error !== null;
 
   useEffect(clearLeftoverPhotos, []);
+
+  // Opened again on another day, the lists would still say "Today" for an earlier visit.
+  useEffect(() => {
+    let shown = today();
+    const back = AppState.addEventListener("change", (state) => {
+      if (state !== "active" || today() === shown) return;
+      shown = today();
+      reloadPlaces();
+    });
+    return () => back.remove();
+  }, []);
 
   useEffect(() => {
     if (ready) SplashScreen.hide();

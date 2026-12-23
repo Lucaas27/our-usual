@@ -16,7 +16,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { deletePhoto, maxPhotos, preparePhoto } from "../photos";
+import { clearOriginals, deletePhoto, maxPhotos, preparePhoto } from "../photos";
 import { useTheme } from "../theme";
 import { Button } from "./button";
 import { Text } from "./text";
@@ -85,6 +85,7 @@ export function useDraftPhotos() {
       }
     } catch (error) {
       console.error(error);
+      clearOriginals();
       setProblem("failed");
     } finally {
       setAdding(false);

@@ -55,11 +55,20 @@ const calm = (text: string) =>
 
 /** The street and town. The postcode stands in when there is no street. */
 export function toAddress({ street, town, postcode }: OverturePlace) {
-  const first = calm(tidy(street));
+  // Some arrive wrapped in quote marks.
+  const first = calm(tidy((street ?? "").replaceAll('"', "")));
   const second = calm(tidy(town));
   if (!first) return [second, tidy(postcode).toUpperCase()].filter(Boolean).join(", ");
-  const repeats = first.toLowerCase().includes(second.toLowerCase());
-  return repeats ? first : `${first}, ${second}`;
+  return !second || saysTown(first, second) ? first : `${first}, ${second}`;
+}
+
+const postcodeAtEnd = /,?\s+[a-z]{1,2}\d[a-z\d]?\s*\d[a-z]{2}$/;
+
+/** As its own part or at the end. "Bath Road" isn't the town of Bath, nor "Canterbury" Bury. */
+function saysTown(street: string, town: string) {
+  const wanted = town.toLowerCase();
+  const written = street.toLowerCase().replace(postcodeAtEnd, "");
+  return written.endsWith(` ${wanted}`) || written.split(/,\s*/).includes(wanted);
 }
 
 const round = (value: number, places: number) => Number(value.toFixed(places));

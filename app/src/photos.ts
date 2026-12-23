@@ -45,13 +45,35 @@ export async function preparePhoto(original: string) {
 /** Copies prepared photos in beside the visits, then saves. If either fails, the copies go too. */
 export function keepPhotos(uris: string[], save: (names: string[]) => void) {
   const copies = uris.map((uri) => new File(folder(), new File(uri).name));
+  // Only these may be deleted. A file that was already there belongs to a saved visit.
+  const made: File[] = [];
   try {
     if (uris.length > 0) folder().create({ intermediates: true, idempotent: true });
-    copies.forEach((copy, index) => new File(uris[index]!).copySync(copy));
+    copies.forEach((copy, index) => {
+      new File(uris[index]!).copySync(copy);
+      made.push(copy);
+    });
     save(copies.map(({ name }) => name));
   } catch (error) {
-    for (const { uri } of copies) deletePhoto(uri);
+    for (const { uri } of made) deletePhoto(uri);
     throw error;
+  }
+}
+
+/**
+ * Clears the originals the phone copied for us. When it can't read one of several, it gives us
+ * none of their addresses, though the copies are there with their location inside.
+ */
+export function clearOriginals() {
+  clearCache("ImagePicker");
+}
+
+function clearCache(name: "ImagePicker" | "ImageManipulator") {
+  try {
+    const drafts = new Directory(Paths.cache, name);
+    if (drafts.exists) drafts.delete();
+  } catch (error) {
+    console.error(error);
   }
 }
 
@@ -64,11 +86,9 @@ export function clearLeftoverPhotos() {
     if (folder().exists) {
       for (const item of folder().list()) if (!saved.has(item.name)) item.delete();
     }
-    for (const name of ["ImagePicker", "ImageManipulator"]) {
-      const drafts = new Directory(Paths.cache, name);
-      if (drafts.exists) drafts.delete();
-    }
   } catch (error) {
     console.error(error);
   }
+  clearCache("ImagePicker");
+  clearCache("ImageManipulator");
 }

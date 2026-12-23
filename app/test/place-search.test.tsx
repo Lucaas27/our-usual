@@ -289,6 +289,49 @@ it("can put a pin where you are, after you tap to go there", async () => {
   expect(db.getAllSync("SELECT longitude, latitude FROM places")).toEqual([here]);
 });
 
+it("won't let a pin land by mistake after the map fails and is tried again", async () => {
+  await open("/log");
+  await press("Add a place by hand");
+  await press("Add a pin");
+  await moveMapTo(manchester, false);
+  await moveMapTo(here);
+  await fireEvent(screen.getByTestId("map"), "onDidFailLoadingMap", { nativeEvent: null });
+  await press("Try again");
+  await moveMapTo({ longitude: 0, latitude: 0 }, false);
+  await moveMapTo(manchester, false);
+  expect(screen.getByRole("button", { name: "Move the map to the place" })).toBeDisabled();
+});
+
+it("still offers your location after you choose an area first", async () => {
+  await open("/log");
+  await press("Choose area");
+  await moveMapTo({ longitude: -1.55, latitude: 53.8 });
+  await press("Look for places here");
+  expect(await screen.findByText("Places in the area you chose")).toBeOnTheScreen();
+  await press("Use my location");
+  expect(await screen.findByText("Places near you")).toBeOnTheScreen();
+});
+
+it("offers Settings for a chosen area when location is off", async () => {
+  const settings = jest.spyOn(Linking, "openSettings").mockResolvedValue();
+  checked.mockResolvedValue(permission(false, false));
+  await open("/log");
+  await press("Change area");
+  await moveMapTo(here);
+  await press("Look for places here");
+  await press("Turn on location");
+  expect(settings).toHaveBeenCalled();
+});
+
+it("gives no distances when the phone only knows roughly where you are", async () => {
+  nearby();
+  current.mockImplementation(async () => at({ ...here, accuracy: 5000 } as Position));
+  places = [row("Test Café", "1 Example St", metresNorth(250))];
+  await open("/log");
+  expect(await screen.findByText("Coffee, 1 Example St")).toBeOnTheScreen();
+  expect(screen.getByText("Places near you")).toBeOnTheScreen();
+});
+
 it("reaches the credits from the search and from the map", async () => {
   await open("/log");
   await fireEvent.press(await screen.findByRole("link", { name: /See credits/ }));

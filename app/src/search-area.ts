@@ -5,6 +5,7 @@ import {
   getLastKnownPositionAsync,
   requestForegroundPermissionsAsync,
 } from "expo-location";
+import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import type { Position } from "./squares";
@@ -15,7 +16,15 @@ import type { Position } from "./squares";
 
 export const manchester: Position = { longitude: -2.2426, latitude: 53.4808 };
 
-export type Area = { around: "you" | "chosen" | "Manchester"; position: Position };
+/** `rough` when the phone may be far out, as it is with Precise Location turned off. */
+type Whereabouts = Position & { rough: boolean };
+
+export type Area = {
+  around: "you" | "chosen" | "Manchester";
+  position: Position;
+  /** Distances from here would be wrong. */
+  rough?: boolean;
+};
 
 /** The area last chosen on the map, until the app closes. */
 let chosen: Position | undefined;
@@ -30,8 +39,10 @@ export function forgetChosenArea() {
 const fallback = (): Area =>
   chosen ? { around: "chosen", position: chosen } : { around: "Manchester", position: manchester };
 
-export async function whereYouAre(): Promise<Position> {
-  const recent = await getLastKnownPositionAsync({ maxAge: 60_000, requiredAccuracy: 200 });
+const closeEnough = 200;
+
+export async function whereYouAre(): Promise<Whereabouts> {
+  const recent = await getLastKnownPositionAsync({ maxAge: 60_000, requiredAccuracy: closeEnough });
   const { coords } =
     recent ??
     (await Promise.race([
@@ -40,7 +51,11 @@ export async function whereYouAre(): Promise<Position> {
         setTimeout(() => reject(new Error("No position in time")), 10_000);
       }),
     ]));
-  return { longitude: coords.longitude, latitude: coords.latitude };
+  return {
+    longitude: coords.longitude,
+    latitude: coords.latitude,
+    rough: (coords.accuracy ?? 0) > closeEnough,
+  };
 }
 
 /**
@@ -57,7 +72,8 @@ async function findArea(ask: boolean): Promise<Found> {
       ? requestForegroundPermissionsAsync()
       : getForegroundPermissionsAsync());
     if (!granted) return { location: canAskAgain && !ask ? "ask" : "off", area: fallback() };
-    return { location: "on", area: { around: "you", position: await whereYouAre() } };
+    const { rough, ...position } = await whereYouAre();
+    return { location: "on", area: { around: "you", position, rough } };
   } catch {
     return { location: "failed", area: fallback() };
   }
@@ -113,18 +129,27 @@ export function useSearchArea() {
 /** Whether a map may show where you are. It never asks. */
 export function useLocationAllowed() {
   const [allowed, setAllowed] = useState(false);
-  useEffect(() => {
-    let open = true;
-    getForegroundPermissionsAsync().then(
-      ({ granted }) => {
-        if (open) setAllowed(granted);
-      },
-      () => undefined,
-    );
-    return () => {
-      open = false;
-    };
-  }, []);
+  // Checked again on coming back, because another screen or Settings may have changed it.
+  useFocusEffect(
+    useCallback(() => {
+      let open = true;
+      const check = () =>
+        void getForegroundPermissionsAsync().then(
+          ({ granted }) => {
+            if (open) setAllowed(granted);
+          },
+          () => undefined,
+        );
+      check();
+      const back = AppState.addEventListener("change", (state) => {
+        if (state === "active") check();
+      });
+      return () => {
+        open = false;
+        back.remove();
+      };
+    }, []),
+  );
   return allowed;
 }
 

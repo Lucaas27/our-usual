@@ -1,6 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import * as Location from "expo-location";
 import { renderRouter } from "expo-router/testing-library";
+import { AppState } from "react-native";
 import { db } from "../src/db";
 import { type PlaceInfo, reloadPlaces, saveVisit, saveWant } from "../src/places";
 
@@ -127,6 +128,33 @@ it("goes to where you are only when you tap the button", async () => {
 it("has no button to go to you when location isn't allowed", async () => {
   await openMap();
   expect(screen.queryByRole("button", { name: "Go to my location" })).toBeNull();
+});
+
+it("shows you after location is allowed on another screen, or in Settings", async () => {
+  const listen = jest.spyOn(AppState, "addEventListener");
+  const back = () =>
+    act(async () => {
+      for (const [, change] of listen.mock.calls) void change("active");
+    });
+  await openMap();
+  await press("Log a visit");
+  allowLocation();
+  await press("Close");
+  expect(await screen.findByRole("button", { name: "Go to my location" })).toBeOnTheScreen();
+  jest
+    .mocked(Location.getForegroundPermissionsAsync)
+    .mockResolvedValue({ granted: false } as Location.LocationPermissionResponse);
+  await back();
+  expect(screen.queryByRole("button", { name: "Go to my location" })).toBeNull();
+});
+
+it("stays zoomed out when the phone only knows roughly where you are", async () => {
+  allowLocation();
+  lastKnown.mockResolvedValue(null);
+  current.mockResolvedValue({ coords: { ...leeds.coords, accuracy: 5000 } } as typeof leeds);
+  await openMap();
+  await press("Go to my location");
+  expect(easeTo).toHaveBeenCalledWith(expect.objectContaining({ zoom: 11 }));
 });
 
 it("says so when it can't find you, and lets you try again", async () => {

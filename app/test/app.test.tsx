@@ -1,6 +1,6 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
-import { Alert } from "react-native";
+import { Alert, AppState } from "react-native";
 import { db } from "../src/db";
 import { reloadPlaces, saveVisit, saveWant } from "../src/places";
 
@@ -159,4 +159,18 @@ it("removes a place you want to try only after you confirm", async () => {
   expect(screen).toHavePathname("/");
   expect(screen.getByText("Where do you want to go next?")).toBeOnTheScreen();
   expect(db.getAllSync("SELECT * FROM places")).toEqual([]);
+});
+
+it("stops saying Today when the app comes back on another day", async () => {
+  const listen = jest.spyOn(AppState, "addEventListener");
+  saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6 });
+  await open("/");
+  expect(await screen.findByText("Coffee, Today")).toBeOnTheScreen();
+  const tomorrow = Date.now() + 24 * 60 * 60 * 1000;
+  jest.useFakeTimers({ now: tomorrow, doNotFake: ["setTimeout", "setInterval", "setImmediate"] });
+  await act(async () => {
+    for (const [, back] of listen.mock.calls) void back("active");
+  });
+  jest.useRealTimers();
+  expect(screen.queryByText("Coffee, Today")).toBeNull();
 });

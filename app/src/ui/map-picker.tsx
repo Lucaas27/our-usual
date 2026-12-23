@@ -68,6 +68,11 @@ function Picker({ title, hint, action, start, zoom, moveFirst, onPick, onClose }
         <BaseMap
           start={{ center: [start.longitude, start.latitude], zoom }}
           onFailed={setFailed}
+          onRetry={() => {
+            centre.current = start;
+            opened.current = false;
+            setMoved(false);
+          }}
           onMove={({ nativeEvent }) => {
             const [longitude, latitude] = nativeEvent.center;
             centre.current = { longitude, latitude };
