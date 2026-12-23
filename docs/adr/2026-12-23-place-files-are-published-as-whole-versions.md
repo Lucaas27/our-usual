@@ -6,6 +6,7 @@
 - A published file is never changed or replaced. A fix is a new version.
 - Older versions are kept, so going back means moving the pointer.
 - Our own server hands the files out. The bucket itself isn't public.
+- The server keeps no record of which square was asked for, because that says roughly where someone is. Cloudflare's own request logs, traces and issue reports stay off for the whole server, since they can't be turned off for one address. Our own error logs stay on, but a failed square isn't logged at all.
 
 ## Why
 

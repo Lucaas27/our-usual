@@ -29,10 +29,20 @@ places.get("/:version/:square", async (c) => {
 		return c.json({ error: "invalid_square" }, 400);
 	}
 
-	const folder = `versions/${version}`;
-	const file = await c.env.PLACES.get(`${folder}/${square}.json`);
+	try {
+		return await readSquare(c.env.PLACES, `versions/${version}`, square);
+	} catch {
+		// Nothing is logged, not even the error: Cloudflare may add the request's address to a log
+		// line, and it says where someone is. If the bucket is down, /current fails too and is logged.
+		return c.json({ error: "server_error" }, 500, { "Cache-Control": "no-store" });
+	}
+});
+
+async function readSquare(bucket: R2Bucket, folder: string, square: string) {
+	const file = await bucket.get(`${folder}/${square}.json`);
 	if (file) {
-		return new Response(file.body, {
+		// Read in full first, so a failure halfway is caught above. The largest is about 250 KB.
+		return new Response(await file.arrayBuffer(), {
 			headers: {
 				"Content-Type": "application/json",
 				"Content-Encoding": "gzip",
@@ -44,11 +54,14 @@ places.get("/:version/:square", async (c) => {
 	}
 
 	// Sea and moorland have no file. That's an answer worth keeping, but only for a real version.
-	if (!(await c.env.PLACES.head(`${folder}/about.json`))) {
-		return c.json({ error: "unknown_version" }, 404, { "Cache-Control": "no-store" });
+	if (!(await bucket.head(`${folder}/about.json`))) {
+		return Response.json(
+			{ error: "unknown_version" },
+			{ status: 404, headers: { "Cache-Control": "no-store" } },
+		);
 	}
-	return c.json({ places: [] }, 200, { "Cache-Control": forGood });
-});
+	return Response.json({ places: [] }, { headers: { "Cache-Control": forGood } });
+}
 
 /** A column and a row of the map's grid, which has 8,192 of each. See app/src/squares.ts. */
 function isSquare(name: string) {

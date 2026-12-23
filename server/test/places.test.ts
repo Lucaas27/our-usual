@@ -1,5 +1,6 @@
 import { env, exports } from "cloudflare:workers";
-import { beforeEach, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import app from "../src/index.ts";
 
 const version = "2026-12-23-1015";
 const square = { places: [["made-up", "Test Café", "Coffee", "1 Example St", -2.2, 53.4, 0.9]] };
@@ -11,6 +12,10 @@ async function gzip(text: string) {
 	const body = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
 	return new Response(body).arrayBuffer();
 }
+
+afterEach(() => {
+	vi.restoreAllMocks();
+});
 
 beforeEach(async () => {
 	const about = JSON.stringify({ version });
@@ -66,4 +71,26 @@ it.each(["8192-1", "4045", "-1-5", "04045-2651", "about", "4045-2651.json", "..%
 it("can't be written to", async () => {
 	const response = await ask(`${version}/4045-2651`, { method: "PUT", body: "{}" });
 	expect(response.status).toBe(404);
+});
+
+it("logs nothing when a square fails, because its address says where someone is", async () => {
+	const logs = (["log", "info", "warn", "error", "debug"] as const).map((level) =>
+		vi.spyOn(console, level).mockImplementation(() => undefined),
+	);
+	vi.spyOn(env.PLACES, "get").mockRejectedValue(new Error("no such luck with 4045-2651"));
+	const response = await app.request(`/places/${version}/4045-2651`, {}, env);
+	expect(response.status).toBe(500);
+	expect(response.headers.get("Cache-Control")).toBe("no-store");
+	expect(await response.json()).toEqual({ error: "server_error" });
+	for (const log of logs) {
+		expect(log).not.toHaveBeenCalled();
+	}
+});
+
+it("still logs a failure that says nothing about where anyone is", async () => {
+	const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+	vi.spyOn(env.PLACES, "get").mockRejectedValue(new Error("the bucket is down"));
+	const response = await app.request("/places/current", {}, env);
+	expect(response.status).toBe(500);
+	expect(log).toHaveBeenCalledOnce();
 });
