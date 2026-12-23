@@ -9,14 +9,15 @@ beforeEach(() => {
   reloadPlaces();
 });
 
-it("puts the best score first, then the most recent, and each place's newest visit first", async () => {
+it("puts the best average score first, then the most recent, and each place's newest visit first", async () => {
   saveVisit({ place: { name: "Old nine", kind: "Coffee" }, score: 9, visitedOn: "2026-01-01" });
   saveVisit({ place: { name: "New nine", kind: "Bakery" }, score: 9, visitedOn: "2026-02-01" });
   saveVisit({ place: { name: "Ten", kind: "Takeaway" }, score: 10, visitedOn: "2025-01-01" });
-  saveVisit({ place: { name: "Ten", kind: "Takeaway" }, score: 3, visitedOn: "2026-03-01" });
+  saveVisit({ place: { name: "Ten", kind: "Takeaway" }, score: 9, visitedOn: "2026-03-01" });
   const places = await saved();
   expect(places.map(({ name }) => name)).toEqual(["Ten", "New nine", "Old nine"]);
-  expect(places[0]?.visits.map(({ score }) => score)).toEqual([3, 10]);
+  expect(places[0]?.visits.map(({ score }) => score)).toEqual([9, 10]);
+  expect(places[0]?.score).toBe(9.5);
 });
 
 it("treats the same name in a different case as the same place", async () => {
@@ -24,7 +25,7 @@ it("treats the same name in a different case as the same place", async () => {
   saveVisit({ place: { name: " test CAFÉ ", kind: "Bakery" }, score: 7 });
   const places = await saved();
   expect(places).toHaveLength(1);
-  expect(places[0]).toMatchObject({ name: "Test Café", kind: "Coffee", bestScore: 7 });
+  expect(places[0]).toMatchObject({ name: "Test Café", kind: "Coffee", score: 6.5 });
 });
 
 it("saves nothing at all when part of a visit is refused", async () => {
