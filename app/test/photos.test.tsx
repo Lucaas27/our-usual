@@ -1,0 +1,200 @@
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { Directory, File, Paths } from "expo-file-system";
+import * as ImagePicker from "expo-image-picker";
+import { renderRouter } from "expo-router/testing-library";
+import { Alert, Linking } from "react-native";
+import { db } from "../src/db";
+import { clearLeftoverPhotos, photoUri } from "../src/photos";
+import { reloadPlaces, saveVisit } from "../src/places";
+
+const open = (initialUrl: string) => renderRouter("./src/app", { initialUrl });
+const press = async (name: string) => fireEvent.press(await screen.findByRole("button", { name }));
+const image = (name: string | RegExp) => screen.queryAllByRole("image", { name });
+
+const filesIn = (folder: Directory) =>
+  folder.exists ? (folder.list() as File[]).map((file) => file.textSync()).sort() : [];
+const savedFiles = () => filesIn(new Directory(Paths.document, "photos"));
+const temporaryFiles = () => [
+  ...filesIn(new Directory(Paths.cache, "ImagePicker")),
+  ...filesIn(new Directory(Paths.cache, "ImageManipulator")),
+];
+
+/** What the phone hands over: full-size copies in the app's temporary folder. */
+const picked = (...texts: string[]) => ({
+  canceled: false as const,
+  assets: texts.map((text) => {
+    const file = new File(Paths.cache, "ImagePicker", `${text}.heic`);
+    void file.write(text);
+    return { uri: file.uri, width: 4000, height: 3000 };
+  }),
+});
+const library = jest.mocked(ImagePicker.launchImageLibraryAsync);
+const camera = jest.mocked(ImagePicker.launchCameraAsync);
+const askForCamera = jest.mocked(ImagePicker.requestCameraPermissionsAsync);
+const cameraAnswer = (granted: boolean) =>
+  askForCamera.mockResolvedValue({ granted } as ImagePicker.CameraPermissionResponse);
+
+async function addFrom(choice: "Take a photo" | "Choose from library") {
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+  await press("Add photos");
+  const buttons = alert.mock.lastCall?.[2];
+  await act(async () => buttons?.find(({ text }) => text === choice)?.onPress?.());
+}
+
+const logAt = async (name: string) => {
+  saveVisit({ place: { name, kind: "Coffee" }, score: 6, visitedOn: "2026-01-02" });
+  await open("/");
+  await fireEvent.press(await screen.findByText(name));
+  await press("Log a visit");
+};
+
+beforeEach(() => {
+  db.execSync("DELETE FROM visits; DELETE FROM places;");
+  clearLeftoverPhotos();
+  reloadPlaces();
+  jest.spyOn(console, "error").mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.resetAllMocks();
+});
+
+it("saves the photos you add, without the one you remove, and shows them on the place's page", async () => {
+  await logAt("Test Café");
+  library.mockResolvedValue(picked("one", "two", "three"));
+  await addFrom("Choose from library");
+  await waitFor(() => expect(image(/^Photo/)).toHaveLength(3));
+  await press("Remove photo 2");
+  expect(image(/^Photo/)).toHaveLength(2);
+  await press("9");
+  await press("Save visit");
+
+  await waitFor(() => expect(screen.queryByText("How was it?")).toBeNull());
+  expect(image("Photo 1 of 2")).toHaveLength(1);
+  expect(screen.getByText("1 of 2", { includeHiddenElements: true })).toBeOnTheScreen();
+  expect(image(/from this visit/)).toHaveLength(2);
+  expect(savedFiles()).toEqual(["small one", "small three"]);
+  expect(temporaryFiles()).toEqual([]);
+});
+
+it("stops at 6 photos", async () => {
+  await open("/log");
+  library.mockResolvedValueOnce(picked("1", "2", "3", "4"));
+  await addFrom("Choose from library");
+  library.mockResolvedValueOnce(picked("5", "6", "7"));
+  await addFrom("Choose from library");
+  expect(library).toHaveBeenLastCalledWith(expect.objectContaining({ selectionLimit: 2 }));
+  await waitFor(() => expect(image(/^Photo/)).toHaveLength(6));
+  expect(screen.queryByRole("button", { name: "Add photos" })).toBeNull();
+  expect(temporaryFiles()).toHaveLength(6);
+});
+
+it("leaves no files when you close without saving", async () => {
+  await logAt("Test Café");
+  library.mockResolvedValue(picked("one"));
+  await addFrom("Choose from library");
+  await waitFor(() => expect(image(/^Photo/)).toHaveLength(1));
+  await press("Close");
+  await waitFor(() => expect(temporaryFiles()).toEqual([]));
+  expect(savedFiles()).toEqual([]);
+});
+
+it("leaves no files when photos arrive after you've closed the screen", async () => {
+  await logAt("Test Café");
+  let arrive: (photos: ReturnType<typeof picked>) => void = () => undefined;
+  library.mockReturnValue(new Promise((resolve) => (arrive = resolve)));
+  await addFrom("Choose from library");
+  await press("Close");
+  await act(async () => arrive(picked("late")));
+  await waitFor(() => expect(temporaryFiles()).toEqual([]));
+});
+
+it("keeps neither the visit nor its photos when saving fails, and lets you try again", async () => {
+  await logAt("Test Café");
+  library.mockResolvedValue(picked("one"));
+  await addFrom("Choose from library");
+  await waitFor(() => expect(image(/^Photo/)).toHaveLength(1));
+  await press("8");
+  const run = db.runSync.bind(db);
+  const refuse = jest.spyOn(db, "runSync").mockImplementation(((sql: string, values: []) => {
+    if (sql.includes("INTO photos")) throw new Error("disk full");
+    return run(sql, values);
+  }) as typeof db.runSync);
+  await press("Save visit");
+  expect(screen.getByText(/That didn’t save/)).toBeOnTheScreen();
+  expect(savedFiles()).toEqual([]);
+  expect(db.getAllSync("SELECT * FROM visits")).toHaveLength(1);
+
+  refuse.mockRestore();
+  await press("Save visit");
+  await waitFor(() => expect(savedFiles()).toEqual(["small one"]));
+  expect(db.getAllSync("SELECT * FROM visits")).toHaveLength(2);
+});
+
+it("saves nothing when a photo's file has gone", () => {
+  expect(() =>
+    saveVisit({
+      place: { name: "Test Café", kind: "Coffee" },
+      score: 6,
+      photos: [new File(Paths.cache, "gone.jpg").uri],
+    }),
+  ).toThrow("ENOENT");
+  expect(db.getAllSync("SELECT * FROM places")).toEqual([]);
+});
+
+it("explains when the camera isn't allowed, and opens Settings", async () => {
+  const settings = jest.spyOn(Linking, "openSettings").mockResolvedValue();
+  await open("/log");
+  cameraAnswer(false);
+  await addFrom("Take a photo");
+  expect(screen.getByText(/isn’t allowed to use the camera/)).toBeOnTheScreen();
+  expect(camera).not.toHaveBeenCalled();
+  await press("Open Settings");
+  expect(settings).toHaveBeenCalled();
+
+  cameraAnswer(true);
+  camera.mockResolvedValue(picked("snap"));
+  await addFrom("Take a photo");
+  await waitFor(() => expect(image(/^Photo/)).toHaveLength(1));
+  expect(screen.queryByText(/isn’t allowed to use the camera/)).toBeNull();
+});
+
+it("keeps the good photos when one can't be read", async () => {
+  await open("/log");
+  library.mockResolvedValue(picked("broken", "good"));
+  await addFrom("Choose from library");
+  await waitFor(() => expect(image(/^Photo/)).toHaveLength(1));
+  expect(screen.getByText(/Some photos couldn’t be added/)).toBeOnTheScreen();
+  expect(temporaryFiles()).toEqual(["small good"]);
+});
+
+it("pictures a place with the first photo from its highest-scored visit that has one", async () => {
+  const visit = (score: number, ...photos: string[]) =>
+    saveVisit({
+      place: { name: "Test Café", kind: "Coffee" },
+      score,
+      photos: picked(...photos).assets.map(({ uri }) => uri),
+    });
+  visit(10);
+  visit(8, "best", "second");
+  visit(5, "worse");
+  await open("/");
+  await screen.findByText("Test Café");
+  const pictures = screen.root!.queryAll(({ type }) => type === "Image", {
+    includeSelf: false,
+  });
+  expect(pictures.map(({ props }) => props.source)).toEqual([{ uri: photoUri("best.heic") }]);
+});
+
+it("clears files left by a visit that was never saved, and keeps the saved ones", () => {
+  saveVisit({
+    place: { name: "Test Café", kind: "Coffee" },
+    score: 6,
+    photos: [picked("saved").assets[0]!.uri],
+  });
+  void new File(Paths.document, "photos", "orphan.jpg").write("orphan");
+  clearLeftoverPhotos();
+  expect(savedFiles()).toEqual(["saved"]);
+  expect(temporaryFiles()).toEqual([]);
+});

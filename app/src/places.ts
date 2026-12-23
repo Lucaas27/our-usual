@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { db } from "./db";
+import { keepPhotos } from "./photos";
 
 export const kinds = ["Coffee", "Restaurant", "Pub or bar", "Bakery", "Takeaway"] as const;
 export type Kind = (typeof kinds)[number];
@@ -13,6 +14,8 @@ export type Visit = {
   had?: string;
   pricePence?: number;
   note?: string;
+  /** File names, in the order they were added. */
+  photos: string[];
 };
 
 export type Place = {
@@ -25,9 +28,11 @@ export type Place = {
   visits: [Visit, ...Visit[]];
 };
 
-export type NewVisit = Omit<Visit, "id" | "visitedOn"> & {
+export type NewVisit = Omit<Visit, "id" | "visitedOn" | "photos"> & {
   place: { name: string; kind: Kind };
   visitedOn?: string;
+  /** Where the prepared photos are now. They are copied, not moved. */
+  photos?: string[];
 };
 
 type Row = {
@@ -43,7 +48,7 @@ type Row = {
   note: string | null;
 };
 
-const toVisit = (row: Row): Visit => ({
+const toVisit = (row: Row, photos: string[] = []): Visit => ({
   id: row.id,
   visitedOn: row.visited_on,
   score: row.score,
@@ -51,6 +56,7 @@ const toVisit = (row: Row): Visit => ({
   had: row.had ?? undefined,
   pricePence: row.price_pence ?? undefined,
   note: row.note ?? undefined,
+  photos,
 });
 
 const average = (scores: number[]) =>
@@ -63,18 +69,24 @@ function readPlaces(): Place[] {
      FROM visits JOIN places ON places.id = visits.place_id
      ORDER BY visited_on DESC, visits.created_at DESC, visits.rowid DESC`,
   );
+  const photos = new Map<string, string[]>();
+  for (const { visit_id, file } of db.getAllSync<{ visit_id: string; file: string }>(
+    "SELECT visit_id, file FROM photos ORDER BY position",
+  )) {
+    photos.set(visit_id, [...(photos.get(visit_id) ?? []), file]);
+  }
   const found = new Map<string, Place>();
   for (const row of rows) {
     const place = found.get(row.place_id);
     if (place) {
-      place.visits.push(toVisit(row));
+      place.visits.push(toVisit(row, photos.get(row.id)));
     } else {
       found.set(row.place_id, {
         id: row.place_id,
         name: row.name,
         kind: row.kind,
         score: row.score,
-        visits: [toVisit(row)],
+        visits: [toVisit(row, photos.get(row.id))],
       });
     }
   }
@@ -100,15 +112,25 @@ export const usePlaces = () =>
     () => places,
   );
 
+/** A place's photos, those from its highest-scored visit first. */
+export const photosOf = (place: Place) =>
+  [...place.visits].sort((a, b) => b.score - a.score).flatMap(({ photos }) => photos);
+
 export const sameName = (a: string, b: string) =>
   a.trim().toLocaleLowerCase("en-GB") === b.trim().toLocaleLowerCase("en-GB");
 
 const newId = () => db.getAllSync<{ id: string }>("SELECT lower(hex(randomblob(16))) AS id")[0]!.id;
 
-/** Saves on this phone. A name already on the list adds a visit to that place. */
+/** Saves on this phone, with its photos or not at all. A name already on the list adds a visit to that place. */
 export function saveVisit(visit: NewVisit) {
+  keepPhotos(visit.photos ?? [], (files) => insertVisit(visit, files));
+  reloadPlaces();
+}
+
+function insertVisit(visit: NewVisit, files: string[]) {
   const known = places.find((place) => sameName(place.name, visit.place.name));
   const placeId = known?.id ?? newId();
+  const visitId = newId();
   db.withTransactionSync(() => {
     if (!known) {
       db.runSync("INSERT INTO places (id, name, kind) VALUES (?, ?, ?)", [
@@ -121,7 +143,7 @@ export function saveVisit(visit: NewVisit) {
       `INSERT INTO visits (id, place_id, visited_on, score, would_go_back, had, price_pence, note)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        newId(),
+        visitId,
         placeId,
         visit.visitedOn ?? today(),
         visit.score,
@@ -131,8 +153,14 @@ export function saveVisit(visit: NewVisit) {
         visit.note?.trim() || null,
       ],
     );
+    files.forEach((file, position) =>
+      db.runSync("INSERT INTO photos (file, visit_id, position) VALUES (?, ?, ?)", [
+        file,
+        visitId,
+        position,
+      ]),
+    );
   });
-  reloadPlaces();
 }
 
 /** Today where the phone is, not in UTC, so a late dinner keeps its own date. */
