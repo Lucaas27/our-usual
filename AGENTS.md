@@ -28,6 +28,13 @@ Our Usual is an iPhone-first app for logging the places you eat and drink. `docs
 - Add app libraries with `npx expo install`, which picks the version that fits this Expo release.
 - Secrets live in GitHub secrets. Never put one in a file here.
 
+## Pull Requests
+
+- Never push to `main`. Put each piece of work on its own branch and open a pull request. Lucas reviews and merges it, often from a phone, and merging deploys the server.
+- Keep each pull request to one change. Start the description with what changed and how to try it, in a few short lines.
+- When a screen changes, show simulator screenshots in dark and light in the description. `gh` can't upload images, so push them to the `screenshots` branch, which is never merged, in a folder named after the work branch. Embed them with their `raw.githubusercontent.com` URLs.
+- The repo is public. Screenshots must show only made-up data.
+
 ## Validation
 
 Run `npm run check` before every commit. For a change people can see, also look at it on a simulated iPhone in dark and light.
