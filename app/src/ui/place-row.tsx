@@ -18,7 +18,7 @@ function Details({ place, large }: { place: Place; large?: boolean }) {
           {place.kind}, {dayName(place.visits[0].visitedOn)}
         </Text>
       </View>
-      <ScoreCup score={place.bestScore} size={large ? 56 : 44} />
+      <ScoreCup score={place.score} size={large ? 56 : 44} />
     </View>
   );
 }

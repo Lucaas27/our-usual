@@ -19,7 +19,8 @@ export type Place = {
   id: string;
   name: string;
   kind: Kind;
-  bestScore: number;
+  /** The average of its visits, as the spec asks, to one decimal place. */
+  score: number;
   /** Newest first. */
   visits: [Visit, ...Visit[]];
 };
@@ -52,6 +53,9 @@ const toVisit = (row: Row): Visit => ({
   note: row.note ?? undefined,
 });
 
+const average = (scores: number[]) =>
+  Math.round((scores.reduce((sum, score) => sum + score, 0) / scores.length) * 10) / 10;
+
 /** Highest score first. Between equals, the most recent visit first. */
 function readPlaces(): Place[] {
   const rows = db.getAllSync<Row>(
@@ -64,18 +68,19 @@ function readPlaces(): Place[] {
     const place = found.get(row.place_id);
     if (place) {
       place.visits.push(toVisit(row));
-      place.bestScore = Math.max(place.bestScore, row.score);
     } else {
       found.set(row.place_id, {
         id: row.place_id,
         name: row.name,
         kind: row.kind,
-        bestScore: row.score,
+        score: row.score,
         visits: [toVisit(row)],
       });
     }
   }
-  return [...found.values()].sort((a, b) => b.bestScore - a.bestScore);
+  const all = [...found.values()];
+  for (const place of all) place.score = average(place.visits.map(({ score }) => score));
+  return all.sort((a, b) => b.score - a.score);
 }
 
 let places = readPlaces();

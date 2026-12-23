@@ -52,10 +52,10 @@ function PlaceDetails({ place }: { place: Place }) {
             <Text colour={colours.muted}>{place.kind}</Text>
           </View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <ScoreCup score={place.bestScore} size={68} />
+            <ScoreCup score={place.score} size={68} />
             <View style={{ gap: 2 }}>
               <Text weight={600} size={17}>
-                Your best score
+                {count === 1 ? "Your score" : "Your average score"}
               </Text>
               <Text size={14} colour={colours.muted}>
                 {count} {count === 1 ? "visit" : "visits"}
