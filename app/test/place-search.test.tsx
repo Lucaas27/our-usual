@@ -188,7 +188,7 @@ it("still works when you refuse, starting from Manchester until you choose an ar
   places = [row("Test Café", "1 Example St")];
   await open("/log");
   await press("Use my location");
-  expect(await screen.findByText(/Location is off for Our Usual/)).toBeOnTheScreen();
+  expect(await screen.findByText(/Location is off for TasteDiary/)).toBeOnTheScreen();
   expect(screen.getByText("Places near central Manchester")).toBeOnTheScreen();
   await press("Change area");
   expect(cameraCentre()).toEqual([manchester.longitude, manchester.latitude]);

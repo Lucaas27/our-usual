@@ -3,7 +3,7 @@ import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
 export default defineConfig({
 	worker: {
-		name: "our-usual",
+		name: "tastediary",
 		compatibilityDate: "2026-12-17",
 		entrypoint,
 		observability: {
@@ -15,7 +15,7 @@ export default defineConfig({
 			issues: { enabled: false },
 		},
 		env: {
-			DB: bindings.d1({ name: "our-usual", id: "3122bc35-805d-4e64-aaf0-1cb44aa2fbc8" }),
+			DB: bindings.d1({ name: "tastediary", id: "b1394878-f347-4886-b7c2-0fd716cec4f5" }),
 			PLACES: bindings.r2({ name: "places" }),
 		},
 	},

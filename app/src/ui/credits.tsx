@@ -40,7 +40,7 @@ export function Credits({ onClose }: { onClose: () => void }) {
           Includes data from Foursquare: Copyright 2024 Foursquare Labs, Inc. All rights reserved.
         </Text>
         <Text>
-          Our Usual changed this data: it kept only UK food and drink places, shortened their
+          TasteDiary changed this data: it kept only UK food and drink places, shortened their
           addresses and sorted them into its own kinds.
         </Text>
         <CreditLink

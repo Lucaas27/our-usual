@@ -172,7 +172,7 @@ export function PhotoPicker({
       {problem ? (
         <Text accessibilityLiveRegion="polite" size={15}>
           {problem === "camera-off"
-            ? "Our Usual isn’t allowed to use the camera. You can turn it on in Settings, or choose from your library instead."
+            ? "TasteDiary isn’t allowed to use the camera. You can turn it on in Settings, or choose from your library instead."
             : "Some photos couldn’t be added. Try again, or choose different ones."}
         </Text>
       ) : null}

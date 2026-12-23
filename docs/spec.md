@@ -1,6 +1,6 @@
-# Our Usual: product spec, first version
+# TasteDiary: product spec, first version
 
-Status: approved by the owner on 23 December 2026. "Our Usual" is the working name.
+Status: approved by the owner on 23 December 2026. "TasteDiary" is the working name, chosen by the owner the same day. It was "Our Usual" before.
 
 ## What it is
 
@@ -150,5 +150,5 @@ Change any of these by number.
 
 ## Still open
 
-1. The final name. "Our Usual" is the front-runner.
+1. The final name. "TasteDiary" is the front-runner. Before a public launch, check trade marks: Google Play already has a recipe app called "Taste Diary: Recipe Book", and nobody has searched the UK register yet.
 2. How it might earn money. One idea: free for your own log, and a small yearly fee for extras such as unlimited photos and shared lists. We decide after two people have used it for a month.

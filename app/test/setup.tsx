@@ -66,7 +66,7 @@ jest.mock("expo-sqlite", () => {
 jest.mock("expo-file-system", () => {
   const fs = jest.requireActual("node:fs");
   const path = jest.requireActual("node:path");
-  const root = fs.mkdtempSync(path.join(jest.requireActual("node:os").tmpdir(), "our-usual-"));
+  const root = fs.mkdtempSync(path.join(jest.requireActual("node:os").tmpdir(), "tastediary-"));
   class Item {
     path: string;
     constructor(...parts: (string | { uri: string })[]) {
