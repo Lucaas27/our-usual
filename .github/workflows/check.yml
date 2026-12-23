@@ -46,6 +46,22 @@ jobs:
       - run: npm run build
       - run: npx cf deploy --prebuilt --dry-run
 
+  place-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: place-data
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: place-data/package-lock.json
+      - run: npm ci
+      - run: npm run check
+
   deploy-server:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [app, server]

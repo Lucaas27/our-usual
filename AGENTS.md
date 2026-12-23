@@ -11,12 +11,14 @@ Our Usual is an iPhone-first app for logging the places you eat and drink. `docs
 
 - `server/`: Cloudflare Worker (Hono) and its D1 database. Settings are in `cloudflare.config.ts`.
 - `app/`: Expo app. Screens are in `src/app/`, shared parts in `src/ui/`, colours in `src/theme.tsx`, saved places and visits in `src/places.ts`.
-- The two are separate npm projects. Run `npm install` inside the one you are changing.
+- `place-data/`: the job that copies UK places from Overture Maps to the `places` bucket. See `docs/place-data.md`.
+- The three are separate npm projects. Run `npm install` inside the one you are changing.
 
 ## Commands
 
-- `npm run setup`: install both. `npm run check`: format, lint, types and tests for both.
-- `npm run check` or `npm run format` inside `server/` or `app/` for one side.
+- `npm run setup`: install all three. `npm run check`: format, lint, types and tests for all three.
+- `npm run check` or `npm run format` inside `server/`, `app/` or `place-data/` for one of them.
+- `cd place-data && npm run publish-places -- --dry-run`: build and check the place files without uploading them. Needs no key.
 - `cd app && npm run ios`: build and open on a simulated iPhone. Expo Go can't run it, because the map needs native code.
 
 ## Gotchas
@@ -28,6 +30,8 @@ Our Usual is an iPhone-first app for logging the places you eat and drink. `docs
 - `app/src/db.ts` holds the phone's database steps. Add new ones to the end; never edit one that has shipped.
 - Tests run the phone's SQL on Node's SQLite, so only a simulated iPhone proves the real one.
 - Add app libraries with `npx expo install`, which picks the version that fits this Expo release.
+- `app/src/squares.ts` is shared with `place-data/`, which runs it in Node, so it must not import anything.
+- Published place files never change. To fix one, publish a new version with `--again`.
 - Secrets live in GitHub secrets. Never put one in a file here.
 
 ## Pull Requests

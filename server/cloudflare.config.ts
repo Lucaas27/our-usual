@@ -14,6 +14,7 @@ export default defineConfig({
 		},
 		env: {
 			DB: bindings.d1({ name: "our-usual", id: "3122bc35-805d-4e64-aaf0-1cb44aa2fbc8" }),
+			PLACES: bindings.r2({ name: "places" }),
 		},
 	},
 });

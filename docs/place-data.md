@@ -1,4 +1,35 @@
-# Where place data comes from: test results
+# Where place data comes from
+
+## How it reaches the phone
+
+1. `.github/workflows/places.yml` runs on the 25th of each month, after Overture's monthly release, or by hand from the Actions tab.
+2. `place-data/` reads the UK's food and drink places and writes one compressed file per map square. The squares are standard web map tiles at zoom 13, about 3 km across.
+3. It stops, changing nothing, if the result looks wrong: too few places, places outside the UK, an empty town or kind, files too big, or a sudden drop.
+4. It uploads everything as a new version, named by date and time, and reads the list back to check that every file arrived.
+5. Last, it switches `current.json` to the new version. Older versions stay in the bucket, about 20 MB each.
+6. The phone asks the server which version is current at most once a day, then downloads the squares around you. `app/src/uk-places.ts` keeps and searches them.
+
+To run it from a computer, set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, then use `npm run publish-places` in `place-data/`:
+
+| Option | Use it to |
+|---|---|
+| `--dry-run` | Build and check only. The files go to `place-data/out`, and no key is needed. |
+| `--again` | Publish an Overture release that is already live, after changing how files are built. |
+| `--accept-drop` | Publish although there are far fewer places than before, once you know why. |
+| `--use 2026-12-23-1015` | Go back to an older version. Phones follow within about a day. |
+
+## What the app must credit
+
+Overture's places come from several sources, each with its own licence. All allow commercial use. Before the app shows any of these places, it needs a credits page, reachable from settings, with:
+
+- "Places from Overture Maps Foundation, overturemaps.org", linked to Overture's [list of sources](https://docs.overturemaps.org/attribution/).
+- "Copyright 2024 Foursquare Labs, Inc. All rights reserved", a link to Foursquare's [notice](https://opensource.foursquare.com/places-notice-txt/), and a copy of the [Apache 2.0 licence](https://www.apache.org/licenses/LICENSE-2.0).
+- A line saying that we changed the data: we kept only UK food and drink places, shortened addresses and sorted them into our own kinds.
+- A link to the [CDLA Permissive 2.0 licence](https://cdla.dev/permissive-2-0/), which covers Meta, BrightQuery, Microsoft and most of the others. AllThePlaces is CC0 and asks for nothing.
+
+The wording and links travel with every version, under `credits` in `current.json`. Check Overture's list again now and then, because sources change. The map needs its own credit, to OpenFreeMap and OpenStreetMap.
+
+# Test results
 
 Tested on 23 December 2026, using Overture's 16 December release, that day's food hygiene register and OpenStreetMap extracts. OpenStreetMap was used as the independent check: how many of its food and drink places does each source also have?
 
@@ -10,7 +41,7 @@ Tested on 23 December 2026, using Overture's 16 December release, that day's foo
 
 Overture counts use places it doesn't mark as permanently closed, with a confidence score of at least 0.5.
 
-## What this means
+## What the results mean
 
 - Overture is the best single source. Adding the register helps by 7 to 11 percentage points.
 - Rural cover is weaker, so adding a place by hand must be easy.
