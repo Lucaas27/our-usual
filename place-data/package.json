@@ -1,0 +1,21 @@
+{
+  "name": "our-usual-place-data",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "publish-places": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON src/publish.ts",
+    "format": "oxfmt",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test test/*.test.ts",
+    "check": "oxfmt --check && oxlint --deny-warnings && tsc && npm test"
+  },
+  "dependencies": {
+    "@duckdb/node-api": "^2.0.1-r.2",
+    "aws4fetch": "^1.0.20"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
+    "typescript": "~6.0.3"
+  }
+}

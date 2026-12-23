@@ -1,0 +1,54 @@
+name: UK places
+
+# Runs from main only, and never for a pull request, so a fork can't reach the secrets.
+on:
+  schedule:
+    # Overture publishes in the middle of each month.
+    - cron: "17 4 25 * *"
+  workflow_dispatch:
+    inputs:
+      again:
+        description: Publish even if this Overture release is already live
+        type: boolean
+        default: false
+      accept_drop:
+        description: Publish even if there are far fewer places than before
+        type: boolean
+        default: false
+      use:
+        description: Go back to this older version instead, like 2026-12-23-1015
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+# Two runs at once could switch phones to the older of the two.
+concurrency:
+  group: places
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: place-data
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: place-data/package-lock.json
+      - run: npm ci
+      - name: Build, check and publish
+        run: npm run publish-places -- $AGAIN $ACCEPT_DROP ${USE:+--use "$USE"}
+        env:
+          AGAIN: ${{ inputs.again && '--again' || '' }}
+          ACCEPT_DROP: ${{ inputs.accept_drop && '--accept-drop' || '' }}
+          USE: ${{ inputs.use }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

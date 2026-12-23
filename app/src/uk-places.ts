@@ -1,0 +1,219 @@
+import { openDatabaseSync } from "expo-sqlite";
+import { kinds, type Kind } from "./places";
+import { squaresAround, type PlaceRow, type Position, type SquareFile } from "./squares";
+
+// The UK's food and drink places, copied to the phone a few map squares at a time and
+// searched here, so it works on poor signal and nobody's searches reach the server.
+//
+// A screen calls `savePlacesAround` when it knows where to look, and `searchUkPlaces` as
+// often as it likes, before, during and after.
+
+export type UkPlace = {
+  /** Overture's ID. It stays the same from month to month. */
+  id: string;
+  name: string;
+  kind: Kind;
+  /** Can be empty. */
+  address: string;
+  longitude: number;
+  latitude: number;
+  metresAway: number;
+};
+
+const server = "https://our-usual.lucasggomees.workers.dev/places";
+const day = 24 * 60 * 60 * 1000;
+/** Enough for a dozen towns, at most a few dozen megabytes. */
+const squaresKept = 100;
+
+// Kept apart from the visits. Nothing here is precious: it can all be downloaded again, so a
+// new layout starts from empty instead of needing migrations.
+const layout = 1;
+const db = openDatabaseSync("uk-places.db");
+const [found] = db.getAllSync<{ user_version: number }>("PRAGMA user_version");
+if (found?.user_version !== layout) {
+  db.execSync(`
+    DROP TABLE IF EXISTS squares;
+    DROP TABLE IF EXISTS current;
+    CREATE TABLE squares (
+      name TEXT PRIMARY KEY NOT NULL,
+      version TEXT NOT NULL,
+      places TEXT NOT NULL,
+      used_at INTEGER NOT NULL
+    );
+    CREATE TABLE current (
+      only_row INTEGER PRIMARY KEY CHECK (only_row = 1),
+      version TEXT NOT NULL,
+      checked_at INTEGER NOT NULL
+    );
+    PRAGMA user_version = ${layout};`);
+}
+
+/** Throws unless the answer is JSON from our server. A café's Wi-Fi sign-in page isn't. */
+async function download(path: string): Promise<unknown> {
+  const response = await fetch(`${server}/${path}`, { signal: AbortSignal.timeout(20_000) });
+  if (!response.ok) throw new Error(`The server answered ${response.status}`);
+  return response.json();
+}
+
+/** Asks at most once a day. Without signal, the version we last heard of will do. */
+async function currentVersion() {
+  const [known] = db.getAllSync<{ version: string; checked_at: number }>("SELECT * FROM current");
+  if (known && Math.abs(Date.now() - known.checked_at) < day) return known.version;
+  try {
+    const { version } = (await download("current")) as { version?: unknown };
+    if (typeof version !== "string") return known?.version;
+    db.runSync("INSERT OR REPLACE INTO current (only_row, version, checked_at) VALUES (1, ?, ?)", [
+      version,
+      Date.now(),
+    ]);
+    return version;
+  } catch {
+    return known?.version;
+  }
+}
+
+async function saveSquare(name: string, version: string) {
+  try {
+    const file = (await download(`${version}/${name}`)) as Partial<SquareFile>;
+    if (!Array.isArray(file.places)) return;
+    db.runSync(
+      "INSERT OR REPLACE INTO squares (name, version, places, used_at) VALUES (?, ?, ?, ?)",
+      [name, version, JSON.stringify(file.places), Date.now()],
+    );
+    opened.delete(name);
+  } catch {
+    // The copy from before, if there is one, stays.
+  }
+}
+
+/**
+ * Downloads the squares around a position that the phone doesn't have, or has an old copy of.
+ * Never throws. `missing` is how many it still has no copy of at all: 0 means a search covers
+ * everything nearby, and 9 means there is nothing to search yet.
+ */
+export async function savePlacesAround(position: Position): Promise<{ missing: number }> {
+  const names = squaresAround(position);
+  const version = await currentVersion();
+  if (version) {
+    const saved = versionsOf(names);
+    await Promise.all(
+      names.filter((name) => saved.get(name) !== version).map((name) => saveSquare(name, version)),
+    );
+  }
+  db.runSync(`UPDATE squares SET used_at = ? WHERE name IN (${marks(names)})`, [
+    Date.now(),
+    ...names,
+  ]);
+  db.runSync(
+    `DELETE FROM squares WHERE name NOT IN
+     (SELECT name FROM squares ORDER BY used_at DESC, rowid DESC LIMIT ${squaresKept})`,
+  );
+  return { missing: names.length - versionsOf(names).size };
+}
+
+const marks = (values: unknown[]) => values.map(() => "?").join(", ");
+
+const versionsOf = (names: string[]) =>
+  new Map(
+    db
+      .getAllSync<{ name: string; version: string }>(
+        `SELECT name, version FROM squares WHERE name IN (${marks(names)})`,
+        names,
+      )
+      .map(({ name, version }) => [name, version]),
+  );
+
+type Searchable = { row: PlaceRow; name: string; words: string[]; addressWords: string[] };
+
+/** The squares of the last search, ready to search again on the next key press. */
+let opened = new Map<string, Searchable[]>();
+
+function openSquares(names: string[]) {
+  const missing = names.filter((name) => !opened.has(name));
+  const rows =
+    missing.length === 0
+      ? []
+      : db.getAllSync<{ name: string; places: string }>(
+          `SELECT name, places FROM squares WHERE name IN (${marks(missing)})`,
+          missing,
+        );
+  const read = new Map(rows.map(({ name, places }) => [name, places]));
+  const next = new Map<string, Searchable[]>();
+  for (const name of names) {
+    const saved = read.get(name);
+    const places = opened.get(name) ?? (saved && (JSON.parse(saved) as PlaceRow[]).map(prepare));
+    if (places) next.set(name, places);
+  }
+  opened = next;
+  return [...next.values()].flat();
+}
+
+function prepare(row: PlaceRow): Searchable {
+  const name = plain(row[1]);
+  return { row, name, words: name.split(" "), addressWords: plain(row[3]).split(" ") };
+}
+
+/** "The Café & Bar" and "cafe and bar" are the same to someone typing. */
+const plain = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/&/g, " and ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .replace(/^the (?=.)/, "");
+
+/** From 0, not a match, to 1, the exact name. */
+function nameMatch({ name, words, addressWords }: Searchable, wanted: string) {
+  if (name === wanted) return 1;
+  if (name.startsWith(wanted)) return 0.9;
+  const typed = wanted.split(" ");
+  const inName = typed.filter((start) => words.some((word) => word.startsWith(start)));
+  if (inName.length === typed.length) return 0.75;
+  // "costa deansgate"
+  const inAddress = (start: string) => addressWords.some((word) => word.startsWith(start));
+  if (inName.length > 0 && typed.every((start) => inName.includes(start) || inAddress(start))) {
+    return 0.7;
+  }
+  // "mcdonalds" for "Mc Donald's"
+  return name.replaceAll(" ", "").includes(wanted.replaceAll(" ", "")) ? 0.5 : 0;
+}
+
+/** Close enough over a few kilometres, and much quicker than the exact sum. */
+function metresBetween(a: Position, b: Position) {
+  const metresPerDegree = 111_195;
+  const squeeze = Math.cos((a.latitude * Math.PI) / 180);
+  return Math.hypot(
+    (a.latitude - b.latitude) * metresPerDegree,
+    (a.longitude - b.longitude) * metresPerDegree * squeeze,
+  );
+}
+
+/**
+ * Searches the copies on the phone around a position, best first. Without any text, it
+ * suggests what's nearby. The name counts most, then the distance, then how sure Overture
+ * is that the place exists, which keeps its junk down the list.
+ */
+export function searchUkPlaces(text: string, near: Position, limit = 20): UkPlace[] {
+  const wanted = plain(text);
+  const matches: { place: UkPlace; rank: number }[] = [];
+  for (const searchable of openSquares(squaresAround(near))) {
+    const match = wanted ? nameMatch(searchable, wanted) : 0;
+    if (wanted && match === 0) continue;
+    const [id, name, kind, address, longitude, latitude, confidence] = searchable.row;
+    const metresAway = metresBetween(near, { longitude, latitude });
+    matches.push({
+      place: { id, name, kind: toKind(kind), address, longitude, latitude, metresAway },
+      rank: match * 2 + 1 / (1 + metresAway / 1000) + confidence * 0.4,
+    });
+  }
+  return matches
+    .sort((a, b) => b.rank - a.rank)
+    .slice(0, limit)
+    .map(({ place }) => place);
+}
+
+/** A kind added after this version of the app shouldn't break it. */
+const toKind = (kind: string): Kind => kinds.find((known) => known === kind) ?? "Restaurant";
