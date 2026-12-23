@@ -62,17 +62,21 @@ export function EntryRow({ entry }: { entry: Entry }) {
   );
 }
 
+/** The visit's first photo, or a drawing until there is one. */
+export function EntryPicture({ entry }: { entry: Entry }) {
+  const [photo] = entry.visit.photos;
+  return photo ? (
+    <Photo name={photo} style={styles.picture} />
+  ) : (
+    <Drawing kind={entry.place.kind} style={styles.picture} />
+  );
+}
+
 /** One visit where its day is already named above it. */
 export function SmallEntryRow({ entry }: { entry: Entry }) {
-  const [photo] = entry.visit.photos;
-  const picture = { width: 64, height: 64, borderRadius: 16 };
   return (
     <EntryLink entry={entry} style={styles.row}>
-      {photo ? (
-        <Photo name={photo} style={picture} />
-      ) : (
-        <Drawing kind={entry.place.kind} style={picture} />
-      )}
+      <EntryPicture entry={entry} />
       <Words entry={entry} />
       <ScoreCup score={entry.visit.score} size={48} />
     </EntryLink>
@@ -129,6 +133,7 @@ function Words({
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 14 },
+  picture: { width: 64, height: 64, borderRadius: 16 },
   date: {
     flexDirection: "row",
     alignItems: "baseline",

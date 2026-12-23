@@ -23,6 +23,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - **Been** opens on **Latest**: every visit by date, newest first and grouped by month, with its photo, what you had, who with and the note.
 - **Best** shows each place once, with your best photo, score, last visit and distance. Highest score first.
 - **Month** is a calendar with your photos on the days you went out. A day with several visits shows how many. Tap a day to see its visits. Places to try have no day, so that tab has no Month.
+- **Search**, at the top right, finds visits and places to try by place, kind, dish, person or note. It ignores capitals and accents, and runs on the phone.
 - Sort by score, nearest or most recent. Filter by kind, "good for" and "would go back".
 - **Kinds:** coffee, restaurant, pub or bar, bakery or dessert, and takeaway or street food. The app fills this in when it can, and you can change it.
 - A List / Month / Map switch stays at the bottom. The map shows score pins, and a different pin for "want to try". Under it is the chosen place, with its last visit and whether you'd go back. That answer comes from the last visit only, and is hidden if it has none.
