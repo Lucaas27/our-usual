@@ -4,7 +4,7 @@ import {
   type LngLatBounds,
   Marker,
 } from "@maplibre/maplibre-react-native";
-import { type Ref, useState } from "react";
+import { type RefObject, useState } from "react";
 import { View } from "react-native";
 import type { Place, Want } from "../places";
 import { mapStart } from "../search-area";
@@ -23,8 +23,8 @@ export const isWithin = ({ position }: Pinned, [west, south, east, north]: LngLa
   position.latitude >= south &&
   position.latitude <= north;
 
-// Keeps pins clear of the heading above and the sheet below.
-const padding = { top: 150, right: 48, bottom: 88, left: 48 };
+// Keeps pins clear of the heading above, and of the location button and sheet below.
+const padding = { top: 150, right: 48, bottom: 144, left: 48 };
 
 function viewOf(places: Pinned[]) {
   const [first] = places;
@@ -67,7 +67,7 @@ export function PlacesMap({
   onChoose: (id: string) => void;
   onSettle: (bounds: LngLatBounds) => void;
   onFailed: (failed: boolean) => void;
-  camera: Ref<CameraRef>;
+  camera: RefObject<CameraRef | null>;
 }) {
   const [start] = useState<InitialViewState>(
     () => viewOf(places) ?? { center: centreOf(mapStart()), zoom: 13 },

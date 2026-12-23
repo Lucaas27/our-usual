@@ -59,7 +59,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 ### Location
 
 - The app explains in one line why it wants your location, then the phone asks.
-- It's used only to suggest and sort places. We don't store where you are.
+- It's used only to suggest and sort places, to show you on the map, and to move a map to you when you tap "Go to my location". We don't store where you are.
 - If you refuse, everything still works by searching for a name, and the map opens on central Manchester.
 
 ### Rules
