@@ -56,6 +56,9 @@ const migrations = [
   INSERT INTO dishes (visit_id, position, name)
     SELECT id, 0, trim(had) FROM visits WHERE trim(had) <> '';
   ALTER TABLE visits DROP COLUMN had;`,
+  // Which visits are in a copy that was saved somewhere else, and when the last one was made.
+  `ALTER TABLE visits ADD COLUMN in_copy INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE last_copy (id INTEGER PRIMARY KEY CHECK (id = 1), saved_on TEXT NOT NULL);`,
 ];
 
 db.execSync("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");

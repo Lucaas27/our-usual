@@ -90,9 +90,35 @@ jest.mock("expo-file-system", () => {
     copySync(to: File) {
       fs.copyFileSync(this.path, to.path);
     }
-    write(text: string) {
+    static pickFileAsync = jest.fn();
+    write(content: string | Uint8Array) {
       fs.mkdirSync(path.dirname(this.path), { recursive: true });
-      fs.writeFileSync(this.path, text);
+      fs.writeFileSync(this.path, content);
+    }
+    create() {
+      this.write("");
+    }
+    async bytes() {
+      return new Uint8Array(fs.readFileSync(this.path));
+    }
+    open(mode: string) {
+      const file = fs.openSync(this.path, mode === "r" ? "r" : "r+");
+      return {
+        offset: 0,
+        get size() {
+          return fs.fstatSync(file).size;
+        },
+        async readBytes(length: number) {
+          const bytes = new Uint8Array(length);
+          const count = fs.readSync(file, bytes, 0, length, this.offset);
+          this.offset += count;
+          return bytes.slice(0, count);
+        },
+        async writeBytes(bytes: Uint8Array) {
+          this.offset += fs.writeSync(file, bytes, 0, bytes.length, this.offset);
+        },
+        close: () => fs.closeSync(file),
+      };
     }
     textSync() {
       return fs.readFileSync(this.path, "utf8");
@@ -108,6 +134,7 @@ jest.mock("expo-file-system", () => {
   }
   return {
     File,
+    FileMode: { ReadOnly: "r", ReadWrite: "rw" },
     Directory,
     Paths: {
       document: new Directory(root, "Documents"),

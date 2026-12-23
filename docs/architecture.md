@@ -24,8 +24,8 @@ Each is its own npm project, and so is `release/`, which works out the app's ver
 
 | What | Where | If it's lost |
 |---|---|---|
-| Places, visits and "want to try" | `tastediary.db`, in SQLite | Gone for good, until accounts exist |
-| Photos | Files in the app's `photos` folder. The database holds their names. | Gone for good, too |
+| Places, visits and "want to try" | `tastediary.db`, in SQLite | Restored from a saved copy, if there is one |
+| Photos | Files in the app's `photos` folder. The database holds their names. | Restored from the same copy |
 | UK places near you | `uk-places.db`, in the cache folder | Downloaded again |
 
 ## Logging a visit
@@ -35,8 +35,16 @@ Each is its own npm project, and so is `release/`, which works out the app's ver
 3. Photos are remade as small copies without location or camera details.
 4. The visit, the place's details and the photos are saved together, or not at all.
 
+## Saving and restoring a copy
+
+1. "Save a copy" writes everything into one zip, `tastediary.json` and the photos, then opens the share sheet. The zip is deleted the next time the app starts.
+2. "Restore from a copy" checks the whole list, then adds the visits and places to try that are missing, all in one step.
+
+The code is in `app/src/backup.ts`, and `app/src/zip.ts` reads and writes the file a photo at a time.
+
 ## Privacy
 
+- A saved copy holds notes and people's names. It goes only where its owner sends it.
 - The app reads your location only while a screen needs it, and never saves it.
 - The server is asked for a square about 3 km across, never your exact position. It keeps no log of which one.
 - The map comes from OpenFreeMap, which can see which area of the map you look at.

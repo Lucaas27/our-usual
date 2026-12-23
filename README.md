@@ -14,8 +14,9 @@ An iPhone app for logging the places you eat and drink: what you had, what you t
 - Keep a list of places to try.
 - Search about 390,000 UK food and drink places, or add one by hand.
 - See your places on a map.
+- Save a copy of everything, and restore it on another phone.
 
-Accounts, backup and shared lists are planned. Until then, deleting the app deletes your visits. The [product spec](docs/spec.md) describes the whole first version.
+Accounts and shared lists are planned. Until then, your visits are only on your phone and in the copies you save, so save one before deleting the app. The [product spec](docs/spec.md) describes the whole first version.
 
 ## Run it
 

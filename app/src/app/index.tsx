@@ -1,6 +1,6 @@
 import type { CameraRef, LngLatBounds } from "@maplibre/maplibre-react-native";
 import { Link, useRouter } from "expo-router";
-import { List, Map as MapIcon, Plus } from "lucide-react-native";
+import { List, Map as MapIcon, Plus, SlidersHorizontal } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,6 +23,7 @@ import { placeLine, PlaceRow } from "../ui/place-row";
 import { hasPosition, isWithin, PlacesMap, showAll } from "../ui/places-map";
 import {
   Fade,
+  PictureButton,
   PictureTitle,
   RimWithSeat,
   Saucers,
@@ -38,9 +39,16 @@ import { WantRow } from "../ui/want-row";
 export default function PlacesScreen() {
   const [view, setView] = useState<"list" | "map">("list");
   const { colours } = useTheme();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
   return (
     <View style={{ flex: 1, backgroundColor: colours.background }}>
       {view === "list" ? <PlacesList /> : <PlacesOnMap />}
+      <View style={{ position: "absolute", right: 16, top: insets.top + 4 }}>
+        <PictureButton label="Your data" onPress={() => router.push("/data")}>
+          <SlidersHorizontal size={22} color={onPicture.ink} />
+        </PictureButton>
+      </View>
       <BottomBar view={view} onChange={setView} />
     </View>
   );

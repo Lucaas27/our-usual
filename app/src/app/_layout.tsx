@@ -30,6 +30,7 @@ function Screens() {
     >
       <Stack.Screen name="index" />
       <Stack.Screen name="place/[id]" />
+      <Stack.Screen name="data" />
       <Stack.Screen name="log" options={{ presentation: "modal" }} />
       <Stack.Screen name="visit/[id]" options={{ presentation: "modal" }} />
       <Stack.Screen name="want" options={{ presentation: "modal" }} />

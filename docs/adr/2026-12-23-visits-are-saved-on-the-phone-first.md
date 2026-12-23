@@ -4,7 +4,7 @@
 
 Logging a visit writes to a database on the phone and is finished at that point. When accounts arrive, the phone sends its visits to the server afterwards. Nothing a person logs may wait for a signal.
 
-Until then, visits live only on that phone. Deleting the app deletes them.
+Until then, visits live only on that phone and in any copy its owner saves. Deleting the app deletes them.
 
 ## Why
 

@@ -42,6 +42,12 @@ export async function preparePhoto(original: string) {
   }
 }
 
+/** Puts a photo from a saved copy in beside the visits. */
+export async function writePhoto(name: string, bytes: Uint8Array) {
+  folder().create({ intermediates: true, idempotent: true });
+  await new File(folder(), name).write(bytes);
+}
+
 /** Copies prepared photos in beside the visits, then saves. If either fails, the copies go too. */
 export function keepPhotos(uris: string[], save: (names: string[]) => void) {
   const copies = uris.map((uri) => new File(folder(), new File(uri).name));
@@ -68,7 +74,11 @@ export function clearOriginals() {
   clearCache("ImagePicker");
 }
 
-function clearCache(name: "ImagePicker" | "ImageManipulator") {
+/** Where a copy of everything waits while it is being shared. */
+export const copiesFolder = "copies";
+export const clearCopies = () => clearCache(copiesFolder);
+
+function clearCache(name: string) {
   try {
     const drafts = new Directory(Paths.cache, name);
     if (drafts.exists) drafts.delete();
@@ -91,4 +101,5 @@ export function clearLeftoverPhotos() {
   }
   clearCache("ImagePicker");
   clearCache("ImageManipulator");
+  clearCopies();
 }
