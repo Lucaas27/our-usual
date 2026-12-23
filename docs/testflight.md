@@ -4,9 +4,16 @@
 2. On GitHub, open Actions, TestFlight, **Run workflow** on `main`. Or run `gh workflow run testflight.yml`.
 3. Apple processes the build, usually within half an hour, then it shows in the TestFlight app.
 
-Compiling is the slow part. The build keeps what it compiled from outside packages and reuses it, until a package changes or GitHub deletes it after about a week without use. The build after that is slow again.
+Compiling is the slow part, at about 16 minutes. The build keeps what it compiled and reuses it, which takes about 4. A changed package is compiled again by itself. Everything is, if GitHub has deleted the saved files, which happens after about a week without use.
 
-The build number is the run's number and attempt, like `12.1`. Raise `version` in `app/app.json` after a version is released on the App Store.
+## Versions
+
+Nobody sets these by hand.
+
+- **Version**, like `1.1.0`: worked out from the commits since the last version. `AGENTS.md` has the rules. If nothing in the app changed, it stays the same. The `version` in `app/app.json` is only used on your own computer.
+- **Build number**, like `12.1`: the run's number and attempt, so it is new every time.
+
+Once Apple has the app, GitHub tags a new version and publishes its notes under [Releases](https://github.com/Lucaas27/tastediary/releases).
 
 ## What signs it
 

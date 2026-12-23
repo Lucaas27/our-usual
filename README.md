@@ -37,6 +37,7 @@ Run `npm run check` in the main folder before you commit. It covers format, lint
 | `app/` | The iPhone app, made with Expo and React Native |
 | `server/` | The server, a Cloudflare Worker |
 | `place-data/` | The monthly job that prepares the UK places |
+| `release/` | Works out the app's version from commit messages |
 | `design/` | The approved screens |
 | `docs/` | The documents below |
 

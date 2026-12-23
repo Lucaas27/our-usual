@@ -18,7 +18,7 @@ flowchart LR
 - **The server** hands out place files and answers a health check. Its D1 database is connected but empty, ready for accounts.
 - **The place-data job** turns Overture's data into small files, once a month.
 
-Each is its own npm project. They share one file, `app/src/squares.ts`, which defines the map squares and the layout of a place file.
+Each is its own npm project, and so is `release/`, which works out the app's version. The app and the job share one file, `app/src/squares.ts`, which defines the map squares and the layout of a place file.
 
 ## What the phone keeps
 
@@ -46,7 +46,7 @@ Each is its own npm project. They share one file, `app/src/squares.ts`, which de
 | What | How |
 |---|---|
 | Server | Deploys itself after a merge to `main`, once the app and server checks pass |
-| App | Built for TestFlight when someone starts it. See [TestFlight](testflight.md). |
+| App | Built for TestFlight when someone starts it, with a version worked out from the commits. See [TestFlight](testflight.md). |
 | Places | Published on the 25th of each month, or by hand. See [place data](place-data.md). |
 
 There is one live server and no test server yet.
