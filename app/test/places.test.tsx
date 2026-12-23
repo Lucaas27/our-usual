@@ -1,11 +1,21 @@
 import { renderHook } from "@testing-library/react-native";
 import { db } from "../src/db";
-import { dayName, reloadPlaces, saveVisit, toPence, today, usePlaces } from "../src/places";
+import {
+  dayName,
+  reloadPlaces,
+  saveVisit,
+  saveWant,
+  toPence,
+  today,
+  usePlaces,
+  useWants,
+} from "../src/places";
 
 const saved = async () => (await renderHook(() => usePlaces())).result.current;
+const wanted = async () => (await renderHook(() => useWants())).result.current;
 
 beforeEach(() => {
-  db.execSync("DELETE FROM visits; DELETE FROM places;");
+  db.execSync("DELETE FROM visits; DELETE FROM wants; DELETE FROM places;");
   reloadPlaces();
 });
 
@@ -53,4 +63,29 @@ it("uses the phone's own date late at night", () => {
 it("names the day, with the year only for other years", () => {
   expect(dayName(today())).toBe("Today");
   expect(dayName("2020-02-29")).toContain("29 February 2020");
+});
+
+it("moves a place from want to try to been when you log a visit, whatever case you type", async () => {
+  saveWant({ name: "Test Bakery", kind: "Bakery", note: "Try the buns" });
+  saveVisit({ place: { name: "test bakery", kind: "Coffee" }, score: 8 });
+  expect(await wanted()).toEqual([]);
+  expect(await saved()).toMatchObject([{ name: "Test Bakery", kind: "Bakery", score: 8 }]);
+  expect(db.getAllSync("SELECT * FROM places")).toHaveLength(1);
+});
+
+it("keeps a place on want to try when its visit can't be saved", async () => {
+  saveWant({ name: "Test Bakery", kind: "Bakery" });
+  expect(() => saveVisit({ place: { name: "Test Bakery", kind: "Bakery" }, score: 11 })).toThrow(
+    "CHECK constraint",
+  );
+  reloadPlaces();
+  expect(await wanted()).toMatchObject([{ name: "Test Bakery" }]);
+});
+
+it("won't add a place that's already in either tab", async () => {
+  saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 8 });
+  saveWant({ name: "Test Bakery", kind: "Bakery" });
+  expect(() => saveWant({ name: "test café", kind: "Coffee" })).toThrow("Already");
+  expect(() => saveWant({ name: " TEST bakery", kind: "Bakery" })).toThrow("Already");
+  expect(await wanted()).toHaveLength(1);
 });

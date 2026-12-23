@@ -1,13 +1,14 @@
-import { fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
+import { Alert } from "react-native";
 import { db } from "../src/db";
-import { reloadPlaces, saveVisit } from "../src/places";
+import { reloadPlaces, saveVisit, saveWant } from "../src/places";
 
 const open = (initialUrl: string) => renderRouter("./src/app", { initialUrl });
 const press = async (name: string) => fireEvent.press(await screen.findByRole("button", { name }));
 
 beforeEach(() => {
-  db.execSync("DELETE FROM visits; DELETE FROM places;");
+  db.execSync("DELETE FROM visits; DELETE FROM wants; DELETE FROM places;");
   reloadPlaces();
 });
 
@@ -90,4 +91,69 @@ it("shows the map with its credit", async () => {
 it("says so when a place isn't on the list", async () => {
   await open("/place/nowhere");
   expect(await screen.findByText("This place isn’t on your list")).toBeOnTheScreen();
+});
+
+const openWants = async () => {
+  await open("/");
+  await fireEvent.press(await screen.findByRole("tab", { name: "Want to try" }));
+};
+
+it("adds places you want to try, newest first, and shows one on its own page", async () => {
+  await openWants();
+  expect(screen.getByText("Where do you want to go next?")).toBeOnTheScreen();
+  saveWant({ name: "Older Test Pub", kind: "Pub or bar" });
+  await press("Add a place");
+  expect(screen.getByRole("button", { name: "Add a place to save" })).toBeDisabled();
+  await fireEvent.changeText(screen.getByLabelText("Where do you want to go?"), "Test Bakery ");
+  expect(screen.getByRole("button", { name: "Choose what kind of place" })).toBeDisabled();
+  await press("Bakery");
+  await fireEvent.changeText(screen.getByLabelText("Note"), "Alex says get the buns");
+  await press("Save place");
+
+  expect(screen).toHavePathname("/");
+  expect(screen.getByText("My list, 2 places")).toBeOnTheScreen();
+  expect(
+    screen.getAllByText(/^(Older Test Pub|Test Bakery)$/).map((e) => e.props.children),
+  ).toEqual(["Test Bakery", "Older Test Pub"]);
+  await fireEvent.press(screen.getByText("Test Bakery"));
+  expect(await screen.findByText("On your want to try list")).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Find on map" })).toBeOnTheScreen();
+});
+
+it("turns a want to try page into a visited one when you log a visit from it", async () => {
+  saveWant({ name: "Test Bakery", kind: "Bakery" });
+  await openWants();
+  await fireEvent.press(screen.getByText("Test Bakery"));
+  await press("Log a visit");
+  expect(screen.getByRole("button", { name: "Change place" })).toBeOnTheScreen();
+  await press("8");
+  await press("Save visit");
+  expect(await screen.findByText("1 visit")).toBeOnTheScreen();
+  expect(screen.queryByText("On your want to try list")).toBeNull();
+});
+
+it("says so when the place you add is already in either tab", async () => {
+  saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6 });
+  saveWant({ name: "Test Bakery", kind: "Bakery" });
+  await open("/want");
+  const name = await screen.findByLabelText("Where do you want to go?");
+  await fireEvent.changeText(name, "test café");
+  expect(screen.getByText(/already been to Test Café/)).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Already on your list" })).toBeDisabled();
+  await fireEvent.changeText(name, "test bakery");
+  expect(screen.getByText(/Test Bakery is already on your want to try list/)).toBeOnTheScreen();
+});
+
+it("removes a place you want to try only after you confirm", async () => {
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+  saveWant({ name: "Test Bakery", kind: "Bakery" });
+  await openWants();
+  await fireEvent.press(screen.getByText("Test Bakery"));
+  await press("Remove from want to try");
+  expect(db.getAllSync("SELECT * FROM wants")).toHaveLength(1);
+  const remove = alert.mock.calls[0]?.[2]?.find(({ text }) => text === "Remove");
+  await act(async () => remove?.onPress?.());
+  expect(screen).toHavePathname("/");
+  expect(screen.getByText("Where do you want to go next?")).toBeOnTheScreen();
+  expect(db.getAllSync("SELECT * FROM places")).toEqual([]);
 });
