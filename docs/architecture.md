@@ -1,0 +1,52 @@
+# Architecture
+
+How TasteDiary works today. The [decisions](adr/) explain why, and the [spec](spec.md) says what comes next.
+
+```mermaid
+flowchart LR
+  overture[Overture Maps] -->|monthly| job[place-data job on GitHub]
+  job -->|a new version| bucket[(R2 bucket: places)]
+  bucket --> server[Server on Cloudflare]
+  server -->|map squares near you| app[iPhone app]
+  tiles[OpenFreeMap] -->|map| app
+  app --> phone[(Visits and photos, on the phone)]
+```
+
+## The three parts
+
+- **The app** does nearly all the work. It saves visits, searches places and draws the map.
+- **The server** hands out place files and answers a health check. Its D1 database is connected but empty, ready for accounts.
+- **The place-data job** turns Overture's data into small files, once a month.
+
+Each is its own npm project. They share one file, `app/src/squares.ts`, which defines the map squares and the layout of a place file.
+
+## What the phone keeps
+
+| What | Where | If it's lost |
+|---|---|---|
+| Places, visits and "want to try" | `tastediary.db`, in SQLite | Gone for good, until accounts exist |
+| Photos | Files in the app's `photos` folder. The database holds their names. | Gone for good, too |
+| UK places near you | `uk-places.db`, in the cache folder | Downloaded again |
+
+## Logging a visit
+
+1. The app finds the map square you're in, or the one you chose on the map, and the eight around it. It downloads any it doesn't have.
+2. The search runs on the phone, so what you type is never sent.
+3. Photos are remade as small copies without location or camera details.
+4. The visit, the place's details and the photos are saved together, or not at all.
+
+## Privacy
+
+- The app reads your location only while a screen needs it, and never saves it.
+- The server is asked for a square about 3 km across, never your exact position. It keeps no log of which one.
+- The map comes from OpenFreeMap, which can see which area of the map you look at.
+
+## Getting changes out
+
+| What | How |
+|---|---|
+| Server | Deploys itself after a merge to `main`, once the app and server checks pass |
+| App | Built for TestFlight when someone starts it. See [TestFlight](testflight.md). |
+| Places | Published on the 25th of each month, or by hand. See [place data](place-data.md). |
+
+There is one live server and no test server yet.
