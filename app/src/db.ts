@@ -23,6 +23,11 @@ const migrations = [
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
   CREATE INDEX visits_by_place ON visits (place_id);`,
+  `CREATE TABLE wants (
+    place_id TEXT PRIMARY KEY NOT NULL REFERENCES places (id),
+    note TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );`,
 ];
 
 db.execSync("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");

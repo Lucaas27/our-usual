@@ -1,14 +1,15 @@
 import { useRouter } from "expo-router";
-import { List, Map as MapIcon, Plus } from "lucide-react-native";
+import { Bookmark, List, Map as MapIcon, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { usePlaces } from "../places";
+import { usePlaces, useWants } from "../places";
 import { floatShadow, useTheme } from "../theme";
 import { Button } from "../ui/button";
 import { PlaceCard, PlaceRow } from "../ui/place-row";
 import { PlacesMap } from "../ui/places-map";
 import { Text } from "../ui/text";
+import { WantRow } from "../ui/want-row";
 
 export default function PlacesScreen() {
   const [view, setView] = useState<"list" | "map">("list");
@@ -27,38 +28,63 @@ function PlacesList() {
   const insets = useSafeAreaInsets();
   const places = usePlaces();
   const [first, ...rest] = places;
+  const wants = useWants();
+  const router = useRouter();
+  const count = tab === "been" ? places.length : wants.length;
   return (
-    <ScrollView
-      contentContainerStyle={{
-        paddingTop: insets.top + 8,
-        paddingBottom: insets.bottom + 96,
-        paddingHorizontal: 20,
-      }}
-    >
-      <Text weight={500} colour={colours.muted} style={{ marginBottom: 6 }}>
-        {places.length === 1 ? "My list, 1 place" : `My list, ${places.length} places`}
-      </Text>
-      <Heading size={34} />
-      <View accessibilityRole="tablist" style={styles.tabs}>
-        <Tab label="Been" selected={tab === "been"} onPress={() => setTab("been")} />
-        <Tab label="Want to try" selected={tab === "try"} onPress={() => setTab("try")} />
-      </View>
-      {tab === "try" ? (
-        <Empty title="Nothing to try yet" text="Saving places you want to try is coming soon." />
-      ) : first ? (
-        <View style={{ gap: 14 }}>
-          <PlaceCard place={first} />
-          {rest.map((place) => (
-            <PlaceRow key={place.id} place={place} />
-          ))}
+    <View style={{ flex: 1 }}>
+      <ScrollView
+        contentContainerStyle={{
+          paddingTop: insets.top + 8,
+          paddingBottom: insets.bottom + (tab === "try" ? 164 : 96),
+          paddingHorizontal: 20,
+        }}
+      >
+        <Text weight={500} colour={colours.muted} style={{ marginBottom: 6 }}>
+          {count === 1 ? "My list, 1 place" : `My list, ${count} places`}
+        </Text>
+        <Heading size={34} />
+        <View accessibilityRole="tablist" style={styles.tabs}>
+          <Tab label="Been" selected={tab === "been"} onPress={() => setTab("been")} />
+          <Tab label="Want to try" selected={tab === "try"} onPress={() => setTab("try")} />
         </View>
-      ) : (
-        <Empty
-          title="Where did you last eat or drink?"
-          text="Log that visit and it starts your list, best places first."
+        {tab === "try" ? (
+          wants.length > 0 ? (
+            <View style={{ gap: 14 }}>
+              {wants.map((want) => (
+                <WantRow key={want.id} want={want} />
+              ))}
+            </View>
+          ) : (
+            <Empty
+              title="Where do you want to go next?"
+              text="Heard about somewhere good? Add it here so you don’t forget."
+            />
+          )
+        ) : first ? (
+          <View style={{ gap: 14 }}>
+            <PlaceCard place={first} />
+            {rest.map((place) => (
+              <PlaceRow key={place.id} place={place} />
+            ))}
+          </View>
+        ) : (
+          <Empty
+            title="Where did you last eat or drink?"
+            text="Log that visit and it starts your list, best places first."
+          />
+        )}
+      </ScrollView>
+      {tab === "try" ? (
+        <Button
+          label="Add a place"
+          icon={Bookmark}
+          tone="highlight"
+          onPress={() => router.push("/want")}
+          style={[styles.add, floatShadow, { bottom: barBottom(insets.bottom) + 68 }]}
         />
-      )}
-    </ScrollView>
+      ) : null}
+    </View>
   );
 }
 
@@ -168,6 +194,8 @@ function PlacesOnMap() {
   );
 }
 
+const barBottom = (inset: number) => Math.max(inset - 10, 16);
+
 function BottomBar({
   view,
   onChange,
@@ -179,10 +207,7 @@ function BottomBar({
   const router = useRouter();
   const insets = useSafeAreaInsets();
   return (
-    <View
-      pointerEvents="box-none"
-      style={[styles.bottomBar, { bottom: Math.max(insets.bottom - 10, 16) }]}
-    >
+    <View pointerEvents="box-none" style={[styles.bottomBar, { bottom: barBottom(insets.bottom) }]}>
       <View style={[styles.switch, floatShadow, { backgroundColor: colours.float }]}>
         {(["list", "map"] as const).map((option) => (
           <Button
@@ -237,6 +262,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,
   },
+  add: { position: "absolute", right: 16 },
   bottomBar: {
     position: "absolute",
     left: 16,
