@@ -4,7 +4,7 @@
 2. On GitHub, open Actions, TestFlight, **Run workflow** on `main`. Or run `gh workflow run testflight.yml`.
 3. Apple processes the build, usually within half an hour, then it shows in the TestFlight app.
 
-Compiling is the slow part, at about 16 minutes. The build keeps what it compiled and reuses it, which takes about 4. It starts again from nothing when a package changes, or when GitHub deletes the saved files after about a week without use.
+Compiling is the slow part, at about 16 minutes. The build keeps what it compiled and reuses it, which takes about 4. A changed package is compiled again by itself. Everything is, if GitHub has deleted the saved files, which happens after about a week without use.
 
 ## Versions
 
