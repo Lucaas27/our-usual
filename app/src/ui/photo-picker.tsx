@@ -5,7 +5,7 @@ import {
   requestCameraPermissionsAsync,
   UIImagePickerPreferredAssetRepresentationMode as Representation,
 } from "expo-image-picker";
-import { Plus, X } from "lucide-react-native";
+import { Camera } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -13,19 +13,23 @@ import {
   Image,
   Linking,
   Pressable,
+  ScrollView,
   StyleSheet,
   View,
 } from "react-native";
 import { clearOriginals, deletePhoto, maxPhotos, preparePhoto } from "../photos";
-import { useTheme } from "../theme";
+import { onPicture, useTheme } from "../theme";
 import { Button } from "./button";
 import { Text } from "./text";
 
 type Problem = "camera-off" | "failed";
 
-/** Photos added to a visit that isn't saved yet. Their files are deleted when the screen closes. */
-export function useDraftPhotos() {
-  const [photos, setPhotos] = useState<string[]>([]);
+/**
+ * The photos of a visit being logged or changed. Files added here are deleted when the screen
+ * closes. The ones it started with belong to a saved visit, so they are only taken off the list.
+ */
+export function useDraftPhotos(saved: string[] = []) {
+  const [photos, setPhotos] = useState(saved);
   const [adding, setAdding] = useState(false);
   const [problem, setProblem] = useState<Problem>();
   const files = useRef(new Set<string>());
@@ -93,22 +97,24 @@ export function useDraftPhotos() {
   };
 
   const remove = (uri: string) => {
-    files.current.delete(uri);
-    deletePhoto(uri);
+    if (files.current.delete(uri)) deletePhoto(uri);
     setPhotos((current) => current.filter((photo) => photo !== uri));
   };
 
   return { photos, adding, problem, add, remove };
 }
 
-export function PhotoPicker({
+type Draft = ReturnType<typeof useDraftPhotos>;
+
+/** The photos as small tiles, with a button to add more. It sits on top of a picture. */
+export function PhotoStrip({
   photos,
   adding,
-  problem,
   add,
-  remove,
-}: ReturnType<typeof useDraftPhotos>) {
-  const { colours, isDark } = useTheme();
+  shown,
+  onShow,
+}: Draft & { shown: number; onShow: (index: number) => void }) {
+  const { isDark } = useTheme();
   const choose = () =>
     Alert.alert(
       "Add photos",
@@ -121,62 +127,64 @@ export function PhotoPicker({
       { cancelable: true, userInterfaceStyle: isDark ? "dark" : "light" },
     );
   return (
-    <View style={{ gap: 12 }}>
-      <View style={styles.tiles}>
-        {photos.map((uri, index) => (
-          <View key={uri}>
-            <Image
-              source={{ uri }}
-              accessible
-              accessibilityRole="image"
-              accessibilityLabel={`Photo ${index + 1}`}
-              style={[styles.tile, { backgroundColor: colours.card }]}
-            />
+    <View style={styles.strip}>
+      {photos.length > 0 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ maxWidth: 2 * 44 + 7, flexGrow: 0 }}
+          contentContainerStyle={{ gap: 7 }}
+        >
+          {photos.map((uri, index) => (
             <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Remove photo ${index + 1}`}
-              onPress={() => remove(uri)}
-              style={styles.remove}
+              key={uri}
+              accessibilityRole="imagebutton"
+              accessibilityLabel={`Photo ${index + 1}`}
+              accessibilityState={{ selected: index === shown }}
+              onPress={() => onShow(index)}
             >
-              <View style={[styles.removeMark, { backgroundColor: colours.float }]}>
-                <X size={16} color={colours.ink} strokeWidth={2.5} />
-              </View>
+              <Image
+                source={{ uri }}
+                style={[styles.tile, { borderWidth: index === shown ? 2 : 0 }]}
+              />
             </Pressable>
-          </View>
-        ))}
-        {photos.length < maxPhotos ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Add photos"
-            accessibilityState={{ disabled: adding, busy: adding }}
-            disabled={adding}
-            onPress={choose}
-            style={({ pressed }) => [
-              styles.tile,
-              styles.add,
-              { borderColor: colours.muted, opacity: pressed ? 0.8 : 1 },
-            ]}
-          >
-            {adding ? (
-              <ActivityIndicator color={colours.ink} />
-            ) : (
-              <>
-                <Plus size={24} color={colours.ink} />
-                <Text weight={600} size={15}>
-                  Add
-                </Text>
-              </>
-            )}
-          </Pressable>
-        ) : null}
-      </View>
-      {problem ? (
-        <Text accessibilityLiveRegion="polite" size={15}>
-          {problem === "camera-off"
-            ? "TasteDiary isn’t allowed to use the camera. You can turn it on in Settings, or choose from your library instead."
-            : "Some photos couldn’t be added. Try again, or choose different ones."}
-        </Text>
+          ))}
+        </ScrollView>
       ) : null}
+      {photos.length < maxPhotos ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Add photos"
+          accessibilityState={{ disabled: adding, busy: adding }}
+          disabled={adding}
+          onPress={choose}
+          style={({ pressed }) => [styles.add, { opacity: pressed ? 0.8 : 1 }]}
+        >
+          {adding ? (
+            <ActivityIndicator color={onPicture.ink} />
+          ) : (
+            <Camera size={20} color={onPicture.ink} />
+          )}
+          {photos.length === 0 ? (
+            <Text weight={600} size={15} colour={onPicture.ink}>
+              Add photos
+            </Text>
+          ) : null}
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+export function PhotoProblem({ problem }: Draft) {
+  if (!problem) return null;
+  return (
+    <View style={{ gap: 12 }}>
+      <Text accessibilityLiveRegion="polite" size={15}>
+        {problem === "camera-off"
+          ? "TasteDiary isn’t allowed to use the camera. You can turn it on in Settings, or choose from your library instead."
+          : "Some photos couldn’t be added. Try again, or choose different ones."}
+      </Text>
       {problem === "camera-off" ? (
         <Button
           label="Open Settings"
@@ -191,23 +199,17 @@ export function PhotoPicker({
 }
 
 const styles = StyleSheet.create({
-  tiles: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  tile: { width: 96, height: 96, borderRadius: 22 },
+  strip: { flexDirection: "row", gap: 7 },
+  tile: { width: 44, height: 44, borderRadius: 12, borderColor: onPicture.ink },
   add: {
-    borderWidth: 2,
-    borderStyle: "dashed",
+    minWidth: 44,
+    height: 44,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
-  },
-  // The touch area is bigger than the mark.
-  remove: { position: "absolute", top: 0, right: 0, width: 44, height: 44, padding: 6 },
-  removeMark: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    marginLeft: "auto",
-    alignItems: "center",
-    justifyContent: "center",
+    gap: 8,
+    backgroundColor: onPicture.button,
   },
 });

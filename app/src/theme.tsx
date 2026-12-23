@@ -14,6 +14,7 @@ const dark = {
   pinSaucer: "#4A5573",
   highlight: "#F0B45F",
   onHighlight: "#2A1A05",
+  danger: "#FF8A80",
 };
 
 type Colours = typeof dark;
@@ -30,7 +31,11 @@ const light: Colours = {
   pinSaucer: "#C9D0E2",
   highlight: "#F0B45F",
   onHighlight: "#2A1A05",
+  danger: "#B3261E",
 };
+
+/** On photos and on the blue that stands in for one, in dark and light alike. */
+export const onPicture = { blue: "#3B4CC0", ink: "#FFFFFF", button: "rgba(15, 18, 28, 0.5)" };
 
 export type Look = "dark" | "light" | "match-phone";
 

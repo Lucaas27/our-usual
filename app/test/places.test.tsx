@@ -1,7 +1,9 @@
 import { renderHook } from "@testing-library/react-native";
 import { db } from "../src/db";
 import {
+  changeVisit,
   dayName,
+  peopleIn,
   reloadPlaces,
   saveVisit,
   saveWant,
@@ -43,6 +45,66 @@ it("saves nothing at all when part of a visit is refused", async () => {
     "CHECK constraint",
   );
   expect(db.getAllSync("SELECT * FROM places")).toEqual([]);
+});
+
+it("keeps one decimal place in a score, and in the average", async () => {
+  saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 9.2 });
+  saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 8.45 });
+  expect(await saved()).toMatchObject([{ score: 8.9, visits: [{ score: 8.5 }, { score: 9.2 }] }]);
+});
+
+it("changes everything about a visit and nothing about another", async () => {
+  const place = { name: "Test Café", kind: "Coffee" as const };
+  saveVisit({ place, score: 5, visitedOn: "2026-01-01", dishes: ["Tea"], people: ["Alex"] });
+  saveVisit({ place, score: 6, visitedOn: "2026-02-01", dishes: ["Tea", "Cake"], note: "Hm" });
+  const visit = (await saved())[0]!.visits[0];
+  changeVisit(visit.id, {
+    score: 9.1,
+    visitedOn: "2025-12-31",
+    wouldGoBack: true,
+    dishes: ["Cake", " Filter ", ""],
+    people: ["Priya"],
+    pricePence: 780,
+    keptPhotos: [],
+    newPhotos: [],
+  });
+  expect((await saved())[0]!.visits).toMatchObject([
+    { score: 5, dishes: ["Tea"], people: ["Alex"] },
+    {
+      id: visit.id,
+      score: 9.1,
+      visitedOn: "2025-12-31",
+      wouldGoBack: true,
+      dishes: ["Cake", "Filter"],
+      people: ["Priya"],
+      pricePence: 780,
+      note: undefined,
+    },
+  ]);
+});
+
+it("changes nothing when part of a change is refused", async () => {
+  saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6, dishes: ["Tea"] });
+  const before = await saved();
+  const { id } = before[0]!.visits[0];
+  expect(() =>
+    changeVisit(id, { score: 11, dishes: ["Cake"], keptPhotos: [], newPhotos: [] }),
+  ).toThrow("CHECK constraint");
+  reloadPlaces();
+  expect(await saved()).toEqual(before);
+});
+
+it("lists people once each, the most recent first", async () => {
+  const at = (name: string, visitedOn: string, people: string[]) =>
+    saveVisit({ place: { name, kind: "Coffee" }, score: 6, visitedOn, people });
+  at("One", "2026-01-01", ["Mum", "Alex"]);
+  at("Two", "2026-03-01", ["alex"]);
+  at("Three", "2026-02-01", ["Priya"]);
+  expect(peopleIn(await saved())).toEqual([
+    { name: "alex", visits: 2 },
+    { name: "Priya", visits: 1 },
+    { name: "Mum", visits: 1 },
+  ]);
 });
 
 it.each([

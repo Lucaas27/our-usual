@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { db } from "./db";
 import { deletePhoto, keepPhotos, photoUri } from "./photos";
 import type { Position } from "./squares";
@@ -10,9 +10,13 @@ export type Visit = {
   id: string;
   /** The day of the visit, like 2026-12-23. */
   visitedOn: string;
+  /** From 1 to 10, to one decimal place. */
   score: number;
   wouldGoBack?: boolean;
-  had?: string;
+  /** In the order they were added. */
+  dishes: string[];
+  /** Who else was there. Only names, and only on this phone. */
+  people: string[];
   pricePence?: number;
   note?: string;
   /** File names, in the order they were added. */
@@ -45,12 +49,25 @@ export type Place = OnList & {
 /** Somewhere you want to try. A place is either this or a `Place` with visits, never both. */
 export type Want = OnList & { note?: string };
 
-export type NewVisit = Omit<Visit, "id" | "visitedOn" | "photos"> & {
+type VisitDetails = Omit<Visit, "id" | "visitedOn" | "photos" | "dishes" | "people"> & {
+  /** Today, unless it says otherwise. */
+  visitedOn?: string;
+  dishes?: string[];
+  people?: string[];
+};
+
+export type NewVisit = VisitDetails & {
   /** A place already on a list, by its ID here, or a new one. */
   place: PlaceInfo | { id: string };
-  visitedOn?: string;
   /** Where the prepared photos are now. They are copied, not moved. */
   photos?: string[];
+};
+
+export type ChangedVisit = VisitDetails & {
+  /** The names of the photos it already had and still has. The rest are deleted. */
+  keptPhotos: string[];
+  /** Where newly prepared photos are now. */
+  newPhotos: string[];
 };
 
 type PlaceColumns = {
@@ -84,21 +101,32 @@ type Row = PlaceColumns & {
   visited_on: string;
   score: number;
   would_go_back: number | null;
-  had: string | null;
   price_pence: number | null;
   note: string | null;
 };
 
-const toVisit = (row: Row, photos: string[] = []): Visit => ({
+type Extras = Pick<Visit, "dishes" | "people" | "photos">;
+
+const toVisit = (row: Row, extras: Extras): Visit => ({
   id: row.id,
   visitedOn: row.visited_on,
   score: row.score,
   wouldGoBack: row.would_go_back === null ? undefined : row.would_go_back === 1,
-  had: row.had ?? undefined,
   pricePence: row.price_pence ?? undefined,
   note: row.note ?? undefined,
-  photos,
+  ...extras,
 });
+
+/** A visit's rows from another table, in order, by the visit's ID. */
+function readByVisit(table: "dishes" | "companions" | "photos", column: "name" | "file") {
+  const found = new Map<string, string[]>();
+  for (const { visit_id, value } of db.getAllSync<{ visit_id: string; value: string }>(
+    `SELECT visit_id, ${column} AS value FROM ${table} ORDER BY position`,
+  )) {
+    found.set(visit_id, [...(found.get(visit_id) ?? []), value]);
+  }
+  return (visitId: string) => found.get(visitId) ?? [];
+}
 
 const average = (scores: number[]) =>
   Math.round((scores.reduce((sum, score) => sum + score, 0) / scores.length) * 10) / 10;
@@ -110,22 +138,24 @@ function readPlaces(): Place[] {
      FROM visits JOIN places ON places.id = visits.place_id
      ORDER BY visited_on DESC, visits.created_at DESC, visits.rowid DESC`,
   );
-  const photos = new Map<string, string[]>();
-  for (const { visit_id, file } of db.getAllSync<{ visit_id: string; file: string }>(
-    "SELECT visit_id, file FROM photos ORDER BY position",
-  )) {
-    photos.set(visit_id, [...(photos.get(visit_id) ?? []), file]);
-  }
+  const dishes = readByVisit("dishes", "name");
+  const people = readByVisit("companions", "name");
+  const photos = readByVisit("photos", "file");
   const found = new Map<string, Place>();
   for (const row of rows) {
     const place = found.get(row.place_id);
+    const visit = toVisit(row, {
+      dishes: dishes(row.id),
+      people: people(row.id),
+      photos: photos(row.id),
+    });
     if (place) {
-      place.visits.push(toVisit(row, photos.get(row.id)));
+      place.visits.push(visit);
     } else {
       found.set(row.place_id, {
         ...toOnList(row),
         score: row.score,
-        visits: [toVisit(row, photos.get(row.id))],
+        visits: [visit],
       });
     }
   }
@@ -168,6 +198,29 @@ const subscribe = (listener: () => void) => {
 
 export const usePlaces = () => useSyncExternalStore(subscribe, () => places);
 export const useWants = () => useSyncExternalStore(subscribe, () => wants);
+
+export type Person = { name: string; visits: number };
+
+/** Everyone you've been out with, the most recent first. */
+export function peopleIn(all: Place[]): Person[] {
+  const visits = all
+    .flatMap((place) => place.visits)
+    .sort((a, b) => b.visitedOn.localeCompare(a.visitedOn));
+  const found = new Map<string, Person>();
+  for (const name of visits.flatMap(({ people }) => people)) {
+    const person = found.get(plainName(name));
+    if (person) person.visits += 1;
+    else found.set(plainName(name), { name, visits: 1 });
+  }
+  return [...found.values()];
+}
+
+export function usePeople() {
+  const all = usePlaces();
+  return useMemo(() => peopleIn(all), [all]);
+}
+
+export const sameName = (a: string, b: string) => plainName(a) === plainName(b);
 
 /** A place's photos, those from its highest-scored visit first. */
 export const photosOf = (place: Place) =>
@@ -253,6 +306,52 @@ export function deleteVisit(id: string) {
   reloadPlaces();
 }
 
+/** Changes a visit, with its photos or not at all. It stays at the same place. */
+export function changeVisit(id: string, visit: ChangedVisit) {
+  const before = places.flatMap(({ visits }) => visits).find((candidate) => candidate.id === id);
+  if (!before) throw new Error("No longer saved");
+  keepPhotos(visit.newPhotos, (files) =>
+    db.withTransactionSync(() => {
+      db.runSync(
+        `UPDATE visits SET visited_on = ?, score = ?, would_go_back = ?, price_pence = ?, note = ?
+         WHERE id = ?`,
+        [...visitValues(visit), id],
+      );
+      for (const table of ["dishes", "companions", "photos"]) {
+        db.runSync(`DELETE FROM ${table} WHERE visit_id = ?`, [id]);
+      }
+      insertExtras(id, visit, [...visit.keptPhotos, ...files]);
+    }),
+  );
+  for (const name of before.photos) {
+    if (!visit.keptPhotos.includes(name)) deletePhoto(photoUri(name));
+  }
+  reloadPlaces();
+}
+
+const visitValues = (visit: VisitDetails) => [
+  visit.visitedOn ?? today(),
+  Math.round(visit.score * 10) / 10,
+  visit.wouldGoBack === undefined ? null : Number(visit.wouldGoBack),
+  visit.pricePence ?? null,
+  visit.note?.trim() || null,
+];
+
+function insertExtras(visitId: string, { dishes, people }: VisitDetails, files: string[]) {
+  const insert = (table: string, column: string, values: string[]) =>
+    values.forEach((value, position) =>
+      db.runSync(`INSERT INTO ${table} (visit_id, position, ${column}) VALUES (?, ?, ?)`, [
+        visitId,
+        position,
+        value,
+      ]),
+    );
+  const names = (all: string[] = []) => all.map((name) => name.trim()).filter(Boolean);
+  insert("dishes", "name", names(dishes));
+  insert("companions", "name", names(people));
+  insert("photos", "file", files);
+}
+
 function insertVisit(visit: NewVisit, files: string[]) {
   const { place } = visit;
   const known = [...places, ...wants].find((other) =>
@@ -275,26 +374,11 @@ function insertVisit(visit: NewVisit, files: string[]) {
     }
     db.runSync("DELETE FROM wants WHERE place_id = ?", [placeId]);
     db.runSync(
-      `INSERT INTO visits (id, place_id, visited_on, score, would_go_back, had, price_pence, note)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        visitId,
-        placeId,
-        visit.visitedOn ?? today(),
-        visit.score,
-        visit.wouldGoBack === undefined ? null : Number(visit.wouldGoBack),
-        visit.had?.trim() || null,
-        visit.pricePence ?? null,
-        visit.note?.trim() || null,
-      ],
+      `INSERT INTO visits (id, place_id, visited_on, score, would_go_back, price_pence, note)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [visitId, placeId, ...visitValues(visit)],
     );
-    files.forEach((file, position) =>
-      db.runSync("INSERT INTO photos (file, visit_id, position) VALUES (?, ?, ?)", [
-        file,
-        visitId,
-        position,
-      ]),
-    );
+    insertExtras(visitId, visit, files);
   });
 }
 
@@ -304,14 +388,20 @@ export function today(now = new Date()) {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
-export function dayName(visitedOn: string) {
+/** "2026-12-23" as that day on this phone. */
+export function toDate(day: string) {
+  const [year = 0, month = 1, date = 1] = day.split("-").map(Number);
+  return new Date(year, month - 1, date);
+}
+
+export function dayName(visitedOn: string, length: "long" | "short" = "long") {
   if (visitedOn === today()) return "Today";
-  const [year = 0, month = 1, day = 1] = visitedOn.split("-").map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString("en-GB", {
-    weekday: "long",
+  const date = toDate(visitedOn);
+  return date.toLocaleDateString("en-GB", {
+    weekday: length,
     day: "numeric",
-    month: "long",
-    ...(year === new Date().getFullYear() ? {} : { year: "numeric" }),
+    month: length,
+    ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }),
   });
 }
 

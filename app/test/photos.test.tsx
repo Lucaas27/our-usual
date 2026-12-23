@@ -10,6 +10,8 @@ import { deleteVisit, reloadPlaces, saveVisit } from "../src/places";
 const open = (initialUrl: string) => renderRouter("./src/app", { initialUrl });
 const press = async (name: string) => fireEvent.press(await screen.findByRole("button", { name }));
 const image = (name: string | RegExp) => screen.queryAllByRole("image", { name });
+/** The small pictures in the form. */
+const added = () => screen.queryAllByRole("imagebutton", { name: /^Photo/ });
 
 const filesIn = (folder: Directory) =>
   folder.exists ? (folder.list() as File[]).map((file) => file.textSync()).sort() : [];
@@ -64,13 +66,14 @@ it("saves the photos you add, without the one you remove, and shows them on the 
   await logAt("Test Café");
   library.mockResolvedValue(picked("one", "two", "three"));
   await addFrom("Choose from library");
-  await waitFor(() => expect(image(/^Photo/)).toHaveLength(3));
+  await waitFor(() => expect(added()).toHaveLength(3));
+  await fireEvent.press(added()[1]!);
   await press("Remove photo 2");
-  expect(image(/^Photo/)).toHaveLength(2);
+  expect(added()).toHaveLength(2);
   await press("9");
   await press("Save visit");
 
-  await waitFor(() => expect(screen.queryByText("How was it?")).toBeNull());
+  await waitFor(() => expect(screen.queryByLabelText("Note for future me")).toBeNull());
   expect(image("Photo 1 of 2")).toHaveLength(1);
   expect(screen.getByText("1 of 2", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(image(/from this visit/)).toHaveLength(2);
@@ -78,14 +81,41 @@ it("saves the photos you add, without the one you remove, and shows them on the 
   expect(temporaryFiles()).toEqual([]);
 });
 
+it("adds and removes photos of a saved visit, and deletes one only when you save", async () => {
+  saveVisit({
+    place: { name: "Test Café", kind: "Coffee" },
+    score: 6,
+    photos: picked("one", "two").assets.map(({ uri }) => uri),
+  });
+  await open("/");
+  await fireEvent.press(await screen.findByText("Test Café"));
+  await press("Edit visit, Today");
+  await press("Remove photo 1");
+  await press("Close");
+  expect(savedFiles()).toEqual(["one", "two"]);
+
+  await press("Edit visit, Today");
+  await press("Remove photo 1");
+  library.mockResolvedValue(picked("three"));
+  await addFrom("Choose from library");
+  await waitFor(() => expect(added()).toHaveLength(2));
+  await press("Save changes");
+  await waitFor(() => expect(savedFiles()).toEqual(["small three", "two"]));
+  expect(db.getAllSync("SELECT position FROM photos ORDER BY position")).toEqual([
+    { position: 0 },
+    { position: 1 },
+  ]);
+  expect(temporaryFiles()).toEqual([]);
+});
+
 it("stops at 6 photos", async () => {
-  await open("/log");
+  await logAt("Test Café");
   library.mockResolvedValueOnce(picked("1", "2", "3", "4"));
   await addFrom("Choose from library");
   library.mockResolvedValueOnce(picked("5", "6", "7"));
   await addFrom("Choose from library");
   expect(library).toHaveBeenLastCalledWith(expect.objectContaining({ selectionLimit: 2 }));
-  await waitFor(() => expect(image(/^Photo/)).toHaveLength(6));
+  await waitFor(() => expect(added()).toHaveLength(6));
   expect(screen.queryByRole("button", { name: "Add photos" })).toBeNull();
   expect(temporaryFiles()).toHaveLength(6);
 });
@@ -94,7 +124,7 @@ it("leaves no files when you close without saving", async () => {
   await logAt("Test Café");
   library.mockResolvedValue(picked("one"));
   await addFrom("Choose from library");
-  await waitFor(() => expect(image(/^Photo/)).toHaveLength(1));
+  await waitFor(() => expect(added()).toHaveLength(1));
   await press("Close");
   await waitFor(() => expect(temporaryFiles()).toEqual([]));
   expect(savedFiles()).toEqual([]);
@@ -114,7 +144,7 @@ it("keeps neither the visit nor its photos when saving fails, and lets you try a
   await logAt("Test Café");
   library.mockResolvedValue(picked("one"));
   await addFrom("Choose from library");
-  await waitFor(() => expect(image(/^Photo/)).toHaveLength(1));
+  await waitFor(() => expect(added()).toHaveLength(1));
   await press("8");
   const run = db.runSync.bind(db);
   const refuse = jest.spyOn(db, "runSync").mockImplementation(((sql: string, values: []) => {
@@ -136,7 +166,7 @@ it("saves one visit and keeps its photos when you tap save twice", async () => {
   await logAt("Test Café");
   library.mockResolvedValue(picked("one"));
   await addFrom("Choose from library");
-  await waitFor(() => expect(image(/^Photo/)).toHaveLength(1));
+  await waitFor(() => expect(added()).toHaveLength(1));
   await press("8");
   // Both taps land before the screen has closed.
   const save = await screen.findByRole("button", { name: "Save visit" });
@@ -183,7 +213,7 @@ it("saves nothing when a photo's file has gone", () => {
 
 it("explains when the camera isn't allowed, and opens Settings", async () => {
   const settings = jest.spyOn(Linking, "openSettings").mockResolvedValue();
-  await open("/log");
+  await logAt("Test Café");
   cameraAnswer(false);
   await addFrom("Take a photo");
   expect(screen.getByText(/isn’t allowed to use the camera/)).toBeOnTheScreen();
@@ -194,31 +224,31 @@ it("explains when the camera isn't allowed, and opens Settings", async () => {
   cameraAnswer(true);
   camera.mockResolvedValue(picked("snap"));
   await addFrom("Take a photo");
-  await waitFor(() => expect(image(/^Photo/)).toHaveLength(1));
+  await waitFor(() => expect(added()).toHaveLength(1));
   expect(screen.queryByText(/isn’t allowed to use the camera/)).toBeNull();
 });
 
 it("keeps the good photos when one can't be read", async () => {
-  await open("/log");
+  await logAt("Test Café");
   library.mockResolvedValue(picked("broken", "good"));
   await addFrom("Choose from library");
-  await waitFor(() => expect(image(/^Photo/)).toHaveLength(1));
+  await waitFor(() => expect(added()).toHaveLength(1));
   expect(screen.getByText(/Some photos couldn’t be added/)).toBeOnTheScreen();
   expect(temporaryFiles()).toEqual(["small good"]);
 });
 
 it("keeps no originals when the phone gives up on the whole choice", async () => {
-  await open("/log");
+  await logAt("Test Café");
   library.mockResolvedValueOnce(picked("good"));
   await addFrom("Choose from library");
-  await waitFor(() => expect(image(/^Photo/)).toHaveLength(1));
+  await waitFor(() => expect(added()).toHaveLength(1));
   library.mockImplementationOnce(async () => {
     picked("copied", "before");
     throw new Error("the third is only in iCloud");
   });
   await addFrom("Choose from library");
   expect(await screen.findByText(/Some photos couldn’t be added/)).toBeOnTheScreen();
-  expect(image(/^Photo/)).toHaveLength(1);
+  expect(added()).toHaveLength(1);
   expect(temporaryFiles()).toEqual(["small good"]);
 });
 

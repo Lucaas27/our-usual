@@ -2,7 +2,6 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
 import { useState } from "react";
 import {
-  Alert,
   FlatList,
   Pressable,
   ScrollView,
@@ -13,7 +12,6 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   dayName,
-  deleteVisit,
   photosOf,
   type Place,
   toPounds,
@@ -49,7 +47,7 @@ export default function PlaceScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colours.background }}>
       {place ? (
-        <PlaceDetails place={place} onRemoved={goBack} />
+        <PlaceDetails place={place} />
       ) : want ? (
         <WantDetails want={want} onRemoved={goBack} />
       ) : (
@@ -66,31 +64,9 @@ export default function PlaceScreen() {
   );
 }
 
-function PlaceDetails({ place, onRemoved }: { place: Place; onRemoved: () => void }) {
+function PlaceDetails({ place }: { place: Place }) {
   const { colours } = useTheme();
   const count = place.visits.length;
-
-  const remove = (visit: Visit) => {
-    try {
-      deleteVisit(visit.id);
-    } catch (error) {
-      console.error(error);
-      Alert.alert("That didn’t work", "Your visit is still saved, so try again.");
-      return;
-    }
-    if (count === 1) onRemoved();
-  };
-
-  const confirm = (visit: Visit) => {
-    const lost = visit.photos.length > 0 ? "The visit and its photos" : "The visit";
-    const last =
-      count === 1 ? ` It’s your only one, so ${place.name} will come off your list.` : "";
-    Alert.alert("Delete this visit?", `${lost} can’t be brought back.${last}`, [
-      { text: "Keep it", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => remove(visit) },
-    ]);
-  };
-
   return (
     <>
       <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
@@ -118,7 +94,7 @@ function PlaceDetails({ place, onRemoved }: { place: Place; onRemoved: () => voi
             Visits
           </Text>
           {place.visits.map((visit) => (
-            <VisitRow key={visit.id} visit={visit} onDelete={() => confirm(visit)} />
+            <VisitRow key={visit.id} visit={visit} />
           ))}
         </View>
       </ScrollView>
@@ -168,9 +144,17 @@ function PlacePictures({ place }: { place: Place }) {
   );
 }
 
-function VisitRow({ visit, onDelete }: { visit: Visit; onDelete: () => void }) {
+/** "Sam", "Sam and Priya", or "Sam, Priya and Mum". */
+const listed = (names: string[]) =>
+  names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
+function VisitRow({ visit }: { visit: Visit }) {
   const { colours } = useTheme();
-  const had = [visit.had, visit.pricePence === undefined ? undefined : toPounds(visit.pricePence)]
+  const router = useRouter();
+  const had = [
+    ...visit.dishes,
+    visit.pricePence === undefined ? undefined : toPounds(visit.pricePence),
+  ]
     .filter(Boolean)
     .join(", ");
   return (
@@ -178,6 +162,9 @@ function VisitRow({ visit, onDelete }: { visit: Visit; onDelete: () => void }) {
       <View style={{ flex: 1, gap: 3 }}>
         <Text weight={600}>{dayName(visit.visitedOn)}</Text>
         {had ? <Text>{had}</Text> : null}
+        {visit.people.length > 0 ? (
+          <Text colour={colours.muted}>With {listed(visit.people)}</Text>
+        ) : null}
         {visit.note ? <Text colour={colours.muted}>{visit.note}</Text> : null}
         {visit.wouldGoBack === undefined ? null : (
           <Text size={15} colour={colours.muted}>
@@ -198,12 +185,12 @@ function VisitRow({ visit, onDelete }: { visit: Visit; onDelete: () => void }) {
         ) : null}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Delete visit, ${dayName(visit.visitedOn)}`}
-          onPress={onDelete}
-          style={styles.delete}
+          accessibilityLabel={`Edit visit, ${dayName(visit.visitedOn)}`}
+          onPress={() => router.push({ pathname: "/visit/[id]", params: { id: visit.id } })}
+          style={styles.edit}
         >
-          <Text size={15} weight={600} colour={colours.muted}>
-            Delete visit
+          <Text size={15} weight={600} colour={colours.accent}>
+            Edit
           </Text>
         </Pressable>
       </View>
@@ -224,7 +211,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   visitPhotos: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 7 },
-  delete: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
+  edit: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
   sheet: {
     marginTop: -28,
     paddingTop: 26,

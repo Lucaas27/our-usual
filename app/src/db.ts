@@ -40,6 +40,22 @@ const migrations = [
   ALTER TABLE places ADD COLUMN longitude REAL;
   ALTER TABLE places ADD COLUMN latitude REAL CHECK ((latitude IS NULL) = (longitude IS NULL));
   CREATE UNIQUE INDEX places_by_overture_id ON places (overture_id);`,
+  // What someone had was one line of text. It becomes one dish, because splitting it would guess.
+  `CREATE TABLE dishes (
+    visit_id TEXT NOT NULL REFERENCES visits (id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    PRIMARY KEY (visit_id, position)
+  );
+  CREATE TABLE companions (
+    visit_id TEXT NOT NULL REFERENCES visits (id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    PRIMARY KEY (visit_id, position)
+  );
+  INSERT INTO dishes (visit_id, position, name)
+    SELECT id, 0, trim(had) FROM visits WHERE trim(had) <> '';
+  ALTER TABLE visits DROP COLUMN had;`,
 ];
 
 db.execSync("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");

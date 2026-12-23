@@ -22,31 +22,154 @@ it("starts empty and invites you to log a visit", async () => {
 it("saves a visit to a new place, then shows it in the list and on its own page", async () => {
   await open("/");
   await press("Log a visit");
-  expect(screen.getByRole("button", { name: "Add a place to save" })).toBeDisabled();
+  expect(screen.queryByText("What I had")).toBeNull();
   await fireEvent.changeText(screen.getByLabelText("Where did you go?"), " Test Noodle Bar ");
   await press("Add “Test Noodle Bar” by hand");
   expect(screen.getByRole("button", { name: "Choose what kind of place" })).toBeDisabled();
   await press("Restaurant");
+  await press("Next");
   expect(screen.getByRole("button", { name: "Pick a score to save" })).toBeDisabled();
+  // A whole number first, then its tenths. The cup goes back to whole numbers.
   await press("7");
+  await press("7.4");
+  expect(screen.getByRole("button", { name: "7.4" })).toBeSelected();
+  await press("7.4");
   await press("9");
-  expect(screen.getByRole("button", { name: "7" })).not.toBeSelected();
+  await press("9.2");
   await press("Yes");
-  await press("Add what you had, price or a note");
-  await fireEvent.changeText(screen.getByLabelText("What did you have?"), "Miso ramen");
+  await press("Add a dish");
+  await fireEvent.changeText(screen.getByLabelText("Dish"), "Miso ramen");
+  await fireEvent(screen.getByLabelText("Dish"), "submitEditing", {
+    nativeEvent: { text: "Miso ramen" },
+  });
+  await fireEvent.changeText(screen.getByLabelText("Dish"), "Tea");
+  await fireEvent(screen.getByLabelText("Dish"), "submitEditing", {
+    nativeEvent: { text: "Tea" },
+  });
+  await press("Remove Tea");
+  // Still being typed when Save is tapped.
+  await fireEvent.changeText(screen.getByLabelText("Dish"), "Gyoza");
   await fireEvent.changeText(screen.getByLabelText("Price"), "lots");
   expect(screen.getByRole("button", { name: "Check the price to save" })).toBeDisabled();
   await fireEvent.changeText(screen.getByLabelText("Price"), "12.5");
-  await fireEvent.changeText(screen.getByLabelText("Note"), "Sit at the counter");
+  await fireEvent.changeText(screen.getByLabelText("Note for future me"), "Sit at the counter");
   await press("Save visit");
 
   expect(screen).toHavePathname("/");
   expect(screen.getByText("My list, 1 place")).toBeOnTheScreen();
   expect(screen.getByText("Restaurant, Today")).toBeOnTheScreen();
   await fireEvent.press(screen.getByText("Test Noodle Bar"));
-  expect(await screen.findByText("Miso ramen, £12.50")).toBeOnTheScreen();
+  expect(await screen.findByText("Miso ramen, Gyoza, £12.50")).toBeOnTheScreen();
   expect(screen.getByText("Sit at the counter")).toBeOnTheScreen();
   expect(screen.getByText("Would go back")).toBeOnTheScreen();
+  expect(screen.getAllByRole("image", { name: "9.2 out of 10" })).toHaveLength(2);
+});
+
+it("keeps your answers when you change the place, and asks about the new one afresh", async () => {
+  await open("/log");
+  const byHand = async (name: string) => {
+    await fireEvent.changeText(screen.getByLabelText("Name of the place"), name);
+    await press("Bakery");
+    await press("Next");
+  };
+  await press("Add a place by hand");
+  await byHand("Test Bakery");
+  await press("8");
+  await press("Not right? Change “Bakery”");
+  await press("Change place");
+  await byHand("Another Test Bakery");
+  expect(screen.getByRole("button", { name: "8" })).toBeSelected();
+  expect(screen.getByRole("button", { name: "Not right? Change “Bakery”" })).toBeOnTheScreen();
+  await press("Save visit");
+  expect(db.getAllSync("SELECT name, kind FROM places")).toEqual([
+    { name: "Another Test Bakery", kind: "Bakery" },
+  ]);
+});
+
+it("logs a visit for an earlier day, and never for one still to come", async () => {
+  jest.useFakeTimers({
+    now: new Date(2026, 2, 10, 12),
+    doNotFake: ["setTimeout", "setInterval", "setImmediate"],
+  });
+  saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6 });
+  await open("/");
+  await fireEvent.press(await screen.findByText("Test Café"));
+  await press("Log a visit");
+  await press("8");
+  await press("When, Today");
+  expect(screen.getByRole("button", { name: dayName("2026-03-11") })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Next month" })).toBeDisabled();
+  await press("Previous month");
+  await press(dayName("2026-02-28"));
+  await press(`When, ${dayName("2026-02-28", "short")}`);
+  await press("Yesterday");
+  await press("Save visit");
+  jest.useRealTimers();
+  expect(db.getAllSync("SELECT visited_on FROM visits ORDER BY visited_on")).toEqual([
+    { visited_on: "2026-03-09" },
+    { visited_on: "2026-03-10" },
+  ]);
+});
+
+it("says who was there, offering the people from earlier visits first", async () => {
+  const place = { name: "Test Café", kind: "Coffee" as const };
+  saveVisit({ place, score: 6, visitedOn: "2020-01-01", people: ["Alex", "Priya"] });
+  await open("/");
+  await fireEvent.press(await screen.findByText("Test Café"));
+  await press("Log a visit");
+  await press("8");
+  await press("With, Add people");
+  const person = (name: string) => screen.getByRole("checkbox", { name });
+  await fireEvent.press(person("Priya"));
+  const name = screen.getByLabelText("Add a name");
+  await fireEvent.changeText(name, "Sam");
+  await fireEvent(name, "submitEditing", { nativeEvent: { text: "Sam" } });
+  expect(person("Sam")).toBeChecked();
+  // The same person, however it's typed, and Done counts as adding.
+  await fireEvent.changeText(name, " alex ");
+  await press("Done");
+  await press("With, Priya, Sam, Alex");
+  await fireEvent.press(person("Sam"));
+  await press("Done");
+  await press("Save visit");
+  expect(await screen.findByText("With Priya and Alex")).toBeOnTheScreen();
+});
+
+it("changes a visit, starting from everything it has", async () => {
+  saveVisit({
+    place: { name: "Test Café", kind: "Coffee" },
+    score: 6.5,
+    visitedOn: "2020-01-02",
+    wouldGoBack: true,
+    dishes: ["Tea"],
+    people: ["Alex"],
+    pricePence: 300,
+    note: "Too loud",
+  });
+  await open("/");
+  await fireEvent.press(await screen.findByText("Test Café"));
+  await press(`Edit visit, ${dayName("2020-01-02")}`);
+  expect(screen.getByRole("button", { name: "6.5" })).toBeSelected();
+  expect(screen.getByRole("button", { name: "Yes" })).toBeSelected();
+  expect(screen.getByLabelText("Price").props.value).toBe("£3.00");
+  expect(screen.getByRole("button", { name: "With, Alex" })).toBeOnTheScreen();
+  await press("6.8");
+  await press("Yes");
+  await press("Remove Tea");
+  await fireEvent.changeText(screen.getByLabelText("Price"), "");
+  await fireEvent.changeText(screen.getByLabelText("Note for future me"), "Quiet upstairs");
+  await press("Save changes");
+  expect(await screen.findByText("Quiet upstairs")).toBeOnTheScreen();
+  expect(screen.queryByText("Would go back")).toBeNull();
+  expect(db.getAllSync("SELECT score, visited_on, price_pence FROM visits")).toEqual([
+    { score: 6.8, visited_on: "2020-01-02", price_pence: null },
+  ]);
+  expect(db.getAllSync("SELECT * FROM dishes")).toEqual([]);
+});
+
+it("says so when a visit isn't there to change", async () => {
+  await open("/visit/nowhere");
+  expect(await screen.findByText("This visit isn’t on your list")).toBeOnTheScreen();
 });
 
 it("adds another visit from the place's page without asking for the place again", async () => {
@@ -168,7 +291,8 @@ it("deletes one visit only after you confirm, and works out the score again", as
   saveVisit({ place, score: 9, visitedOn: "2020-01-03", note: "Lovely" });
   await open("/");
   await fireEvent.press(await screen.findByText("Test Café"));
-  await press(`Delete visit, ${dayName("2020-01-02")}`);
+  await press(`Edit visit, ${dayName("2020-01-02")}`);
+  await press("Delete visit");
   expect(db.getAllSync("SELECT * FROM visits")).toHaveLength(2);
   const remove = alert.mock.lastCall?.[2]?.find(({ text }) => text === "Delete");
   await act(async () => remove?.onPress?.());
@@ -183,7 +307,8 @@ it("takes the place off the list when you delete its only visit, and says so fir
   saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6 });
   await open("/");
   await fireEvent.press(await screen.findByText("Test Café"));
-  await press("Delete visit, Today");
+  await press("Edit visit, Today");
+  await press("Delete visit");
   expect(alert.mock.lastCall?.[1]).toContain("Test Café will come off your list");
   const remove = alert.mock.lastCall?.[2]?.find(({ text }) => text === "Delete");
   await act(async () => remove?.onPress?.());
@@ -198,14 +323,15 @@ it("keeps the visit and says so when deleting fails", async () => {
   saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6 });
   await open("/");
   await fireEvent.press(await screen.findByText("Test Café"));
-  await press("Delete visit, Today");
+  await press("Edit visit, Today");
+  await press("Delete visit");
   const remove = alert.mock.lastCall?.[2]?.find(({ text }) => text === "Delete");
   jest.spyOn(db, "runSync").mockImplementation(() => {
     throw new Error("disk full");
   });
   await act(async () => remove?.onPress?.());
   expect(alert.mock.lastCall?.[0]).toBe("That didn’t work");
-  expect(screen.getByText("1 visit")).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
   expect(db.getAllSync("SELECT * FROM visits")).toHaveLength(1);
 });
 

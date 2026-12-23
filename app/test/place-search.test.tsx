@@ -261,6 +261,7 @@ it("adds a place by hand with a pin, which can't land before you move the map", 
   expect(screen.getByRole("button", { name: "Move the map to the place" })).toBeDisabled();
   await moveMapTo(here);
   await press("Put the pin here");
+  await press("Next");
   await press("9");
   await press("Save visit");
   expect(db.getAllSync("SELECT name, longitude, latitude FROM places")).toEqual([
@@ -284,6 +285,7 @@ it("can put a pin where you are, after you tap to go there", async () => {
   );
   await moveMapTo(here, false);
   await press("Put the pin here");
+  await press("Next");
   await press("9");
   await press("Save visit");
   expect(db.getAllSync("SELECT longitude, latitude FROM places")).toEqual([here]);
