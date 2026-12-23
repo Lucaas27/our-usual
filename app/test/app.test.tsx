@@ -2,7 +2,7 @@ import { act, fireEvent, screen } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import { Alert, AppState } from "react-native";
 import { db } from "../src/db";
-import { dayName, reloadPlaces, saveVisit, saveWant } from "../src/places";
+import { dayName, reloadPlaces, saveVisit, saveWant, today } from "../src/places";
 
 const open = (initialUrl: string) => renderRouter("./src/app", { initialUrl });
 const press = async (name: string) => fireEvent.press(await screen.findByRole("button", { name }));
@@ -57,7 +57,7 @@ it("saves a visit to a new place, then shows it in the list and on its own page"
 
   expect(screen).toHavePathname("/");
   expect(screen.getByRole("tab", { name: "Been" })).toHaveAccessibilityValue({ text: "1 place" });
-  expect(screen.getByText("Restaurant, today")).toBeOnTheScreen();
+  expect(screen.getByText("Today\nMiso ramen, Gyoza")).toBeOnTheScreen();
   await fireEvent.press(screen.getByText("Test Noodle Bar"));
   expect(await screen.findByText("Miso ramen, Gyoza")).toBeOnTheScreen();
   expect(screen.getByText("£12.50")).toBeOnTheScreen();
@@ -173,6 +173,7 @@ it("shows what you order most, and how long there was between visits", async () 
   saveVisit({ place, score: 6, visitedOn: "2020-01-01", dishes: ["Tea", "Cake"] });
   saveVisit({ place, score: 7, visitedOn: "2020-01-06", dishes: ["Toast", "tea"] });
   await open("/");
+  await press("Best");
   await fireEvent.press(await screen.findByText("Test Café"));
   const ordered = await screen.findAllByLabelText(/, \d times?$/);
   expect(ordered.map((dish) => dish.props.accessibilityLabel)).toEqual([
@@ -310,6 +311,7 @@ it("deletes one visit only after you confirm, and works out the score again", as
   saveVisit({ place, score: 6, visitedOn: "2020-01-02", note: "Too loud" });
   saveVisit({ place, score: 9, visitedOn: "2020-01-03", note: "Lovely" });
   await open("/");
+  await press("Best");
   await fireEvent.press(await screen.findByText("Test Café"));
   await press(`Edit visit, ${dayName("2020-01-02")}`);
   await press("Delete visit");
@@ -359,12 +361,85 @@ it("stops saying Today when the app comes back on another day", async () => {
   const listen = jest.spyOn(AppState, "addEventListener");
   saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6 });
   await open("/");
-  expect(await screen.findByText("Coffee, today")).toBeOnTheScreen();
+  expect(await screen.findByText("Today")).toBeOnTheScreen();
   const tomorrow = Date.now() + 24 * 60 * 60 * 1000;
   jest.useFakeTimers({ now: tomorrow, doNotFake: ["setTimeout", "setInterval", "setImmediate"] });
   await act(async () => {
     for (const [, back] of listen.mock.calls) void back("active");
   });
   jest.useRealTimers();
-  expect(screen.queryByText("Coffee, today")).toBeNull();
+  expect(screen.queryByText("Today")).toBeNull();
+  expect(screen.getByText("Yesterday")).toBeOnTheScreen();
+});
+
+describe("the diary", () => {
+  const cafe = { name: "Test Café", kind: "Coffee" as const };
+  const texts = (pattern: RegExp) =>
+    screen.getAllByText(pattern).map((element) => element.props.children as string);
+
+  it("opens on your latest visit, then the others by month", async () => {
+    saveVisit({ place: cafe, score: 9, visitedOn: "2020-02-10", people: ["Alex", "Priya"] });
+    saveVisit({
+      place: { name: "Test Pub", kind: "Pub or bar" },
+      score: 5,
+      visitedOn: "2020-03-02",
+    });
+    saveVisit({ place: cafe, score: 7, visitedOn: "2020-03-01", dishes: ["Tea"], note: "Quiet" });
+    await open("/");
+    expect(await screen.findByText("2 March 2020")).toBeOnTheScreen();
+    expect(texts(/^Test/)).toEqual(["Test Pub", "Test Café", "Test Café"]);
+    expect(screen.getByText("Tea")).toBeOnTheScreen();
+    expect(screen.getByText("Quiet")).toBeOnTheScreen();
+    expect(screen.getByText("With Alex and Priya")).toBeOnTheScreen();
+    // The month of the visit at the top needs no name of its own.
+    expect(texts(/2020$/)).toEqual(["2 March 2020", "February 2020"]);
+    expect(screen.getByText("1 visit")).toBeOnTheScreen();
+  });
+
+  it("still ranks places, each once, under Best", async () => {
+    saveVisit({ place: cafe, score: 9, visitedOn: "2020-01-01" });
+    saveVisit({
+      place: { name: "Test Pub", kind: "Pub or bar" },
+      score: 5,
+      visitedOn: "2020-01-03",
+    });
+    saveVisit({ place: cafe, score: 8, visitedOn: "2020-01-02" });
+    await open("/");
+    await press("Best");
+    expect(texts(/^Test/)).toEqual(["Test Café", "Test Pub"]);
+    expect(screen.getByText("Coffee, 2 January 2020")).toBeOnTheScreen();
+  });
+
+  it("shows a month, the visits of a day, and never goes past either end", async () => {
+    saveVisit({ place: cafe, score: 6 });
+    const now = new Date();
+    const back = new Date(now.getFullYear(), now.getMonth() - 1, 15);
+    const day = today(back);
+    saveVisit({ place: cafe, score: 9, visitedOn: day });
+    saveVisit({ place: { name: "Test Pub", kind: "Pub or bar" }, score: 5, visitedOn: day });
+    saveVisit({
+      place: { name: "Test Bakery", kind: "Bakery" },
+      score: 7,
+      visitedOn: today(new Date(back.getFullYear(), back.getMonth(), 20)),
+    });
+    await open("/");
+    await press("Month");
+    expect(await screen.findByRole("button", { name: "Today, 1 visit" })).toBeSelected();
+    expect(screen.getByRole("button", { name: "Next month" })).toBeDisabled();
+    await press("Previous month");
+    expect(screen.getByRole("button", { name: "Previous month" })).toBeDisabled();
+    expect(texts(/^Test/)).toEqual(["Test Bakery"]);
+    await press(`${dayName(day)}, 2 visits`);
+    expect(texts(/^Test/)).toEqual(["Test Pub", "Test Café"]);
+    await press("Today");
+    expect(await screen.findByRole("button", { name: "Today, 1 visit" })).toBeSelected();
+  });
+
+  it("has no month for places to try, because they have no day", async () => {
+    await open("/");
+    expect(await screen.findByRole("button", { name: "Month" })).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("tab", { name: "Want to try" }));
+    expect(screen.queryByRole("button", { name: "Month" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Map" })).toBeOnTheScreen();
+  });
 });

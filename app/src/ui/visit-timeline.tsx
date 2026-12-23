@@ -1,15 +1,20 @@
 import { useRouter } from "expo-router";
 import { Pencil } from "lucide-react-native";
 import { Pressable, StyleSheet, View } from "react-native";
-import { dayName, gapName, type Place, toDate, today, toPounds, type Visit } from "../places";
+import {
+  dayName,
+  gapName,
+  listed,
+  type Place,
+  toDate,
+  today,
+  toPounds,
+  type Visit,
+} from "../places";
 import { useTheme } from "../theme";
 import { Photo } from "./photo";
 import { ScoreCup } from "./score-cup";
 import { Text } from "./text";
-
-/** "Sam", "Sam and Priya", or "Sam, Priya and Mum". */
-const listed = (names: string[]) =>
-  names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
 /** Every visit to a place, newest first, on a line with the time between them. */
 export function VisitTimeline({ place }: { place: Place }) {

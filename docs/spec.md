@@ -16,14 +16,16 @@ People who enjoy eating and drinking out and want their own record, not stranger
 
 ## The first version
 
-### 1. Places (the first screen)
+### 1. Diary (the first screen)
 
 - Two tabs: **Been** and **Want to try**.
-- The best place, or "Where next?", fills the top of the screen, and the two tabs sit either side of its score.
-- **Been** shows each place once, with your best photo, score, last visit and distance. Highest score first.
+- Your latest visit, best place or "Where next?" fills the top of the screen, and the two tabs sit either side of its score.
+- **Been** opens on **Latest**: every visit by date, newest first and grouped by month, with its photo, what you had, who with and the note.
+- **Best** shows each place once, with your best photo, score, last visit and distance. Highest score first.
+- **Month** is a calendar with your photos on the days you went out. A day with several visits shows how many. Tap a day to see its visits. Places to try have no day, so that tab has no Month.
 - Sort by score, nearest or most recent. Filter by kind, "good for" and "would go back".
 - **Kinds:** coffee, restaurant, pub or bar, bakery or dessert, and takeaway or street food. The app fills this in when it can, and you can change it.
-- A List / Map switch stays at the bottom. The map shows score pins, and a different pin for "want to try". Under it is the chosen place, with its last visit and whether you'd go back. That answer comes from the last visit only, and is hidden if it has none.
+- A List / Month / Map switch stays at the bottom. The map shows score pins, and a different pin for "want to try". Under it is the chosen place, with its last visit and whether you'd go back. That answer comes from the last visit only, and is hidden if it has none.
 - One clear **Log a visit** button, always within thumb reach.
 - If you have more than one list, tap the list's name at the top to switch.
 
