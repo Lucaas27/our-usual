@@ -1,29 +1,13 @@
 import { type ReactNode, useRef, useState } from "react";
 import { type GestureResponderEvent, Pressable, useWindowDimensions, View } from "react-native";
-import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { useTheme } from "../theme";
+import { Rim, saucer } from "./rim";
 import { ScoreCup } from "./score-cup";
 import { Text } from "./text";
 
 const cupSize = 70;
 /** How far below the rim the numbers and the cup sit. */
 const drop = 32;
-
-/** The saucer's rim: an arc that meets both edges of the screen at `height` and dips between them. */
-function saucer(width: number, height: number) {
-  const radius = width * 1.1;
-  const dip = radius - Math.sqrt(radius ** 2 - (width / 2) ** 2);
-  const bottom = height + dip;
-  return {
-    bottom,
-    arc: `M0 ${height}A${radius} ${radius} 0 0 0 ${width} ${height}`,
-    /** A point `below` the rim, at this distance from the left. */
-    under: (x: number, below: number) => {
-      const from = radius + below;
-      return bottom - radius + Math.sqrt(from ** 2 - (x - width / 2) ** 2);
-    },
-  };
-}
 
 const wholes = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const tenths = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -66,30 +50,9 @@ export function ScoreHero({
 
   return (
     <View style={{ height: rim.bottom + 80 }}>
-      <View style={{ position: "absolute", top: 0, left: 0, right: 0, height: rim.bottom }}>
-        {picture}
-      </View>
-      <Svg
-        width={width}
-        height={rim.bottom + 2}
-        style={{ position: "absolute" }}
-        pointerEvents="none"
-      >
-        <Defs>
-          <LinearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#0C0F18" stopOpacity={0.42} />
-            <Stop offset="0.3" stopColor="#0C0F18" stopOpacity={0} />
-            <Stop offset="0.4" stopColor="#0C0F18" stopOpacity={0} />
-            <Stop offset="1" stopColor="#0C0F18" stopOpacity={0.86} />
-          </LinearGradient>
-        </Defs>
-        {shaded ? <Rect width={width} height={rim.bottom} fill="url(#shade)" /> : null}
-        <Path d={`${rim.arc}V${rim.bottom + 2}H0Z`} fill={colours.background} />
-        <Path d={rim.arc} stroke={colours.accent} strokeWidth={3} fill="none" />
-      </Svg>
-      <View style={{ height }} pointerEvents="box-none">
+      <Rim height={height} picture={picture} shaded={shaded}>
         {children}
-      </View>
+      </Rim>
       <View
         style={{ position: "absolute", top: height, left: 0, right: 0, bottom: 0 }}
         pointerEvents="box-none"

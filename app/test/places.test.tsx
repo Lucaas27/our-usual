@@ -2,7 +2,9 @@ import { renderHook } from "@testing-library/react-native";
 import { db } from "../src/db";
 import {
   changeVisit,
+  dateName,
   dayName,
+  gapName,
   peopleIn,
   reloadPlaces,
   saveVisit,
@@ -216,4 +218,24 @@ describe("real places", () => {
     saveVisit({ place: { ...place, position: { longitude: 0, latitude: 51 } }, score: 8 });
     expect(await saved()).toMatchObject([{ position, visits: { length: 3 } }]);
   });
+});
+
+it("names a date in few words, even just after midnight on New Year's Day", () => {
+  jest.useFakeTimers({ now: new Date(2026, 0, 1, 0, 5) });
+  expect(dateName("2026-01-01")).toBe("today");
+  expect(dateName("2025-12-31")).toBe("yesterday");
+  expect(dateName("2025-12-30", "short")).toBe("30 Dec 2025");
+  jest.useRealTimers();
+});
+
+it.each([
+  ["2026-03-30", "2026-03-30", "Same day"],
+  // The clocks go forward on 29 March, so this day is an hour short.
+  ["2026-03-30", "2026-03-29", "1 day earlier"],
+  ["2026-03-30", "2026-03-17", "13 days earlier"],
+  ["2026-03-30", "2026-03-16", "2 weeks earlier"],
+  ["2026-03-30", "2025-12-30", "3 months earlier"],
+  ["2026-03-30", "2023-03-30", "3 years earlier"],
+])("from %s back to %s is %j", (later, earlier, gap) => {
+  expect(gapName(later, earlier)).toBe(gap);
 });

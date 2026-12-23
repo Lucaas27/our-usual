@@ -19,10 +19,11 @@ People who enjoy eating and drinking out and want their own record, not stranger
 ### 1. Places (the first screen)
 
 - Two tabs: **Been** and **Want to try**.
+- The best place, or "Where next?", fills the top of the screen, and the two tabs sit either side of its score.
 - **Been** shows each place once, with your best photo, score, last visit and distance. Highest score first.
 - Sort by score, nearest or most recent. Filter by kind, "good for" and "would go back".
 - **Kinds:** coffee, restaurant, pub or bar, bakery or dessert, and takeaway or street food. The app fills this in when it can, and you can change it.
-- A List / Map switch stays at the bottom. The map shows score pins, and a different pin for "want to try".
+- A List / Map switch stays at the bottom. The map shows score pins, and a different pin for "want to try". Under it is the chosen place, with its last visit and whether you'd go back. That answer comes from the last visit only, and is hidden if it has none.
 - One clear **Log a visit** button, always within thumb reach.
 - If you have more than one list, tap the list's name at the top to switch.
 
@@ -39,7 +40,8 @@ People who enjoy eating and drinking out and want their own record, not stranger
 ### 3. Place page
 
 - Photos, score, address, small map and a button for directions.
-- Every visit, newest first, with what you had and your notes.
+- Your first and last visit, and what you ordered most.
+- Every visit, newest first, on a timeline with the time between them: what you had, who with, price, note and photos.
 - In a shared list of two, both scores are shown side by side: "You 9, Sam 6". With three or more people, lists and the map show your score and the group's average, and this page shows everyone's.
 - A button to log another visit.
 - Each visit can be changed: everything except its place.

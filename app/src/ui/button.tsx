@@ -13,6 +13,8 @@ type ButtonProps = {
   height?: number;
   disabled?: boolean;
   selected?: boolean;
+  /** How far the label may grow with the phone's text size, for buttons that share a tight row. */
+  maxFontSizeMultiplier?: number;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -35,6 +37,7 @@ export function Button({
   height = 56,
   disabled = false,
   selected,
+  maxFontSizeMultiplier,
   style,
 }: ButtonProps) {
   const [background, text] = useTone(tone);
@@ -60,7 +63,12 @@ export function Button({
       ]}
     >
       {Icon ? <Icon size={21} color={text} strokeWidth={2.5} /> : null}
-      <Text weight={600} size={17} colour={text}>
+      <Text
+        weight={600}
+        size={17}
+        colour={text}
+        {...(maxFontSizeMultiplier ? { maxFontSizeMultiplier } : undefined)}
+      >
         {label}
       </Text>
     </Pressable>

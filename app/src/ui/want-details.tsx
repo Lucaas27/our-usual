@@ -1,14 +1,18 @@
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { removeWant, type Want } from "../places";
 import { useTheme } from "../theme";
-import { Drawing } from "./drawing";
-import { PlaceActions } from "./place-actions";
+import { actionsHeight, PlaceActions } from "./place-actions";
+import { PictureTitle, RimWithSeat, Saucers, StatusBarOverPicture, usePastPicture } from "./rim";
 import { Text } from "./text";
 import { WantMark } from "./want-mark";
 
 /** The page of a place you haven't been to yet. */
 export function WantDetails({ want, onRemoved }: { want: Want; onRemoved: () => void }) {
   const { colours } = useTheme();
+  const insets = useSafeAreaInsets();
+  const height = insets.top + 310;
+  const { isPast, onScroll } = usePastPicture(height);
 
   const remove = () => {
     try {
@@ -29,23 +33,28 @@ export function WantDetails({ want, onRemoved }: { want: Want; onRemoved: () => 
 
   return (
     <>
-      <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
-        <Drawing kind={want.kind} style={{ height: 322 }} />
-        <View style={[styles.sheet, { backgroundColor: colours.background }]}>
-          <View style={{ gap: 5 }}>
-            <Text accessibilityRole="header" weight={700} size={30}>
-              {want.name}
-            </Text>
-            <Text colour={colours.muted}>{want.kind}</Text>
-            {want.address ? <Text colour={colours.muted}>{want.address}</Text> : null}
-          </View>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <WantMark />
-            <Text weight={600} size={17}>
-              On your want to try list
-            </Text>
-          </View>
-          {want.note ? <Text>{want.note}</Text> : null}
+      <StatusBarOverPicture isPast={isPast} />
+      <ScrollView
+        contentInsetAdjustmentBehavior="never"
+        onScroll={onScroll}
+        contentContainerStyle={{ paddingBottom: insets.bottom + actionsHeight }}
+      >
+        <RimWithSeat
+          height={height}
+          picture={<Saucers />}
+          colour={colours.highlight}
+          seat={<WantMark size={84} />}
+        >
+          <PictureTitle
+            title={want.name}
+            text={[want.kind, want.address].filter(Boolean).join(", ")}
+          />
+        </RimWithSeat>
+        <View style={styles.body}>
+          <Text weight={600} size={17} style={{ textAlign: "center" }}>
+            On your want to try list
+          </Text>
+          {want.note ? <Text style={{ textAlign: "center" }}>{want.note}</Text> : null}
           <Pressable accessibilityRole="button" onPress={confirm} style={styles.remove}>
             <Text weight={600} colour={colours.muted}>
               Remove from want to try
@@ -59,13 +68,6 @@ export function WantDetails({ want, onRemoved }: { want: Want; onRemoved: () => 
 }
 
 const styles = StyleSheet.create({
-  sheet: {
-    marginTop: -28,
-    paddingTop: 26,
-    paddingHorizontal: 20,
-    gap: 20,
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-  },
-  remove: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
+  body: { paddingHorizontal: 20, paddingTop: 8, gap: 16 },
+  remove: { minHeight: 44, justifyContent: "center", alignSelf: "center" },
 });

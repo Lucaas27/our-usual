@@ -56,10 +56,11 @@ it("saves a visit to a new place, then shows it in the list and on its own page"
   await press("Save visit");
 
   expect(screen).toHavePathname("/");
-  expect(screen.getByText("My list, 1 place")).toBeOnTheScreen();
-  expect(screen.getByText("Restaurant, Today")).toBeOnTheScreen();
+  expect(screen.getByRole("tab", { name: "Been" })).toHaveAccessibilityValue({ text: "1 place" });
+  expect(screen.getByText("Restaurant, today")).toBeOnTheScreen();
   await fireEvent.press(screen.getByText("Test Noodle Bar"));
-  expect(await screen.findByText("Miso ramen, Gyoza, £12.50")).toBeOnTheScreen();
+  expect(await screen.findByText("Miso ramen, Gyoza")).toBeOnTheScreen();
+  expect(screen.getByText("£12.50")).toBeOnTheScreen();
   expect(screen.getByText("Sit at the counter")).toBeOnTheScreen();
   expect(screen.getByText("Would go back")).toBeOnTheScreen();
   expect(screen.getAllByRole("image", { name: "9.2 out of 10" })).toHaveLength(2);
@@ -167,6 +168,23 @@ it("changes a visit, starting from everything it has", async () => {
   expect(db.getAllSync("SELECT * FROM dishes")).toEqual([]);
 });
 
+it("shows what you order most, and how long there was between visits", async () => {
+  const place = { name: "Test Café", kind: "Coffee" as const };
+  saveVisit({ place, score: 6, visitedOn: "2020-01-01", dishes: ["Tea", "Cake"] });
+  saveVisit({ place, score: 7, visitedOn: "2020-01-06", dishes: ["Toast", "tea"] });
+  await open("/");
+  await fireEvent.press(await screen.findByText("Test Café"));
+  const ordered = await screen.findAllByLabelText(/, \d times?$/);
+  expect(ordered.map((dish) => dish.props.accessibilityLabel)).toEqual([
+    "tea, 2 times",
+    "Toast, 1 time",
+    "Cake, 1 time",
+  ]);
+  expect(screen.getByLabelText("First visit, 1 Jan 2020")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Last visit, 6 Jan 2020")).toBeOnTheScreen();
+  expect(screen.getByText("5 days earlier")).toBeOnTheScreen();
+});
+
 it("says so when a visit isn't there to change", async () => {
   await open("/visit/nowhere");
   expect(await screen.findByText("This visit isn’t on your list")).toBeOnTheScreen();
@@ -236,7 +254,9 @@ it("adds places you want to try, newest first, and shows one on its own page", a
   await press("Save place");
 
   expect(screen).toHavePathname("/");
-  expect(screen.getByText("My list, 2 places")).toBeOnTheScreen();
+  expect(screen.getByRole("tab", { name: "Want to try" })).toHaveAccessibilityValue({
+    text: "2 places",
+  });
   expect(
     screen.getAllByText(/^(Older Test Pub|Test Bakery)$/).map((e) => e.props.children),
   ).toEqual(["Test Bakery", "Older Test Pub"]);
@@ -339,12 +359,12 @@ it("stops saying Today when the app comes back on another day", async () => {
   const listen = jest.spyOn(AppState, "addEventListener");
   saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6 });
   await open("/");
-  expect(await screen.findByText("Coffee, Today")).toBeOnTheScreen();
+  expect(await screen.findByText("Coffee, today")).toBeOnTheScreen();
   const tomorrow = Date.now() + 24 * 60 * 60 * 1000;
   jest.useFakeTimers({ now: tomorrow, doNotFake: ["setTimeout", "setInterval", "setImmediate"] });
   await act(async () => {
     for (const [, back] of listen.mock.calls) void back("active");
   });
   jest.useRealTimers();
-  expect(screen.queryByText("Coffee, Today")).toBeNull();
+  expect(screen.queryByText("Coffee, today")).toBeNull();
 });

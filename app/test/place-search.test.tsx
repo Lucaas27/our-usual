@@ -115,8 +115,7 @@ it("logs a visit to the branch you picked, with a kind you can change", async ()
   await press("8");
   await press("Save visit");
   await fireEvent.press(await screen.findByText("Test Chain"));
-  expect(await screen.findByText("2 Far Rd")).toBeOnTheScreen();
-  expect(screen.getByText("Bakery")).toBeOnTheScreen();
+  expect(await screen.findByText("Bakery, 2 Far Rd")).toBeOnTheScreen();
 
   const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue();
   await press("Find on map");
@@ -131,7 +130,7 @@ it("tells two branches apart by address in both lists", async () => {
   saveWant({ ...chain, overtureId: "two", address: "2 Far Rd" });
   saveVisit({ place: { name: "Only one", kind: "Coffee", address: "3 Other St" }, score: 5 });
   await open("/");
-  expect(await screen.findByText("1 Near St")).toBeOnTheScreen();
+  expect(await screen.findByText(/1 Near St/)).toBeOnTheScreen();
   expect(screen.queryByText("3 Other St")).toBeNull();
   await fireEvent.press(screen.getByRole("tab", { name: "Want to try" }));
   expect(screen.getByText("Coffee, 2 Far Rd")).toBeOnTheScreen();

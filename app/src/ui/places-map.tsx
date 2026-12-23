@@ -6,10 +6,12 @@ import {
 } from "@maplibre/maplibre-react-native";
 import { type RefObject, useState } from "react";
 import { View } from "react-native";
-import type { Place, Want } from "../places";
+import { photosOf, type Place, type Want } from "../places";
+import { useTheme } from "../theme";
 import { mapStart } from "../search-area";
 import type { Position } from "../squares";
 import { BaseMap } from "./base-map";
+import { Photo } from "./photo";
 import { ScoreCup } from "./score-cup";
 import { WantMark } from "./want-mark";
 
@@ -23,8 +25,8 @@ export const isWithin = ({ position }: Pinned, [west, south, east, north]: LngLa
   position.latitude >= south &&
   position.latitude <= north;
 
-// Keeps pins clear of the heading above, and of the location button and sheet below.
-const padding = { top: 150, right: 48, bottom: 144, left: 48 };
+// Keeps pins clear of the clock above, and of the location button and rim below.
+const padding = { top: 110, right: 48, bottom: 144, left: 48 };
 
 function viewOf(places: Pinned[]) {
   const [first] = places;
@@ -62,13 +64,14 @@ export function PlacesMap({
   camera,
 }: {
   places: Pinned[];
-  /** The place in the sheet. Its pin is bigger, in colour, and on top. */
+  /** The place under the map. Its pin is bigger, in colour, and on top. */
   chosen?: string;
   onChoose: (id: string) => void;
   onSettle: (bounds: LngLatBounds) => void;
   onFailed: (failed: boolean) => void;
   camera: RefObject<CameraRef | null>;
 }) {
+  const { colours } = useTheme();
   const [start] = useState<InitialViewState>(
     () => viewOf(places) ?? { center: centreOf(mapStart()), zoom: 13 },
   );
@@ -82,6 +85,7 @@ export function PlacesMap({
       {places.map((place) => {
         const isChosen = place.id === chosen;
         const been = "score" in place;
+        const photo = been ? photosOf(place)[0] : undefined;
         return (
           <Marker
             key={place.id}
@@ -95,9 +99,13 @@ export function PlacesMap({
               accessibilityRole="button"
               accessibilityState={{ selected: isChosen }}
               accessibilityLabel={`${place.name}, ${been ? `${place.score} out of 10` : "want to try"}`}
-              style={{ borderRadius: 33, boxShadow: "0 3px 12px rgba(8, 11, 20, 0.4)" }}
+              style={{ borderRadius: 37, boxShadow: "0 3px 12px rgba(8, 11, 20, 0.4)" }}
             >
-              {been ? (
+              {isChosen && photo ? (
+                <View style={{ padding: 5, borderRadius: 37, backgroundColor: colours.accent }}>
+                  <Photo name={photo} style={{ width: 64, height: 64, borderRadius: 32 }} />
+                </View>
+              ) : been ? (
                 <ScoreCup score={place.score} size={isChosen ? 66 : 52} quiet={!isChosen} />
               ) : (
                 <WantMark size={isChosen ? 56 : 44} />
