@@ -1,0 +1,150 @@
+import { Link } from "expo-router";
+import type { ReactNode } from "react";
+import { Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
+import { addressToTellApart, type Entry, toDate, today, visitLine } from "../places";
+import { onPicture, useTheme } from "../theme";
+import { Drawing } from "./drawing";
+import { Photo } from "./photo";
+import { Rim } from "./rim";
+import { ScoreCup } from "./score-cup";
+import { Text } from "./text";
+
+/** One visit in the diary: a wide photo that ends in a saucer's rim, or a slim row without one. */
+export function EntryRow({ entry }: { entry: Entry }) {
+  const { colours } = useTheme();
+  const { visitedOn, score, photos } = entry.visit;
+  const [photo] = photos;
+  const date = toDate(visitedOn);
+  if (!photo) {
+    return (
+      <EntryLink entry={entry} style={[styles.row, { paddingHorizontal: 20, marginBottom: 30 }]}>
+        <View style={{ width: 44 }}>
+          <Text weight={600} size={26} maxFontSizeMultiplier={1.2} style={{ lineHeight: 32 }}>
+            {date.getDate()}
+          </Text>
+          <Text size={14} colour={colours.muted} maxFontSizeMultiplier={1.2}>
+            {weekday(visitedOn, "short")}
+          </Text>
+        </View>
+        <Words entry={entry} withNote />
+        <ScoreCup score={score} size={48} />
+      </EntryLink>
+    );
+  }
+  return (
+    <EntryLink entry={entry} style={{ marginBottom: 30 }}>
+      <View>
+        <Rim height={190} shaded picture={<Photo name={photo} style={{ flex: 1 }} />}>
+          <View style={{ flex: 1 }} />
+          <View style={styles.date}>
+            <Text
+              weight={600}
+              size={38}
+              colour={onPicture.ink}
+              maxFontSizeMultiplier={1.2}
+              style={{ lineHeight: 46 }}
+            >
+              {date.getDate()}
+            </Text>
+            <Text weight={600} colour={onPicture.ink} maxFontSizeMultiplier={1.2}>
+              {weekday(visitedOn, "long")}
+            </Text>
+          </View>
+        </Rim>
+        <View style={[styles.seat, { backgroundColor: colours.background }]}>
+          <ScoreCup score={score} size={60} />
+        </View>
+      </View>
+      <View style={{ paddingHorizontal: 20, paddingTop: 8 }}>
+        <Words entry={entry} size={21} withNote />
+      </View>
+    </EntryLink>
+  );
+}
+
+/** One visit where its day is already named above it. */
+export function SmallEntryRow({ entry }: { entry: Entry }) {
+  const [photo] = entry.visit.photos;
+  const picture = { width: 64, height: 64, borderRadius: 16 };
+  return (
+    <EntryLink entry={entry} style={styles.row}>
+      {photo ? (
+        <Photo name={photo} style={picture} />
+      ) : (
+        <Drawing kind={entry.place.kind} style={picture} />
+      )}
+      <Words entry={entry} />
+      <ScoreCup score={entry.visit.score} size={48} />
+    </EntryLink>
+  );
+}
+
+const weekday = (day: string, length: "long" | "short") =>
+  day === today() ? "Today" : toDate(day).toLocaleDateString("en-GB", { weekday: length });
+
+/** All of a visit can be tapped, and opens its place. */
+function EntryLink({
+  entry,
+  style,
+  children,
+}: {
+  entry: Entry;
+  style: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  return (
+    <Link href={{ pathname: "/place/[id]", params: { id: entry.place.id } }} asChild>
+      <Pressable accessibilityRole="button" style={StyleSheet.flatten(style)}>
+        {children}
+      </Pressable>
+    </Link>
+  );
+}
+
+function Words({
+  entry: { place, visit },
+  size = 18,
+  withNote = false,
+}: {
+  entry: Entry;
+  size?: number;
+  withNote?: boolean;
+}) {
+  const { colours } = useTheme();
+  const address = addressToTellApart(place);
+  return (
+    <View style={{ flex: 1, gap: 3 }}>
+      <Text weight={600} size={size}>
+        {place.name}
+      </Text>
+      {[visitLine(visit) || place.kind, address].filter(Boolean).map((line) => (
+        <Text key={line} size={15} colour={colours.muted}>
+          {line}
+        </Text>
+      ))}
+      {withNote && visit.note ? <Text numberOfLines={4}>{visit.note}</Text> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: "row", alignItems: "center", gap: 14 },
+  date: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: 8,
+    paddingHorizontal: 20,
+    paddingBottom: 4,
+  },
+  // Rests on the rim, clear of the words below.
+  seat: {
+    position: "absolute",
+    right: 20,
+    bottom: 2,
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});

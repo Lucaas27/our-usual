@@ -46,6 +46,9 @@ export type Place = OnList & {
   visits: [Visit, ...Visit[]];
 };
 
+/** A visit in the diary, with the place it was to. */
+export type Entry = { visit: Visit; place: Place };
+
 /** Somewhere you want to try. A place is either this or a `Place` with visits, never both. */
 export type Want = OnList & { note?: string };
 
@@ -131,8 +134,11 @@ function readByVisit(table: "dishes" | "companions" | "photos", column: "name" |
 const average = (scores: number[]) =>
   Math.round((scores.reduce((sum, score) => sum + score, 0) / scores.length) * 10) / 10;
 
-/** Highest score first. Between equals, the most recent visit first. */
-function readPlaces(): Place[] {
+/**
+ * Places with the highest score first and, between equals, the most recent visit first. Entries
+ * with the latest visit first.
+ */
+function readPlaces(): { places: Place[]; entries: Entry[] } {
   const rows = db.getAllSync<Row>(
     `SELECT visits.*, ${placeColumns}
      FROM visits JOIN places ON places.id = visits.place_id
@@ -142,8 +148,9 @@ function readPlaces(): Place[] {
   const people = readByVisit("companions", "name");
   const photos = readByVisit("photos", "file");
   const found = new Map<string, Place>();
+  const entries: Entry[] = [];
   for (const row of rows) {
-    const place = found.get(row.place_id);
+    let place = found.get(row.place_id);
     const visit = toVisit(row, {
       dishes: dishes(row.id),
       people: people(row.id),
@@ -152,16 +159,14 @@ function readPlaces(): Place[] {
     if (place) {
       place.visits.push(visit);
     } else {
-      found.set(row.place_id, {
-        ...toOnList(row),
-        score: row.score,
-        visits: [visit],
-      });
+      place = { ...toOnList(row), score: row.score, visits: [visit] };
+      found.set(row.place_id, place);
     }
+    entries.push({ visit, place });
   }
   const all = [...found.values()];
   for (const place of all) place.score = average(place.visits.map(({ score }) => score));
-  return all.sort((a, b) => b.score - a.score);
+  return { places: all.sort((a, b) => b.score - a.score), entries };
 }
 
 /** Newest first. */
@@ -175,12 +180,13 @@ const readWants = (): Want[] =>
     .map((row) => ({ ...toOnList(row), note: row.note ?? undefined }));
 
 let places: Place[] = [];
+let entries: Entry[] = [];
 let wants: Want[] = [];
 const listeners = new Set<() => void>();
 reloadPlaces();
 
 export function reloadPlaces() {
-  places = readPlaces();
+  ({ places, entries } = readPlaces());
   wants = readWants();
   const byName = new Map<string, OnList>();
   for (const place of [...places, ...wants]) {
@@ -197,6 +203,8 @@ const subscribe = (listener: () => void) => {
 };
 
 export const usePlaces = () => useSyncExternalStore(subscribe, () => places);
+/** Every visit, the latest first. */
+export const useEntries = () => useSyncExternalStore(subscribe, () => entries);
 export const useWants = () => useSyncExternalStore(subscribe, () => wants);
 
 export type Person = { name: string; visits: number };
@@ -416,6 +424,26 @@ export function dayName(visitedOn: string, length: "long" | "short" = "long") {
     month: length,
     ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }),
   });
+}
+
+/** "December", or "December 2025" for another year. */
+export function monthName(day: string) {
+  const date = toDate(day);
+  const isThisYear = date.getFullYear() === new Date().getFullYear();
+  return date.toLocaleDateString("en-GB", {
+    month: "long",
+    ...(isThisYear ? {} : { year: "numeric" }),
+  });
+}
+
+/** "Sam", "Sam and Priya", or "Sam, Priya and Mum". */
+export const listed = (names: string[]) =>
+  names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
+/** What you had and who with: "Miso ramen, Tea, with Sam". Empty if it says neither. */
+export function visitLine({ dishes, people }: Visit) {
+  const company = people.length > 0 ? `with ${listed(people)}` : "";
+  return capital([...dishes, company].filter(Boolean).join(", "));
 }
 
 /** Reads "12", "12.5" or "£12.50" as pence. Undefined means it isn't a price. */
