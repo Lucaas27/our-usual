@@ -16,7 +16,7 @@ Overture counts use places it doesn't mark as permanently closed, with a confide
 - Rural cover is weaker, so adding a place by hand must be easy.
 - Overture is noisy. In London, 59% of its places matched neither other source (48% in Shrewsbury). Some are real places the others lack, and some are junk, such as an awards company listed as a restaurant. Search should rank by name, distance and confidence, and let people report a wrong place.
 - 11% of the register's UK food places have no location, and more than 35% in some council areas. Those need a postcode lookup or are skipped.
-- The UK food and drink part of Overture is about 65 MB as plain text. The free database allows 500 MB, but indexes add to the size, so measure it once loaded.
+- Split into 3 km map squares and compressed, all 389,944 places come to about 22 MB. Central Manchester with its neighbouring squares is about 240 KB, and the largest single square is 212 KB.
 
 ## Limits of the test
 

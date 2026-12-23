@@ -38,7 +38,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 
 - Photos, score, address, small map and a button for directions.
 - Every visit, newest first, with what you had and your notes.
-- In a shared list, each person's score is shown side by side: "You 9, Sam 6".
+- In a shared list of two, both scores are shown side by side: "You 9, Sam 6". With three or more people, lists and the map show your score and the group's average, and this page shows everyone's.
 - Buttons to log another visit, or to move it to "Want to try".
 
 ### 4. Lists and sharing
@@ -80,7 +80,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 | Need | Source | Cost | What to know |
 |---|---|---|---|
 | Visits, scores, photos | You | Free | The heart of the app. No outside provider can take it away. |
-| Names, addresses and locations of places | Our own copy of Overture Maps places, refreshed monthly | Free, no key | Open licences that allow commercial use with a credit (CDLA Permissive 2.0, Apache 2.0 and CC0, depending on the record). We start with Greater Manchester. The whole UK is about 390,000 food and drink places. |
+| Names, addresses and locations of places | Our own copy of Overture Maps places, refreshed monthly | Free, no key | Open licences that allow commercial use with a credit (CDLA Permissive 2.0, Apache 2.0 and CC0, depending on the record). The whole UK, about 390,000 food and drink places, from day one. |
 | Filling gaps | Food Standards Agency food hygiene register | Free, no key | Open Government Licence. About 254,000 UK places, of which 89% have a location. We don't show hygiene ratings. |
 | Anything still missing | You add it by hand | Free | A name and a pin. It takes a few seconds. |
 | Map | OpenFreeMap, drawn with MapLibre | Free, no key | Commercial use is allowed. A credit is required, and there's no uptime guarantee. |
@@ -102,8 +102,8 @@ OpenStreetMap is used for the map only. Its place data would bring share-alike r
 
 ## Look and feel
 
-- Clean and calm, starting from the look already approved for Sidequest (look 8), with your photos as the main colour.
-- New mockups are approved before any screen is built.
+- Build to the approved mockups in `design/`. Real photos replace the drawings.
+- Clean and calm, with your photos as the main colour. Scores sit in small cups: blue for you, amber for the other person.
 - One main action per screen, with touch targets of at least 44 pt.
 - Works with larger text sizes and screen readers.
 
@@ -141,7 +141,7 @@ Change any of these by number.
 8. **You need an account from the start,** so that nothing is lost with your phone.
 9. **Sign in with Apple only for now.** No passwords to handle. Anyone who adds to a list needs an iPhone in this version.
 10. **iPhone first.** The code will also support Android, but we won't test it yet.
-11. **Greater Manchester's places first,** chosen by the owner. The rest of the UK follows. You can add a place by hand anywhere.
+11. **The whole UK from day one.** Search covers what's near you or a town you choose, not the whole country by name. You can add a place by hand anywhere.
 12. **Our own copy of Overture Maps places, with the food hygiene register for gaps,** so search is quick and no provider can cut it off. See `docs/place-data.md` for the test.
 13. **Expo and React Native for the app, Cloudflare for the rest.** Chosen by the owner over Supabase.
 14. **For you and your testers only,** not the public store yet.

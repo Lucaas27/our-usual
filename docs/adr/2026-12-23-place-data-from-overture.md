@@ -3,7 +3,7 @@
 ## Decision
 
 - We keep our own copy of Overture's food and drink places. The Food Standards Agency's hygiene register may fill gaps.
-- We start with Greater Manchester, then add the rest of the UK.
+- We cover the whole UK from the start.
 - People can always add a missing place by hand.
 - OpenStreetMap is used for the map only, not as a source of places.
 
