@@ -89,4 +89,4 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Ask the live server if it is healthy
-        run: curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 https://our-usual.lucasggomees.workers.dev/health
+        run: curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 https://tastediary.lucasggomees.workers.dev/health

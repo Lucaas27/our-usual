@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Our Usual is an iPhone-first app for logging the places you eat and drink. `docs/spec.md` is the approved product; `design/` holds the approved screens in dark and light.
+TasteDiary is an iPhone-first app for logging the places you eat and drink. `docs/spec.md` is the approved product; `design/` holds the approved screens in dark and light.
 
 ## Project Instructions
 

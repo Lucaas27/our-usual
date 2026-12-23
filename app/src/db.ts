@@ -1,6 +1,6 @@
 import { openDatabaseSync } from "expo-sqlite";
 
-export const db = openDatabaseSync("our-usual.db");
+export const db = openDatabaseSync("tastediary.db");
 
 // Each entry moves the phone's database on by one version. Only ever add to the end:
 // people's phones have already run the earlier ones.

@@ -11,7 +11,7 @@ import { squaresAround, type PlaceRow, type Position, type SquareFile } from "./
 /** A place ready to be saved, and how far it is from where you searched. */
 export type UkPlace = PlaceInfo & { overtureId: string; position: Position; metresAway: number };
 
-const server = "https://our-usual.lucasggomees.workers.dev/places";
+const server = "https://tastediary.lucasggomees.workers.dev/places";
 const day = 24 * 60 * 60 * 1000;
 /** Enough for a dozen towns, at most a few dozen megabytes. */
 const squaresKept = 100;

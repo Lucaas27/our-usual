@@ -1,22 +1,22 @@
 {
   "expo": {
-    "name": "Our Usual",
-    "slug": "our-usual",
+    "name": "TasteDiary",
+    "slug": "tastediary",
     "version": "1.0.0",
-    "scheme": "ourusual",
+    "scheme": "tastediary",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#171B27",
     "ios": {
-      "bundleIdentifier": "com.ourusual.app",
+      "bundleIdentifier": "com.tastediary.app",
       "supportsTablet": false,
       "config": {
         "usesNonExemptEncryption": false
       }
     },
     "android": {
-      "package": "com.ourusual.app"
+      "package": "com.tastediary.app"
     },
     "plugins": [
       "expo-router",
@@ -34,15 +34,15 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Our Usual uses the camera to add photos of what you ate and drank to your visits.",
-          "photosPermission": "Our Usual uses the photos you choose to show what you ate and drank on your visits.",
+          "cameraPermission": "TasteDiary uses the camera to add photos of what you ate and drank to your visits.",
+          "photosPermission": "TasteDiary uses the photos you choose to show what you ate and drank on your visits.",
           "microphonePermission": false
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Our Usual uses your location to suggest places near you and to show you on the map. We don’t store where you are.",
+          "locationWhenInUsePermission": "TasteDiary uses your location to suggest places near you and to show you on the map. We don’t store where you are.",
           "locationAlwaysPermission": false,
           "locationAlwaysAndWhenInUsePermission": false,
           "locationFullAccuracyPermission": false,

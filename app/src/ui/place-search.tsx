@@ -132,7 +132,7 @@ export function PlaceSearch({
       ) : null}
       {location === "off" && area?.around === "Manchester" ? (
         <Notice
-          text="Location is off for Our Usual, so choose an area to search."
+          text="Location is off for TasteDiary, so choose an area to search."
           action="Open Settings"
           onPress={() => void Linking.openSettings()}
         />

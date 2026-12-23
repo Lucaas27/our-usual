@@ -25,7 +25,7 @@ it("keeps visits logged before the app knew real places", () => {
     const { openDatabaseSync } = sqlite;
     jest.spyOn(sqlite, "openDatabaseSync").mockImplementation((...args) => {
       const [name] = args as [string];
-      if (name !== "our-usual.db") return openDatabaseSync(name);
+      if (name !== "tastediary.db") return openDatabaseSync(name);
       return {
         execSync: (sql: string) => old.exec(sql),
         runSync: (sql: string, values: never[] = []) => old.prepare(sql).run(...values),

@@ -2,7 +2,7 @@
 export const credits = {
   text: "Places from Overture Maps Foundation, overturemaps.org. Includes data from Meta, BrightQuery, Microsoft, Uberall, PinMeTo, DAC, Krick, RenderSEO, Birdeye, OpenTravel Alliance and AllThePlaces, and from Foursquare: Copyright 2024 Foursquare Labs, Inc. All rights reserved.",
   changes:
-    "Our Usual kept only UK food and drink places, shortened their addresses and sorted them into its own kinds.",
+    "TasteDiary kept only UK food and drink places, shortened their addresses and sorted them into its own kinds.",
   sources: "https://docs.overturemaps.org/attribution/",
   licences: [
     "https://cdla.dev/permissive-2-0/",
