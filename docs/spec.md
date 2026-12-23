@@ -39,7 +39,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - Photos, score, address, small map and a button for directions.
 - Every visit, newest first, with what you had and your notes.
 - In a shared list of two, both scores are shown side by side: "You 9, Sam 6". With three or more people, lists and the map show your score and the group's average, and this page shows everyone's.
-- Buttons to log another visit, or to move it to "Want to try".
+- A button to log another visit.
 
 ### 4. Lists and sharing
 
