@@ -1,0 +1,99 @@
+import type { LucideIcon } from "lucide-react-native";
+import { Pressable, type StyleProp, type ViewStyle } from "react-native";
+import { useTheme } from "../theme";
+import { Text } from "./text";
+
+type Tone = "accent" | "ink" | "card" | "float";
+
+type ButtonProps = {
+  label: string;
+  onPress?: () => void;
+  icon?: LucideIcon;
+  tone?: Tone;
+  height?: number;
+  disabled?: boolean;
+  selected?: boolean;
+  style?: StyleProp<ViewStyle>;
+};
+
+function useTone(tone: Tone) {
+  const { colours } = useTheme();
+  return {
+    accent: [colours.accent, colours.onAccent],
+    ink: [colours.ink, colours.background],
+    card: [colours.card, colours.ink],
+    float: [colours.float, colours.ink],
+  }[tone] as [background: string, text: string];
+}
+
+export function Button({
+  label,
+  onPress,
+  icon: Icon,
+  tone = "accent",
+  height = 56,
+  disabled = false,
+  selected,
+  style,
+}: ButtonProps) {
+  const [background, text] = useTone(tone);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled, selected }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        {
+          minHeight: height,
+          paddingHorizontal: 18,
+          borderRadius: height / 2,
+          backgroundColor: background,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 7,
+          opacity: disabled ? 0.5 : pressed ? 0.8 : 1,
+        },
+        style,
+      ]}
+    >
+      {Icon ? <Icon size={21} color={text} strokeWidth={2.5} /> : null}
+      <Text weight={600} size={17} colour={text}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+export function RoundButton({
+  label,
+  icon: Icon,
+  onPress,
+  tone = "card",
+}: {
+  label: string;
+  icon: LucideIcon;
+  onPress: () => void;
+  tone?: Tone;
+}) {
+  const [background, text] = useTone(tone);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        backgroundColor: background,
+        alignItems: "center",
+        justifyContent: "center",
+        opacity: pressed ? 0.8 : 1,
+      })}
+    >
+      <Icon size={22} color={text} />
+    </Pressable>
+  );
+}

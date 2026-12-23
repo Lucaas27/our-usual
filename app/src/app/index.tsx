@@ -1,0 +1,225 @@
+import { useRouter } from "expo-router";
+import { List, Map as MapIcon, Plus } from "lucide-react-native";
+import { useState } from "react";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { beenTo, places, wantToTry } from "../places";
+import { floatShadow, useTheme } from "../theme";
+import { Button } from "../ui/button";
+import { PlaceCard, PlaceRow } from "../ui/place-row";
+import { PlacesMap } from "../ui/places-map";
+import { Text } from "../ui/text";
+
+const been = beenTo(places);
+const toTry = wantToTry(places);
+
+export default function PlacesScreen() {
+  const [view, setView] = useState<"list" | "map">("list");
+  const { colours } = useTheme();
+  return (
+    <View style={{ flex: 1, backgroundColor: colours.background }}>
+      {view === "list" ? <PlacesList /> : <PlacesOnMap />}
+      <BottomBar view={view} onChange={setView} />
+    </View>
+  );
+}
+
+function PlacesList() {
+  const [tab, setTab] = useState<"been" | "try">("been");
+  const { colours } = useTheme();
+  const insets = useSafeAreaInsets();
+  const shown = tab === "been" ? been : toTry;
+  const [first, ...rest] = shown;
+  return (
+    <ScrollView
+      contentContainerStyle={{
+        paddingTop: insets.top + 8,
+        paddingBottom: insets.bottom + 96,
+        paddingHorizontal: 20,
+      }}
+    >
+      <Text weight={500} colour={colours.muted} style={{ marginBottom: 6 }}>
+        Example places
+      </Text>
+      <Heading size={34} />
+      <View accessibilityRole="tablist" style={styles.tabs}>
+        <Tab label="Been" selected={tab === "been"} onPress={() => setTab("been")} />
+        <Tab label="Want to try" selected={tab === "try"} onPress={() => setTab("try")} />
+      </View>
+      <View style={{ gap: 14 }}>
+        {first ? <PlaceCard place={first} /> : null}
+        {rest.map((place) => (
+          <PlaceRow key={place.id} place={place} />
+        ))}
+      </View>
+    </ScrollView>
+  );
+}
+
+// "places" and "near me" become filter buttons when filtering is built. Until then they are only words.
+function Heading({ size }: { size: number }) {
+  const { colours } = useTheme();
+  const underline = [styles.underline, { borderColor: colours.accent }];
+  return (
+    <View
+      accessible
+      accessibilityRole="header"
+      accessibilityLabel="Our best places near me"
+      style={styles.heading}
+    >
+      <Text weight={700} size={size}>
+        Our best
+      </Text>
+      <View style={underline}>
+        <Text weight={700} size={size} colour={colours.accent}>
+          places
+        </Text>
+      </View>
+      <View style={underline}>
+        <Text weight={700} size={size} colour={colours.accent}>
+          near me
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+function Tab({
+  label,
+  selected,
+  onPress,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const { colours } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={[styles.tab, { borderColor: selected ? colours.ink : "transparent" }]}
+    >
+      <Text weight={600} size={17} colour={selected ? colours.ink : colours.muted}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function PlacesOnMap() {
+  const { colours } = useTheme();
+  const insets = useSafeAreaInsets();
+  const [first] = been;
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ flex: 1 }}>
+        <PlacesMap places={places} />
+        <View
+          style={[
+            styles.pill,
+            floatShadow,
+            { top: insets.top + 6, backgroundColor: colours.float },
+          ]}
+        >
+          <Heading size={21} />
+        </View>
+        <View style={[styles.credit, { backgroundColor: colours.float }]}>
+          <Text size={12} colour={colours.muted}>
+            OpenFreeMap © OpenMapTiles, data from OpenStreetMap
+          </Text>
+        </View>
+      </View>
+      <View
+        style={[
+          styles.sheet,
+          { backgroundColor: colours.background, paddingBottom: insets.bottom + 88 },
+        ]}
+      >
+        <Text accessibilityRole="header" weight={600} size={17}>
+          {been.length} been, {toTry.length} to try
+        </Text>
+        {first ? <PlaceRow place={first} /> : null}
+      </View>
+    </View>
+  );
+}
+
+function BottomBar({
+  view,
+  onChange,
+}: {
+  view: "list" | "map";
+  onChange: (view: "list" | "map") => void;
+}) {
+  const { colours } = useTheme();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      pointerEvents="box-none"
+      style={[styles.bottomBar, { bottom: Math.max(insets.bottom - 10, 16) }]}
+    >
+      <View style={[styles.switch, floatShadow, { backgroundColor: colours.float }]}>
+        {(["list", "map"] as const).map((option) => (
+          <Button
+            key={option}
+            label={option === "list" ? "List" : "Map"}
+            icon={option === "list" ? List : MapIcon}
+            tone={view === option ? "ink" : "float"}
+            selected={view === option}
+            height={48}
+            onPress={() => onChange(option)}
+            style={{ flex: 1, paddingHorizontal: 8 }}
+          />
+        ))}
+      </View>
+      <Button
+        label="Log a visit"
+        icon={Plus}
+        onPress={() => router.push("/log")}
+        style={floatShadow}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  heading: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 10 },
+  underline: { borderBottomWidth: 3, borderStyle: "dashed" },
+  tabs: { flexDirection: "row", gap: 24, marginTop: 10, marginBottom: 16 },
+  tab: { minHeight: 44, justifyContent: "center", borderBottomWidth: 3 },
+  pill: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    minHeight: 60,
+    borderRadius: 32,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  credit: {
+    position: "absolute",
+    left: 12,
+    bottom: 36,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  sheet: {
+    marginTop: -28,
+    padding: 20,
+    gap: 14,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+  },
+  bottomBar: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
+  switch: { width: 194, padding: 4, borderRadius: 28, flexDirection: "row" },
+});

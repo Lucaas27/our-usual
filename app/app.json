@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "Our Usual",
+    "slug": "our-usual",
+    "version": "1.0.0",
+    "scheme": "ourusual",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#171B27",
+    "ios": {
+      "bundleIdentifier": "com.ourusual.app",
+      "supportsTablet": false,
+      "config": {
+        "usesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.ourusual.app"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "backgroundColor": "#171B27"
+        }
+      ],
+      "@maplibre/maplibre-react-native",
+      "expo-asset"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
