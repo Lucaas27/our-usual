@@ -1,0 +1,19 @@
+import { Hono } from "hono";
+
+const app = new Hono<{ Bindings: Cloudflare.Env }>();
+
+// Answers only when the database does too, so a deploy can check both at once.
+app.get("/health", async (c) => {
+	await c.env.DB.prepare("SELECT 1").first();
+	return c.json({ ok: true });
+});
+
+app.notFound((c) => c.json({ error: "not_found" }, 404));
+
+// The details go to our logs. The phone gets a plain answer with nothing private in it.
+app.onError((error, c) => {
+	console.error(error);
+	return c.json({ error: "server_error" }, 500);
+});
+
+export default app;
