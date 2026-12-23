@@ -86,6 +86,18 @@ People who enjoy eating and drinking out and want their own record, not stranger
 | Map | OpenFreeMap, drawn with MapLibre | Free, no key | Commercial use is allowed. A credit is required, and there's no uptime guarantee. |
 | Server, sign-in, database, photos | Cloudflare, free plan | Free at first | 10 GB of photos, 5 GB of data (500 MB per database), 100,000 requests and 100,000 database row writes a day. The next plan starts at $5 a month. |
 
+### Where each thing is kept
+
+| What | Where | Who can see it |
+|---|---|---|
+| Accounts, lists, visits, scores, notes | Database (Cloudflare D1) | Only members of the list. Our server checks every request. |
+| Photos | Private file storage (Cloudflare R2, `photos`) | The same people, through our server. View-only links show that list's photos until the link is turned off. |
+| UK places | Read-only files (Cloudflare R2, `places`), one per map square | Everyone. It's public data. |
+
+- The phone downloads only the squares near you or near the town you choose, and keeps them for poor signal.
+- A visit saves the place's name, address and location with it, so your history stays even if the place closes or leaves the public data.
+- A monthly job builds new place files, checks them, then swaps them in. The last good copy is kept.
+
 OpenStreetMap is used for the map only. Its place data would bring share-alike rules, and its free public search services forbid or discourage use inside apps.
 
 ## Look and feel
