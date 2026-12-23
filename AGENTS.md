@@ -32,6 +32,7 @@ TasteDiary is an iPhone-first app for logging the places you eat and drink. `doc
 - Add app libraries with `npx expo install`, which picks the version that fits this Expo release.
 - `app/src/squares.ts` is shared with `place-data/`, which runs it in Node, so it must not import anything.
 - Published place files never change. To fix one, publish a new version with `--again`.
+- TestFlight builds start by hand, from `main`. See `docs/testflight.md`. The part that builds must never get a secret.
 - Secrets live in GitHub secrets. Never put one in a file here.
 
 ## Pull Requests

@@ -1,0 +1,131 @@
+name: TestFlight
+
+# Started by hand from the Actions tab. A pull request that changes this file only tries the build.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/testflight.yml]
+
+permissions:
+  contents: read
+
+env:
+  EXPO_NO_TELEMETRY: "1"
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
+concurrency:
+  group: testflight-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Runs code from many packages, so it gets no secrets and signs nothing.
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npx expo prebuild --platform ios --no-install
+      - name: Number the build
+        # Apple refuses a number it has seen, so trying a run again needs a new one too.
+        run: /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" ios/TasteDiary/Info.plist
+      - run: pod install
+        working-directory: app/ios
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild archive -quiet \
+            -workspace ios/TasteDiary.xcworkspace -scheme TasteDiary -configuration Release \
+            -destination "generic/platform=iOS" -archivePath "$RUNNER_TEMP/TasteDiary.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Pack
+        # As one file, because an artifact loses links and permissions.
+        run: |
+          test -s "$RUNNER_TEMP/TasteDiary.xcarchive/Products/Applications/TasteDiary.app/main.jsbundle"
+          tar -czf "$RUNNER_TEMP/TasteDiary.tar.gz" -C "$RUNNER_TEMP" TasteDiary.xcarchive
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-app
+          path: ${{ runner.temp }}/TasteDiary.tar.gz
+          retention-days: 1
+          compression-level: 0
+
+  # Holds the signing keys, so it runs only Apple's tools and nothing from the repository.
+  upload:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: xcode-27
+    timeout-minutes: 30
+    environment: testflight
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: unsigned-app
+          path: ${{ runner.temp }}
+      - name: Install the certificate and profile
+        env:
+          CERTIFICATE: ${{ secrets.IOS_CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE }}
+        run: |
+          umask 077
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(uuidgen)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          base64 --decode <<< "$CERTIFICATE" > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          mkdir -p "$profiles"
+          base64 --decode <<< "$PROFILE" > "$profiles/tastediary.mobileprovision"
+      - name: Sign
+        run: |
+          tar -xzf "$RUNNER_TEMP/TasteDiary.tar.gz" -C "$RUNNER_TEMP"
+          cat > "$RUNNER_TEMP/export.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>export</string>
+            <key>teamID</key><string>LT44KP8XJX</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key>
+            <dict><key>com.tastediary.app</key><string>TasteDiary App Store</string></dict>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/TasteDiary.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export"
+      - name: Check the signature
+        run: |
+          unzip -q "$RUNNER_TEMP/export/TasteDiary.ipa" -d "$RUNNER_TEMP/ipa"
+          app="$RUNNER_TEMP/ipa/Payload/TasteDiary.app"
+          codesign --verify --deep --strict "$app"
+          codesign -d --entitlements - --xml "$app" 2> /dev/null | grep -q "LT44KP8XJX.com.tastediary.app"
+      - name: Send to TestFlight
+        env:
+          KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          umask 077
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/key.p8"
+          xcrun altool --upload-app -f "$RUNNER_TEMP/export/TasteDiary.ipa" -t ios \
+            --api-key "$KEY_ID" --api-issuer "$ISSUER_ID" --p8-file-path "$RUNNER_TEMP/key.p8"
