@@ -1,13 +1,19 @@
 // The real map needs a phone, so tests get a plain view in its place.
 jest.mock("@maplibre/maplibre-react-native", () => {
   const { View } = jest.requireActual("react-native");
+  const { useImperativeHandle } = jest.requireActual("react");
+  const moves = { easeTo: jest.fn(), fitBounds: jest.fn() };
   return {
+    moves,
     Map: ({ children, ...props }: { children?: unknown }) => (
       <View testID="map" {...props}>
         {children as never}
       </View>
     ),
-    Camera: (props: object) => <View testID="camera" {...props} />,
+    Camera: ({ ref, ...props }: { ref?: unknown }) => {
+      useImperativeHandle(ref, () => moves);
+      return <View testID="camera" {...props} />;
+    },
     Marker: ({ children, ...props }: { children?: unknown }) => (
       <View testID="pin" {...props}>
         {children as never}

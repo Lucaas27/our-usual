@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
 import * as Location from "expo-location";
 import { renderRouter } from "expo-router/testing-library";
 import { db } from "../src/db";
@@ -21,11 +21,25 @@ const pin = (name: string) => screen.getByRole("button", { name });
 const tapPin = (index: number) => fireEvent(screen.getAllByTestId("pin")[index]!, "press", {});
 const showArea = (...bounds: [west: number, south: number, east: number, north: number]) =>
   fireEvent(screen.getByTestId("map"), "onRegionDidChange", { nativeEvent: { bounds } });
+const { easeTo } = jest.requireMock("@maplibre/maplibre-react-native").moves;
+const allowLocation = () =>
+  jest
+    .mocked(Location.getForegroundPermissionsAsync)
+    .mockResolvedValue({ granted: true } as Location.LocationPermissionResponse);
+const lastKnown = jest.mocked(Location.getLastKnownPositionAsync);
+const current = jest.mocked(Location.getCurrentPositionAsync);
+const leeds = { coords: { longitude: -1.55, latitude: 53.8 } } as Location.LocationObject;
 const camera = () => screen.getByTestId("camera").props.initialViewState;
 
 beforeEach(() => {
   db.execSync("DELETE FROM visits; DELETE FROM wants; DELETE FROM places;");
   reloadPlaces();
+  easeTo.mockClear();
+  lastKnown.mockReset().mockResolvedValue(leeds);
+  current.mockReset();
+  jest
+    .mocked(Location.getForegroundPermissionsAsync)
+    .mockResolvedValue({ granted: false } as Location.LocationPermissionResponse);
 });
 
 it("shows a score for places you've been and a different pin for want to try", async () => {
@@ -96,4 +110,50 @@ it("shows where you are only when location is allowed, and never asks from here"
   await press("Map");
   expect(await screen.findByTestId("you")).toBeOnTheScreen();
   expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
+});
+
+it("goes to where you are only when you tap the button", async () => {
+  allowLocation();
+  await openMap();
+  const button = await screen.findByRole("button", { name: "Go to my location" });
+  expect(camera().center).toEqual([-2.2426, 53.4808]);
+  expect(lastKnown).not.toHaveBeenCalled();
+  expect(easeTo).not.toHaveBeenCalled();
+  await fireEvent.press(button);
+  expect(easeTo).toHaveBeenCalledTimes(1);
+  expect(easeTo).toHaveBeenCalledWith(expect.objectContaining({ center: [-1.55, 53.8] }));
+});
+
+it("has no button to go to you when location isn't allowed", async () => {
+  await openMap();
+  expect(screen.queryByRole("button", { name: "Go to my location" })).toBeNull();
+});
+
+it("says so when it can't find you, and lets you try again", async () => {
+  allowLocation();
+  lastKnown.mockResolvedValue(null);
+  current.mockRejectedValue(new Error("no position"));
+  await openMap();
+  await press("Go to my location");
+  expect(await screen.findByText("Couldn’t find where you are")).toBeOnTheScreen();
+  expect(easeTo).not.toHaveBeenCalled();
+  lastKnown.mockResolvedValue(leeds);
+  await press("Go to my location");
+  expect(easeTo).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText("Couldn’t find where you are")).toBeNull();
+});
+
+it("stays put when you move the map while it's still finding you", async () => {
+  allowLocation();
+  let found: (position: Location.LocationObject) => void = () => undefined;
+  lastKnown.mockReturnValue(new Promise((resolve) => (found = resolve)));
+  await openMap();
+  await press("Go to my location");
+  expect(screen.getByRole("button", { name: "Go to my location" })).toBeDisabled();
+  await fireEvent(screen.getByTestId("map"), "onRegionIsChanging", {
+    nativeEvent: { userInteraction: true },
+  });
+  expect(screen.getByRole("button", { name: "Go to my location" })).toBeEnabled();
+  await act(async () => found(leeds));
+  expect(easeTo).not.toHaveBeenCalled();
 });

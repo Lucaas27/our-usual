@@ -268,6 +268,27 @@ it("adds a place by hand with a pin, which can't land before you move the map", 
   ]);
 });
 
+it("can put a pin where you are, after you tap to go there", async () => {
+  nearby();
+  await open("/log");
+  await press("Add a place by hand");
+  await fireEvent.changeText(screen.getByLabelText("Name of the place"), "Test Shed");
+  await press("Coffee");
+  await press("Add a pin");
+  await moveMapTo(manchester, false);
+  const { easeTo } = jest.requireMock("@maplibre/maplibre-react-native").moves;
+  easeTo.mockClear();
+  await press("Go to my location");
+  expect(easeTo).toHaveBeenCalledWith(
+    expect.objectContaining({ center: [here.longitude, here.latitude] }),
+  );
+  await moveMapTo(here, false);
+  await press("Put the pin here");
+  await press("9");
+  await press("Save visit");
+  expect(db.getAllSync("SELECT longitude, latitude FROM places")).toEqual([here]);
+});
+
 it("reaches the credits from the search and from the map", async () => {
   await open("/log");
   await fireEvent.press(await screen.findByRole("link", { name: /See credits/ }));

@@ -10,7 +10,8 @@ import { AppState } from "react-native";
 import type { Position } from "./squares";
 
 // Where to look for places. The phone's location is read only while a screen that uses it is
-// open. It is never saved, and it never moves a map, because the map's server would see it.
+// open. It is never saved. It moves a map only when someone taps to go there, because the map's
+// server would see it.
 
 export const manchester: Position = { longitude: -2.2426, latitude: 53.4808 };
 
@@ -29,7 +30,7 @@ export function forgetChosenArea() {
 const fallback = (): Area =>
   chosen ? { around: "chosen", position: chosen } : { around: "Manchester", position: manchester };
 
-async function whereYouAre(): Promise<Position> {
+export async function whereYouAre(): Promise<Position> {
   const recent = await getLastKnownPositionAsync({ maxAge: 60_000, requiredAccuracy: 200 });
   const { coords } =
     recent ??
