@@ -1,74 +1,157 @@
-import { coffee, pastry, pints, ramen } from "./drawings";
+import { useSyncExternalStore } from "react";
+import { db } from "./db";
 
-export type Visit = { date: string; score: number; note?: string };
+export const kinds = ["Coffee", "Restaurant", "Pub or bar", "Bakery", "Takeaway"] as const;
+export type Kind = (typeof kinds)[number];
+
+export type Visit = {
+  id: string;
+  /** The day of the visit, like 2026-12-23. */
+  visitedOn: string;
+  score: number;
+  wouldGoBack?: boolean;
+  had?: string;
+  pricePence?: number;
+  note?: string;
+};
 
 export type Place = {
   id: string;
   name: string;
-  kind: string;
-  area: string;
-  position: [longitude: number, latitude: number];
-  drawing: string;
-  drawingLabel: string;
-  /** Newest first. Empty means "want to try". */
-  visits: Visit[];
+  kind: Kind;
+  bestScore: number;
+  /** Newest first. */
+  visits: [Visit, ...Visit[]];
 };
 
-// Made-up places, so the screens can be seen before real ones exist. The app labels them as examples.
-// The first feature replaces this list with the person's own places.
-export const places: Place[] = [
-  {
-    id: "noodle-arch",
-    name: "Noodle Arch",
-    kind: "Restaurant",
-    area: "Ancoats",
-    position: [-2.2292, 53.4845],
-    drawing: ramen,
-    drawingLabel: "Drawing of a bowl of ramen",
-    visits: [
-      { date: "Wednesday 16 December", score: 10, note: "Spicy miso, extra egg." },
-      { date: "Saturday 21 November", score: 9, note: "Shoyu ramen and gyoza to share." },
-    ],
-  },
-  {
-    id: "tile-street-coffee",
-    name: "Tile Street Coffee",
-    kind: "Coffee",
-    area: "Northern Quarter",
-    position: [-2.2365, 53.4828],
-    drawing: coffee,
-    drawingLabel: "Drawing of a flat white",
-    visits: [{ date: "Friday 11 December", score: 9, note: "Flat white by the window." }],
-  },
-  {
-    id: "the-weavers-rest",
-    name: "The Weaver’s Rest",
-    kind: "Pub",
-    area: "Castlefield",
-    position: [-2.2512, 53.4762],
-    drawing: pints,
-    drawingLabel: "Drawing of two pints on a bar",
-    visits: [{ date: "Sunday 6 December", score: 8 }],
-  },
-  {
-    id: "copper-loaf",
-    name: "Copper Loaf",
-    kind: "Bakery",
-    area: "Piccadilly",
-    position: [-2.2331, 53.4786],
-    drawing: pastry,
-    drawingLabel: "Drawing of a croissant with berries",
-    visits: [],
-  },
-];
+export type NewVisit = Omit<Visit, "id" | "visitedOn"> & {
+  place: { name: string; kind: Kind };
+  visitedOn?: string;
+};
 
-export const bestScore = (place: Place) =>
-  place.visits.length > 0 ? Math.max(...place.visits.map((visit) => visit.score)) : undefined;
+type Row = {
+  place_id: string;
+  name: string;
+  kind: Kind;
+  id: string;
+  visited_on: string;
+  score: number;
+  would_go_back: number | null;
+  had: string | null;
+  price_pence: number | null;
+  note: string | null;
+};
 
-/** Highest score first. */
-export const beenTo = (all: Place[]) =>
-  all
-    .filter((place) => place.visits.length > 0)
-    .sort((a, b) => (bestScore(b) ?? 0) - (bestScore(a) ?? 0));
+const toVisit = (row: Row): Visit => ({
+  id: row.id,
+  visitedOn: row.visited_on,
+  score: row.score,
+  wouldGoBack: row.would_go_back === null ? undefined : row.would_go_back === 1,
+  had: row.had ?? undefined,
+  pricePence: row.price_pence ?? undefined,
+  note: row.note ?? undefined,
+});
 
-export const wantToTry = (all: Place[]) => all.filter((place) => place.visits.length === 0);
+/** Highest score first. Between equals, the most recent visit first. */
+function readPlaces(): Place[] {
+  const rows = db.getAllSync<Row>(
+    `SELECT visits.*, places.name, places.kind
+     FROM visits JOIN places ON places.id = visits.place_id
+     ORDER BY visited_on DESC, visits.created_at DESC, visits.rowid DESC`,
+  );
+  const found = new Map<string, Place>();
+  for (const row of rows) {
+    const place = found.get(row.place_id);
+    if (place) {
+      place.visits.push(toVisit(row));
+      place.bestScore = Math.max(place.bestScore, row.score);
+    } else {
+      found.set(row.place_id, {
+        id: row.place_id,
+        name: row.name,
+        kind: row.kind,
+        bestScore: row.score,
+        visits: [toVisit(row)],
+      });
+    }
+  }
+  return [...found.values()].sort((a, b) => b.bestScore - a.bestScore);
+}
+
+let places = readPlaces();
+const listeners = new Set<() => void>();
+
+export function reloadPlaces() {
+  places = readPlaces();
+  for (const listener of listeners) listener();
+}
+
+export const usePlaces = () =>
+  useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => places,
+  );
+
+export const sameName = (a: string, b: string) =>
+  a.trim().toLocaleLowerCase("en-GB") === b.trim().toLocaleLowerCase("en-GB");
+
+const newId = () => db.getAllSync<{ id: string }>("SELECT lower(hex(randomblob(16))) AS id")[0]!.id;
+
+/** Saves on this phone. A name already on the list adds a visit to that place. */
+export function saveVisit(visit: NewVisit) {
+  const known = places.find((place) => sameName(place.name, visit.place.name));
+  const placeId = known?.id ?? newId();
+  db.withTransactionSync(() => {
+    if (!known) {
+      db.runSync("INSERT INTO places (id, name, kind) VALUES (?, ?, ?)", [
+        placeId,
+        visit.place.name.trim(),
+        visit.place.kind,
+      ]);
+    }
+    db.runSync(
+      `INSERT INTO visits (id, place_id, visited_on, score, would_go_back, had, price_pence, note)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        newId(),
+        placeId,
+        visit.visitedOn ?? today(),
+        visit.score,
+        visit.wouldGoBack === undefined ? null : Number(visit.wouldGoBack),
+        visit.had?.trim() || null,
+        visit.pricePence ?? null,
+        visit.note?.trim() || null,
+      ],
+    );
+  });
+  reloadPlaces();
+}
+
+/** Today where the phone is, not in UTC, so a late dinner keeps its own date. */
+export function today(now = new Date()) {
+  const two = (value: number) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
+
+export function dayName(visitedOn: string) {
+  if (visitedOn === today()) return "Today";
+  const [year = 0, month = 1, day = 1] = visitedOn.split("-").map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    ...(year === new Date().getFullYear() ? {} : { year: "numeric" }),
+  });
+}
+
+/** Reads "12", "12.5" or "£12.50" as pence. Undefined means it isn't a price. */
+export function toPence(text: string) {
+  const match = /^£?\s*(\d{1,4})(?:[.,](\d{1,2}))?$/.exec(text.trim());
+  if (!match) return undefined;
+  return Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
+}
+
+export const toPounds = (pence: number) => `£${(pence / 100).toFixed(2)}`;

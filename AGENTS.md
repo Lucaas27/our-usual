@@ -5,12 +5,12 @@ Our Usual is an iPhone-first app for logging the places you eat and drink. `docs
 ## Project Instructions
 
 - Read the matching ADRs in `docs/adr/` before changing an area, and work within them.
-- The places in `app/src/places.ts` are made up and labelled as examples on screen. Replace them with real ones; don't build on them.
+- Never put made-up places in the app itself. Tests may use them.
 
 ## Where Things Live
 
 - `server/`: Cloudflare Worker (Hono) and its D1 database. Settings are in `cloudflare.config.ts`.
-- `app/`: Expo app. Screens are in `src/app/`, shared parts in `src/ui/`, colours in `src/theme.tsx`.
+- `app/`: Expo app. Screens are in `src/app/`, shared parts in `src/ui/`, colours in `src/theme.tsx`, saved places and visits in `src/places.ts`.
 - The two are separate npm projects. Run `npm install` inside the one you are changing.
 
 ## Commands
@@ -25,6 +25,8 @@ Our Usual is an iPhone-first app for logging the places you eat and drink. `docs
 - A push to `main` deploys the live server once both checks pass. There is no test server.
 - CI never creates Cloudflare resources. Create a new database or bucket by hand first, then add its name and ID to `cloudflare.config.ts`.
 - `app/ios` and `app/android` are generated and ignored by git. Change `app.json` instead.
+- `app/src/db.ts` holds the phone's database steps. Add new ones to the end; never edit one that has shipped.
+- Tests run the phone's SQL on Node's SQLite, so only a simulated iPhone proves the real one.
 - Add app libraries with `npx expo install`, which picks the version that fits this Expo release.
 - Secrets live in GitHub secrets. Never put one in a file here.
 

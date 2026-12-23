@@ -3,15 +3,12 @@ import { List, Map as MapIcon, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { beenTo, places, wantToTry } from "../places";
+import { usePlaces } from "../places";
 import { floatShadow, useTheme } from "../theme";
 import { Button } from "../ui/button";
 import { PlaceCard, PlaceRow } from "../ui/place-row";
 import { PlacesMap } from "../ui/places-map";
 import { Text } from "../ui/text";
-
-const been = beenTo(places);
-const toTry = wantToTry(places);
 
 export default function PlacesScreen() {
   const [view, setView] = useState<"list" | "map">("list");
@@ -28,8 +25,8 @@ function PlacesList() {
   const [tab, setTab] = useState<"been" | "try">("been");
   const { colours } = useTheme();
   const insets = useSafeAreaInsets();
-  const shown = tab === "been" ? been : toTry;
-  const [first, ...rest] = shown;
+  const places = usePlaces();
+  const [first, ...rest] = places;
   return (
     <ScrollView
       contentContainerStyle={{
@@ -39,20 +36,41 @@ function PlacesList() {
       }}
     >
       <Text weight={500} colour={colours.muted} style={{ marginBottom: 6 }}>
-        Example places
+        {places.length === 1 ? "My list, 1 place" : `My list, ${places.length} places`}
       </Text>
       <Heading size={34} />
       <View accessibilityRole="tablist" style={styles.tabs}>
         <Tab label="Been" selected={tab === "been"} onPress={() => setTab("been")} />
         <Tab label="Want to try" selected={tab === "try"} onPress={() => setTab("try")} />
       </View>
-      <View style={{ gap: 14 }}>
-        {first ? <PlaceCard place={first} /> : null}
-        {rest.map((place) => (
-          <PlaceRow key={place.id} place={place} />
-        ))}
-      </View>
+      {tab === "try" ? (
+        <Empty title="Nothing to try yet" text="Saving places you want to try is coming soon." />
+      ) : first ? (
+        <View style={{ gap: 14 }}>
+          <PlaceCard place={first} />
+          {rest.map((place) => (
+            <PlaceRow key={place.id} place={place} />
+          ))}
+        </View>
+      ) : (
+        <Empty
+          title="Where did you last eat or drink?"
+          text="Log that visit and it starts your list, best places first."
+        />
+      )}
     </ScrollView>
+  );
+}
+
+function Empty({ title, text }: { title: string; text: string }) {
+  const { colours } = useTheme();
+  return (
+    <View style={[styles.empty, { backgroundColor: colours.card }]}>
+      <Text weight={600} size={20}>
+        {title}
+      </Text>
+      <Text colour={colours.muted}>{text}</Text>
+    </View>
   );
 }
 
@@ -111,11 +129,11 @@ function Tab({
 function PlacesOnMap() {
   const { colours } = useTheme();
   const insets = useSafeAreaInsets();
-  const [first] = been;
+  const places = usePlaces();
   return (
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1 }}>
-        <PlacesMap places={places} />
+        <PlacesMap />
         <View
           style={[
             styles.pill,
@@ -138,9 +156,13 @@ function PlacesOnMap() {
         ]}
       >
         <Text accessibilityRole="header" weight={600} size={17}>
-          {been.length} been, {toTry.length} to try
+          No places on the map yet
         </Text>
-        {first ? <PlaceRow place={first} /> : null}
+        <Text size={15} colour={colours.muted}>
+          {places.length > 0
+            ? "Your places are in the list. They’ll show here once they have an address, which is coming soon."
+            : "Places will show here once they have an address, which is coming soon."}
+        </Text>
       </View>
     </View>
   );
@@ -190,6 +212,7 @@ const styles = StyleSheet.create({
   underline: { borderBottomWidth: 3, borderStyle: "dashed" },
   tabs: { flexDirection: "row", gap: 24, marginTop: 10, marginBottom: 16 },
   tab: { minHeight: 44, justifyContent: "center", borderBottomWidth: 3 },
+  empty: { padding: 20, gap: 6, borderRadius: 24 },
   pill: {
     position: "absolute",
     left: 16,

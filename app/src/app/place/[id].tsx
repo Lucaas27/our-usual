@@ -1,8 +1,8 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { ChevronLeft, Navigation, Plus } from "lucide-react-native";
+import { ChevronLeft, MapPin, Plus } from "lucide-react-native";
 import { Linking, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { bestScore, type Place, places } from "../../places";
+import { dayName, type Place, toPounds, usePlaces, type Visit } from "../../places";
 import { useTheme } from "../../theme";
 import { Button, RoundButton } from "../../ui/button";
 import { Drawing } from "../../ui/drawing";
@@ -14,7 +14,7 @@ export default function PlaceScreen() {
   const { colours } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const place = places.find((candidate) => candidate.id === id);
+  const place = usePlaces().find((candidate) => candidate.id === id);
   // A link can open this screen with nothing behind it, so Back needs somewhere to go.
   const goBack = () => (router.canGoBack() ? router.back() : router.replace("/"));
   return (
@@ -39,51 +39,35 @@ function PlaceDetails({ place }: { place: Place }) {
   const { colours } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const score = bestScore(place);
   const count = place.visits.length;
-  const [longitude, latitude] = place.position;
   return (
     <>
       <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
-        <Drawing place={place} style={{ height: 322 }} />
+        <Drawing kind={place.kind} style={{ height: 322 }} />
         <View style={[styles.sheet, { backgroundColor: colours.background }]}>
           <View style={{ gap: 5 }}>
             <Text accessibilityRole="header" weight={700} size={30}>
               {place.name}
             </Text>
-            <Text colour={colours.muted}>
-              {place.kind} in {place.area}
-            </Text>
+            <Text colour={colours.muted}>{place.kind}</Text>
           </View>
-          {score === undefined ? (
-            <Text weight={500}>You want to try this one.</Text>
-          ) : (
-            <>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                <ScoreCup score={score} size={68} />
-                <View style={{ gap: 2 }}>
-                  <Text weight={600} size={17}>
-                    Your best score
-                  </Text>
-                  <Text size={14} colour={colours.muted}>
-                    {count} {count === 1 ? "visit" : "visits"}
-                  </Text>
-                </View>
-              </View>
-              <Text accessibilityRole="header" weight={600} size={20}>
-                Visits
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <ScoreCup score={place.bestScore} size={68} />
+            <View style={{ gap: 2 }}>
+              <Text weight={600} size={17}>
+                Your best score
               </Text>
-              {place.visits.map((visit) => (
-                <View key={visit.date} style={{ flexDirection: "row", gap: 12 }}>
-                  <View style={{ flex: 1, gap: 3 }}>
-                    <Text weight={600}>{visit.date}</Text>
-                    {visit.note ? <Text colour={colours.muted}>{visit.note}</Text> : null}
-                  </View>
-                  <ScoreCup score={visit.score} />
-                </View>
-              ))}
-            </>
-          )}
+              <Text size={14} colour={colours.muted}>
+                {count} {count === 1 ? "visit" : "visits"}
+              </Text>
+            </View>
+          </View>
+          <Text accessibilityRole="header" weight={600} size={20}>
+            Visits
+          </Text>
+          {place.visits.map((visit) => (
+            <VisitRow key={visit.id} visit={visit} />
+          ))}
         </View>
       </ScrollView>
       <View
@@ -93,13 +77,13 @@ function PlaceDetails({ place }: { place: Place }) {
         ]}
       >
         <Button
-          label="Directions"
-          icon={Navigation}
+          label="Find on map"
+          icon={MapPin}
           tone="float"
           height={54}
           style={{ flex: 1 }}
           onPress={() =>
-            void Linking.openURL(`https://maps.apple.com/?daddr=${latitude},${longitude}`)
+            void Linking.openURL(`https://maps.apple.com/?q=${encodeURIComponent(place.name)}`)
           }
         />
         <Button
@@ -107,10 +91,32 @@ function PlaceDetails({ place }: { place: Place }) {
           icon={Plus}
           height={54}
           style={{ flex: 1 }}
-          onPress={() => router.push("/log")}
+          onPress={() => router.push({ pathname: "/log", params: { placeId: place.id } })}
         />
       </View>
     </>
+  );
+}
+
+function VisitRow({ visit }: { visit: Visit }) {
+  const { colours } = useTheme();
+  const had = [visit.had, visit.pricePence === undefined ? undefined : toPounds(visit.pricePence)]
+    .filter(Boolean)
+    .join(", ");
+  return (
+    <View style={{ flexDirection: "row", gap: 12 }}>
+      <View style={{ flex: 1, gap: 3 }}>
+        <Text weight={600}>{dayName(visit.visitedOn)}</Text>
+        {had ? <Text>{had}</Text> : null}
+        {visit.note ? <Text colour={colours.muted}>{visit.note}</Text> : null}
+        {visit.wouldGoBack === undefined ? null : (
+          <Text size={15} colour={colours.muted}>
+            {visit.wouldGoBack ? "Would go back" : "Wouldn’t go back"}
+          </Text>
+        )}
+      </View>
+      <ScoreCup score={visit.score} />
+    </View>
   );
 }
 
