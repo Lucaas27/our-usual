@@ -1,3 +1,4 @@
+import { Paths } from "expo-file-system";
 import { openDatabaseSync } from "expo-sqlite";
 import { kinds, type Kind, type PlaceInfo } from "./places";
 import { squaresAround, type PlaceRow, type Position, type SquareFile } from "./squares";
@@ -18,8 +19,11 @@ const squaresKept = 100;
 
 // Kept apart from the visits. Nothing here is precious: it can all be downloaded again, so a
 // new layout starts from empty instead of needing migrations.
+//
+// The squares show roughly where someone has been, so they live in the cache folder, which
+// never goes into a backup, and only their order of use is kept, not the time.
 const layout = 1;
-const db = openDatabaseSync("uk-places.db");
+const db = openDatabaseSync("uk-places.db", undefined, Paths.cache.uri);
 const [found] = db.getAllSync<{ user_version: number }>("PRAGMA user_version");
 if (found?.user_version !== layout) {
   db.execSync(`
@@ -29,7 +33,7 @@ if (found?.user_version !== layout) {
       name TEXT PRIMARY KEY NOT NULL,
       version TEXT NOT NULL,
       places TEXT NOT NULL,
-      used_at INTEGER NOT NULL
+      last_used INTEGER NOT NULL
     );
     CREATE TABLE current (
       only_row INTEGER PRIMARY KEY CHECK (only_row = 1),
@@ -69,14 +73,17 @@ async function currentVersion(): Promise<{ version?: string; noSignal?: boolean 
   }
 }
 
+/** Higher than any square's so far. */
+const newest = "(SELECT coalesce(max(last_used), 0) + 1 FROM squares)";
+
 /** Says whether it failed for want of a signal. */
 async function saveSquare(name: string, version: string) {
   try {
     const file = (await download(`${version}/${name}`)) as Partial<SquareFile>;
     if (!Array.isArray(file.places)) return false;
     db.runSync(
-      "INSERT OR REPLACE INTO squares (name, version, places, used_at) VALUES (?, ?, ?, ?)",
-      [name, version, JSON.stringify(file.places), Date.now()],
+      `INSERT OR REPLACE INTO squares (name, version, places, last_used) VALUES (?, ?, ?, ${newest})`,
+      [name, version, JSON.stringify(file.places)],
     );
     opened.delete(name);
     return false;
@@ -103,13 +110,10 @@ export async function savePlacesAround(
     const wanted = names.filter((name) => saved.get(name) !== version);
     failures.push(...(await Promise.all(wanted.map((name) => saveSquare(name, version)))));
   }
-  db.runSync(`UPDATE squares SET used_at = ? WHERE name IN (${marks(names)})`, [
-    Date.now(),
-    ...names,
-  ]);
+  db.runSync(`UPDATE squares SET last_used = ${newest} WHERE name IN (${marks(names)})`, names);
   db.runSync(
     `DELETE FROM squares WHERE name NOT IN
-     (SELECT name FROM squares ORDER BY used_at DESC, rowid DESC LIMIT ${squaresKept})`,
+     (SELECT name FROM squares ORDER BY last_used DESC, rowid DESC LIMIT ${squaresKept})`,
   );
   const missing = names.length - versionsOf(names).size;
   return { missing, noSignal: missing > 0 && failures.includes(true) };

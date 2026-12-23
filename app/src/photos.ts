@@ -55,6 +55,23 @@ export function keepPhotos(uris: string[], save: (names: string[]) => void) {
   }
 }
 
+/**
+ * Clears the originals the phone copied for us. When it can't read one of several, it gives us
+ * none of their addresses, though the copies are there with their location inside.
+ */
+export function clearOriginals() {
+  clearCache("ImagePicker");
+}
+
+function clearCache(name: "ImagePicker" | "ImageManipulator") {
+  try {
+    const drafts = new Directory(Paths.cache, name);
+    if (drafts.exists) drafts.delete();
+  } catch (error) {
+    console.error(error);
+  }
+}
+
 /** Clears files left behind if the app was closed while a visit was being logged. */
 export function clearLeftoverPhotos() {
   try {
@@ -64,11 +81,9 @@ export function clearLeftoverPhotos() {
     if (folder().exists) {
       for (const item of folder().list()) if (!saved.has(item.name)) item.delete();
     }
-    for (const name of ["ImagePicker", "ImageManipulator"]) {
-      const drafts = new Directory(Paths.cache, name);
-      if (drafts.exists) drafts.delete();
-    }
   } catch (error) {
     console.error(error);
   }
+  clearCache("ImagePicker");
+  clearCache("ImageManipulator");
 }

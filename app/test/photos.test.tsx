@@ -169,6 +169,21 @@ it("keeps the good photos when one can't be read", async () => {
   expect(temporaryFiles()).toEqual(["small good"]);
 });
 
+it("keeps no originals when the phone gives up on the whole choice", async () => {
+  await open("/log");
+  library.mockResolvedValueOnce(picked("good"));
+  await addFrom("Choose from library");
+  await waitFor(() => expect(image(/^Photo/)).toHaveLength(1));
+  library.mockImplementationOnce(async () => {
+    picked("copied", "before");
+    throw new Error("the third is only in iCloud");
+  });
+  await addFrom("Choose from library");
+  expect(await screen.findByText(/Some photos couldn’t be added/)).toBeOnTheScreen();
+  expect(image(/^Photo/)).toHaveLength(1);
+  expect(temporaryFiles()).toEqual(["small good"]);
+});
+
 it("pictures a place with the first photo from its highest-scored visit that has one", async () => {
   const visit = (score: number, ...photos: string[]) =>
     saveVisit({

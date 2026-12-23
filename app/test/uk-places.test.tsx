@@ -95,6 +95,18 @@ it("says what is missing when there has never been signal", async () => {
   expect(names("")).toEqual([]);
 });
 
+it("forgets the area used longest ago once it holds enough", async () => {
+  const town = (index: number) => ({ longitude: -5 + index / 2, latitude: 52.5 });
+  fill(...Array.from({ length: 12 }, (_, index) => row(`Town ${index}`, town(index))));
+  for (let index = 0; index < 11; index++) await phone.savePlacesAround(town(index));
+  // Using the first again makes the second the oldest.
+  await phone.savePlacesAround(town(0));
+  await phone.savePlacesAround(town(11));
+  expect(names("", town(0))).toEqual(["Town 0"]);
+  expect(names("", town(1))).toEqual([]);
+  expect(names("", town(11))).toEqual(["Town 11"]);
+});
+
 it("tells a broken server from no signal", async () => {
   jest.spyOn(globalThis, "fetch").mockResolvedValue({ ok: false, status: 500 } as Response);
   expect(await phone.savePlacesAround(here)).toEqual({ missing: 9, noSignal: false });
