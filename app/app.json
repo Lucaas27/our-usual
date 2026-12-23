@@ -30,7 +30,15 @@
       ],
       "@maplibre/maplibre-react-native",
       "expo-asset",
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Our Usual uses the camera to add photos of what you ate and drank to your visits.",
+          "photosPermission": "Our Usual uses the photos you choose to show what you ate and drank on your visits.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

@@ -28,3 +28,90 @@ jest.mock("expo-sqlite", () => {
     },
   };
 });
+
+// Files are real ones, in a temporary folder, so tests can count what is left behind.
+jest.mock("expo-file-system", () => {
+  const fs = jest.requireActual("node:fs");
+  const path = jest.requireActual("node:path");
+  const root = fs.mkdtempSync(path.join(jest.requireActual("node:os").tmpdir(), "our-usual-"));
+  class Item {
+    path: string;
+    constructor(...parts: (string | { uri: string })[]) {
+      const whole = parts.map((part) => (typeof part === "string" ? part : part.uri));
+      this.path = path.join(...whole.map((part) => part.replace("file://", "")));
+    }
+    get uri() {
+      return `file://${this.path}`;
+    }
+    get name() {
+      return path.basename(this.path);
+    }
+    get exists() {
+      return fs.existsSync(this.path);
+    }
+    delete() {
+      fs.rmSync(this.path, { recursive: true });
+    }
+  }
+  class File extends Item {
+    copySync(to: File) {
+      fs.copyFileSync(this.path, to.path);
+    }
+    write(text: string) {
+      fs.mkdirSync(path.dirname(this.path), { recursive: true });
+      fs.writeFileSync(this.path, text);
+    }
+    textSync() {
+      return fs.readFileSync(this.path, "utf8");
+    }
+  }
+  class Directory extends Item {
+    create() {
+      fs.mkdirSync(this.path, { recursive: true });
+    }
+    list() {
+      return fs.readdirSync(this.path).map((name: string) => new File(this.path, name));
+    }
+  }
+  return {
+    File,
+    Directory,
+    Paths: {
+      document: new Directory(root, "Documents"),
+      cache: new Directory(root, "Caches"),
+    },
+  };
+});
+
+// Shrinking needs a phone too. The stand-in writes a new file, as the real one does.
+jest.mock("expo-image-manipulator", () => {
+  const { File, Paths } = jest.requireMock("expo-file-system");
+  let made = 0;
+  return {
+    SaveFormat: { JPEG: "jpeg" },
+    ImageManipulator: {
+      manipulate: (uri: string) => ({
+        release: () => undefined,
+        renderAsync: async () => {
+          const text = new File(uri).textSync();
+          if (text === "broken") throw new Error("not a picture");
+          return {
+            release: () => undefined,
+            saveAsync: async () => {
+              const file = new File(Paths.cache, "ImageManipulator", `${++made}.jpg`);
+              file.write(`small ${text}`);
+              return { uri: file.uri };
+            },
+          };
+        },
+      }),
+    },
+  };
+});
+
+jest.mock("expo-image-picker", () => ({
+  UIImagePickerPreferredAssetRepresentationMode: { Current: "current" },
+  requestCameraPermissionsAsync: jest.fn(),
+  launchCameraAsync: jest.fn(),
+  launchImageLibraryAsync: jest.fn(),
+}));

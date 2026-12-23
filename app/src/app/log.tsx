@@ -3,10 +3,12 @@ import { ChevronDown, MapPin, X } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { type Kind, kinds, sameName, saveVisit, toPence, usePlaces } from "../places";
+import { type Kind, sameName, saveVisit, toPence, usePlaces, useWants } from "../places";
 import { useTheme } from "../theme";
 import { Button, RoundButton } from "../ui/button";
 import { Field } from "../ui/field";
+import { KindPicker } from "../ui/kind-picker";
+import { PhotoPicker, useDraftPhotos } from "../ui/photo-picker";
 import { Text } from "../ui/text";
 
 const scoreRows = [
@@ -16,11 +18,12 @@ const scoreRows = [
 
 export default function LogVisitScreen() {
   const { placeId } = useLocalSearchParams<{ placeId?: string }>();
-  const places = usePlaces();
+  const places = [...usePlaces(), ...useWants()];
   const [name, setName] = useState(() => places.find(({ id }) => id === placeId)?.name ?? "");
   const [newKind, setNewKind] = useState<Kind>();
   const [score, setScore] = useState<number>();
   const [wouldGoBack, setWouldGoBack] = useState<boolean>();
+  const drafts = useDraftPhotos();
   const [showExtras, setShowExtras] = useState(false);
   const [had, setHad] = useState("");
   const [price, setPrice] = useState("");
@@ -41,14 +44,24 @@ export default function LogVisitScreen() {
         ? "Pick a score to save"
         : badPrice
           ? "Check the price to save"
-          : undefined;
+          : drafts.adding
+            ? "Adding photos…"
+            : undefined;
 
   const close = () => (router.canGoBack() ? router.back() : router.replace("/"));
 
   const save = () => {
     if (missing || !kind || score === undefined) return;
     try {
-      saveVisit({ place: { name, kind }, score, wouldGoBack, had, pricePence, note });
+      saveVisit({
+        place: { name, kind },
+        score,
+        wouldGoBack,
+        had,
+        pricePence,
+        note,
+        photos: drafts.photos,
+      });
     } catch (error) {
       console.error(error);
       setFailed(true);
@@ -89,6 +102,9 @@ export default function LogVisitScreen() {
               </View>
             ))}
           </View>
+        </Section>
+        <Section title="Photos">
+          <PhotoPicker {...drafts} />
         </Section>
         <Section title="Would you go back?">
           <View style={styles.row}>
@@ -151,7 +167,7 @@ export default function LogVisitScreen() {
   );
 }
 
-/** Pick somewhere you've been, or type somewhere new and say what kind of place it is. */
+/** Pick somewhere already on your list, or type somewhere new and say what kind of place it is. */
 function PlacePicker({
   name,
   onName,
@@ -163,7 +179,7 @@ function PlacePicker({
   kind: Kind | undefined;
   onKind: (kind: Kind) => void;
 }) {
-  const places = usePlaces();
+  const places = [...usePlaces(), ...useWants()];
   const { colours } = useTheme();
   const known = places.find((place) => sameName(place.name, name));
 
@@ -221,22 +237,7 @@ function PlacePicker({
           ))}
         </View>
       ) : null}
-      {typed ? (
-        <Section title="What kind of place?">
-          <View style={styles.chips}>
-            {kinds.map((option) => (
-              <Button
-                key={option}
-                label={option}
-                tone={kind === option ? "accent" : "card"}
-                selected={kind === option}
-                height={44}
-                onPress={() => onKind(option)}
-              />
-            ))}
-          </View>
-        </Section>
-      ) : null}
+      {typed ? <KindPicker kind={kind} onKind={onKind} /> : null}
     </View>
   );
 }

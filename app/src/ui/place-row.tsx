@@ -1,8 +1,9 @@
 import { Link } from "expo-router";
-import { Pressable, View } from "react-native";
-import { dayName, type Place } from "../places";
+import { type DimensionValue, Pressable, View } from "react-native";
+import { dayName, photosOf, type Place } from "../places";
 import { useTheme } from "../theme";
 import { Drawing } from "./drawing";
+import { Photo } from "./photo";
 import { ScoreCup } from "./score-cup";
 import { Text } from "./text";
 
@@ -23,6 +24,18 @@ function Details({ place, large }: { place: Place; large?: boolean }) {
   );
 }
 
+/** The best photo, or a drawing until there is one. */
+function Picture({
+  place,
+  style,
+}: {
+  place: Place;
+  style: { width?: DimensionValue; height: number; borderRadius: number };
+}) {
+  const [best] = photosOf(place);
+  return best ? <Photo name={best} style={style} /> : <Drawing kind={place.kind} style={style} />;
+}
+
 export function PlaceRow({ place }: { place: Place }) {
   return (
     <Link href={{ pathname: "/place/[id]", params: { id: place.id } }} asChild>
@@ -30,7 +43,7 @@ export function PlaceRow({ place }: { place: Place }) {
         accessibilityRole="button"
         style={{ flexDirection: "row", alignItems: "center", gap: 14 }}
       >
-        <Drawing kind={place.kind} style={{ width: 72, height: 72, borderRadius: 20 }} />
+        <Picture place={place} style={{ width: 72, height: 72, borderRadius: 20 }} />
         <Details place={place} />
       </Pressable>
     </Link>
@@ -42,7 +55,7 @@ export function PlaceCard({ place }: { place: Place }) {
   return (
     <Link href={{ pathname: "/place/[id]", params: { id: place.id } }} asChild>
       <Pressable accessibilityRole="button" style={{ gap: 12 }}>
-        <Drawing kind={place.kind} style={{ height: 214, borderRadius: 28 }} />
+        <Picture place={place} style={{ height: 214, borderRadius: 28 }} />
         <View style={{ flexDirection: "row" }}>
           <Details place={place} large />
         </View>
