@@ -10,6 +10,9 @@ import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
 import { ThemeProvider, useTheme } from "../theme";
 
+// A link straight to another screen still gets the list behind it.
+export const unstable_settings = { anchor: "index" };
+
 void SplashScreen.preventAutoHideAsync();
 
 function Screens() {
