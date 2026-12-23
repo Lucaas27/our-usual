@@ -28,9 +28,11 @@ People who enjoy eating and drinking out and want their own record, not stranger
 
 ### 2. Log a visit
 
-- **Needed:** the place and a score from 1 to 10.
-- **Quick extras, on the same screen:** photos (up to 6) and "Would you go back?" (yes or no).
-- **Optional, folded away:** what you had, price, note, "good for" tags (a date, a group, a quick bite, working, a special occasion) and the date, which starts as today.
+- **Needed:** the place and a score from 1 to 10. After a whole number you can add one decimal, such as 9.2.
+- **Optional, on the same screen:** photos (up to 6), what you had (one dish at a time), price, "Would I go back?" (yes or no), the date, who you were with, and a note for future you.
+- The date starts as today. It can be any earlier day, never one still to come.
+- People are only names. You type a name once, and it's offered again, most recent first. The app never reads your contacts.
+- "Good for" tags (a date, a group, a quick bite, working, a special occasion) come later, with the filters.
 - The app suggests places near you. You can also search by name, or add one by hand with a name and a pin.
 - If the signal drops, the visit is kept on the phone, marked "not saved yet", and tried again later.
 
@@ -40,12 +42,13 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - Every visit, newest first, with what you had and your notes.
 - In a shared list of two, both scores are shown side by side: "You 9, Sam 6". With three or more people, lists and the map show your score and the group's average, and this page shows everyone's.
 - A button to log another visit.
-- Each visit can be deleted, after you confirm. It goes for good, with its photos. A place with no visits left comes off "Been".
+- Each visit can be changed: everything except its place.
+- A visit can be deleted from the screen where you change it, after you confirm. It goes for good, with its photos. A place with no visits left comes off "Been".
 
 ### 4. Lists and sharing
 
 - Everyone starts with one private list. You can make more, such as "Us" or "Lisbon trip".
-- **View-only link:** opens a simple web page, with no app or account needed. It shows places, scores, photos and tags. Notes and prices are left out.
+- **View-only link:** opens a simple web page, with no app or account needed. It shows places, scores, photos and tags. Notes, prices and the names of who you were with are left out.
 - **Invite to add:** the other person joins with their own account and adds their own visits and scores. Up to 10 people per list.
 - Only the list's owner can invite people, remove them, or turn a link off. A turned-off link stops working straight away.
 - You can edit or delete only your own visits.
@@ -132,12 +135,12 @@ OpenStreetMap is used for the map only. Its place data would bring share-alike r
 
 Change any of these by number.
 
-1. **Scores are whole numbers from 1 to 10.** Quick to tap and easy to compare.
+1. **Scores go from 1 to 10, with one decimal if you want it.** A whole number is one tap. The owner asked for decimals on 23 December 2026.
 2. **Only the place and score are needed.** Everything else is optional, to keep logging quick.
 3. **"Would you go back?" is separate from the score.**
 4. **Each visit belongs to one list.** This is simpler to understand and to keep private.
 5. **Everything is private until you share it.**
-6. **View-only pages hide notes and prices.**
+6. **View-only pages hide notes, prices and who you were with.**
 7. **Up to 10 people can add to a list.**
 8. **You need an account from the start,** so that nothing is lost with your phone.
 9. **Sign in with Apple only for now.** No passwords to handle. Anyone who adds to a list needs an iPhone in this version.

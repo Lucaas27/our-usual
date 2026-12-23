@@ -13,6 +13,7 @@ export function ScoreCup({
   quiet?: boolean;
 }) {
   const { colours } = useTheme();
+  const isLong = String(score).length > 2;
   const cup = quiet ? colours.float : colours.accent;
   return (
     <Svg
@@ -28,10 +29,10 @@ export function ScoreCup({
       <Circle cx={24} cy={24} r={17} fill={cup} />
       <Text
         x={24}
-        y={30}
+        y={isLong ? 29 : 30}
         textAnchor="middle"
         fontFamily="Onest_700Bold"
-        fontSize={17}
+        fontSize={isLong ? 14.5 : 17}
         fill={quiet ? colours.ink : colours.onAccent}
       >
         {score}
