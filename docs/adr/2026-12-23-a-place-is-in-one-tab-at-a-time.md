@@ -4,7 +4,7 @@
 
 - A place is either in "Been" or in "Want to try", never both. Both tabs share one set of places, so a name appears once.
 - Logging a visit moves the place to "Been" in the same step as saving the visit. Its "want to try" note goes.
-- A place with visits has no "Move to want to try" button yet, although the spec asks for one. The owner needs to choose what happens to its visits first.
+- A place with visits can't go back to "Want to try". The owner took that button out of the spec on 23 December 2026.
 
 ## Why
 
