@@ -124,7 +124,7 @@ export function PlaceSearch({
         maxLength={100}
       />
 
-      {location === "ask" && area?.around !== "chosen" ? (
+      {location === "ask" ? (
         <View style={[styles.card, { backgroundColor: colours.card }]}>
           <Text>Allow your location to see places near you. We don’t store where you are.</Text>
           <Button label="Use my location" icon={MapPin} height={44} onPress={locate} />
@@ -137,7 +137,7 @@ export function PlaceSearch({
           onPress={() => void Linking.openSettings()}
         />
       ) : null}
-      {location === "failed" && area?.around !== "chosen" ? (
+      {location === "failed" ? (
         <Notice text="Couldn’t find where you are." action="Find me again" onPress={locate} />
       ) : null}
 
@@ -148,6 +148,9 @@ export function PlaceSearch({
           </Text>
           {location === "on" && area.around === "chosen" ? (
             <TextButton label="Near me" onPress={locate} />
+          ) : null}
+          {location === "off" && area.around === "chosen" ? (
+            <TextButton label="Turn on location" onPress={() => void Linking.openSettings()} />
           ) : null}
           <TextButton
             label={waiting ? "Choose area" : "Change area"}
@@ -164,7 +167,7 @@ export function PlaceSearch({
             <OptionRow
               key={option.saved?.id ?? option.place.overtureId}
               option={option}
-              showDistance={area?.around === "you"}
+              showDistance={area?.around === "you" && !area.rough}
               onPress={() => onPick(option.place, option.saved)}
             />
           ))}

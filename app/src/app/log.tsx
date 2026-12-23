@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ChevronDown, X } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { saveVisit, toPence } from "../places";
@@ -48,8 +48,10 @@ export default function LogVisitScreen() {
 
   const close = () => (router.canGoBack() ? router.back() : router.replace("/"));
 
+  // A second tap can arrive before the screen has closed.
+  const saved = useRef(false);
   const save = () => {
-    if (missing || !chosen.place || score === undefined) return;
+    if (saved.current || missing || !chosen.place || score === undefined) return;
     try {
       saveVisit({
         // By hand, the pin may be new even when the place isn't.
@@ -66,6 +68,7 @@ export default function LogVisitScreen() {
       setFailed(true);
       return;
     }
+    saved.current = true;
     close();
   };
 

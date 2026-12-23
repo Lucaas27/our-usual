@@ -22,6 +22,7 @@ export function BaseMap({
   onMove,
   onSettle,
   onFailed,
+  onRetry,
   children,
 }: {
   start: InitialViewState;
@@ -31,6 +32,8 @@ export function BaseMap({
   /** Only when it stops. */
   onSettle?: MoveHandler;
   onFailed?: (failed: boolean) => void;
+  /** A new map is about to open at `start`. */
+  onRetry?: () => void;
   children?: ReactNode;
 }) {
   const [failed, setFailed] = useState(false);
@@ -83,6 +86,7 @@ export function BaseMap({
             height={44}
             onPress={() => {
               report(false);
+              onRetry?.();
               setAttempt(attempt + 1);
             }}
           />
@@ -119,9 +123,13 @@ function useGoToYou(camera: RefObject<CameraRef | null>) {
     const turn = ++latest.current;
     setState("finding");
     try {
-      const { longitude, latitude } = await whereYouAre();
+      const { longitude, latitude, rough } = await whereYouAre();
       if (turn !== latest.current) return;
-      camera.current?.easeTo({ center: [longitude, latitude], zoom: 15, duration: 600 });
+      camera.current?.easeTo({
+        center: [longitude, latitude],
+        zoom: rough ? 11 : 15,
+        duration: 600,
+      });
       setState("idle");
     } catch {
       if (turn === latest.current) setState("failed");

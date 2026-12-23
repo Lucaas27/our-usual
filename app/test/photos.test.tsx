@@ -57,7 +57,7 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.restoreAllMocks();
-  jest.resetAllMocks();
+  for (const mock of [library, camera, askForCamera]) mock.mockReset();
 });
 
 it("saves the photos you add, without the one you remove, and shows them on the place's page", async () => {
@@ -130,6 +130,33 @@ it("keeps neither the visit nor its photos when saving fails, and lets you try a
   await press("Save visit");
   await waitFor(() => expect(savedFiles()).toEqual(["small one"]));
   expect(db.getAllSync("SELECT * FROM visits")).toHaveLength(2);
+});
+
+it("saves one visit and keeps its photos when you tap save twice", async () => {
+  await logAt("Test Café");
+  library.mockResolvedValue(picked("one"));
+  await addFrom("Choose from library");
+  await waitFor(() => expect(image(/^Photo/)).toHaveLength(1));
+  await press("8");
+  // Both taps land before the screen has closed.
+  const save = await screen.findByRole("button", { name: "Save visit" });
+  await act(async () => {
+    void fireEvent.press(save);
+    void fireEvent.press(save);
+  });
+  await waitFor(() => expect(savedFiles()).toEqual(["small one"]));
+  expect(db.getAllSync("SELECT * FROM visits")).toHaveLength(2);
+});
+
+it("never deletes a saved photo when copying onto it fails", () => {
+  const [photo] = picked("one").assets;
+  const visit = { place: { name: "Test Café", kind: "Coffee" as const }, score: 6 };
+  saveVisit({ ...visit, photos: [photo!.uri] });
+  jest.spyOn(File.prototype, "copySync").mockImplementation(() => {
+    throw new Error("already exists");
+  });
+  expect(() => saveVisit({ ...visit, photos: [photo!.uri] })).toThrow("already exists");
+  expect(savedFiles()).toEqual(["one"]);
 });
 
 it("saves nothing when a photo's file has gone", () => {

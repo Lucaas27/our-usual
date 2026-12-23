@@ -45,12 +45,17 @@ export async function preparePhoto(original: string) {
 /** Copies prepared photos in beside the visits, then saves. If either fails, the copies go too. */
 export function keepPhotos(uris: string[], save: (names: string[]) => void) {
   const copies = uris.map((uri) => new File(folder(), new File(uri).name));
+  // Only these may be deleted. A file that was already there belongs to a saved visit.
+  const made: File[] = [];
   try {
     if (uris.length > 0) folder().create({ intermediates: true, idempotent: true });
-    copies.forEach((copy, index) => new File(uris[index]!).copySync(copy));
+    copies.forEach((copy, index) => {
+      new File(uris[index]!).copySync(copy);
+      made.push(copy);
+    });
     save(copies.map(({ name }) => name));
   } catch (error) {
-    for (const { uri } of copies) deletePhoto(uri);
+    for (const { uri } of made) deletePhoto(uri);
     throw error;
   }
 }

@@ -39,6 +39,21 @@ test("writes a short address that reads well", () => {
   );
 });
 
+test("leaves out the town only when the street already says it", () => {
+  const at = (street: string, town: string) => toAddress(place({ street, town }));
+  assert.equal(at("5 Canterbury Road", "Bury"), "5 Canterbury Road, Bury");
+  assert.equal(at("12 Bath Road", "Bath"), "12 Bath Road, Bath");
+  assert.equal(at("Unit 3, Bath Road", "Bath"), "Unit 3, Bath Road, Bath");
+  assert.equal(at("1 Example Street Bath", "Bath"), "1 Example Street Bath");
+  assert.equal(at("1 Example Street, Bath, Somerset", "Bath"), "1 Example Street, Bath, Somerset");
+  assert.equal(at("1 Example Street, Bath BA1 1AA", "Bath"), "1 Example Street, Bath BA1 1AA");
+});
+
+test("drops quote marks around a street", () => {
+  const street = '"Basement, 1 Example Street"';
+  assert.equal(toAddress(place({ street })), "Basement, 1 Example Street, Manchester");
+});
+
 test("copes with missing parts of an address", () => {
   assert.equal(toAddress(place({ street: null })), "Manchester, M1 1AA");
   assert.equal(toAddress(place({ street: "", postcode: "" })), "Manchester");
