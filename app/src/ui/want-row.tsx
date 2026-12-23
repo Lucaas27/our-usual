@@ -1,6 +1,6 @@
 import { Link } from "expo-router";
 import { Pressable, View } from "react-native";
-import type { Want } from "../places";
+import { addressToTellApart, type Want } from "../places";
 import { useTheme } from "../theme";
 import { Drawing } from "./drawing";
 import { Text } from "./text";
@@ -20,7 +20,7 @@ export function WantRow({ want }: { want: Want }) {
             {want.name}
           </Text>
           <Text size={15} colour={colours.muted}>
-            {want.kind}
+            {[want.kind, addressToTellApart(want)].filter(Boolean).join(", ")}
           </Text>
           {want.note ? (
             <Text size={15} colour={colours.muted} numberOfLines={1}>

@@ -66,6 +66,7 @@ function PlaceDetails({ place }: { place: Place }) {
               {place.name}
             </Text>
             <Text colour={colours.muted}>{place.kind}</Text>
+            {place.address ? <Text colour={colours.muted}>{place.address}</Text> : null}
           </View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <ScoreCup score={place.score} size={68} />

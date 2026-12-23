@@ -89,3 +89,69 @@ it("won't add a place that's already in either tab", async () => {
   expect(() => saveWant({ name: " TEST bakery", kind: "Bakery" })).toThrow("Already");
   expect(await wanted()).toHaveLength(1);
 });
+
+describe("real places", () => {
+  const branch = (number: number) => ({
+    name: "Test Chain",
+    kind: "Coffee" as const,
+    overtureId: `made-up-${number}`,
+    address: `${number} Example St`,
+    position: { longitude: -2.24, latitude: 53.48 + number / 1000 },
+  });
+
+  it("keeps two branches of a chain apart, each with its own address and position", async () => {
+    saveVisit({ place: branch(1), score: 9 });
+    saveVisit({ place: branch(2), score: 5 });
+    saveVisit({ place: branch(1), score: 7 });
+    expect(await saved()).toMatchObject([
+      { ...branch(1), score: 8, sharesName: true },
+      { ...branch(2), score: 5, sharesName: true },
+    ]);
+  });
+
+  it("knows a real place by its ID even when its public name changes", async () => {
+    saveWant(branch(1));
+    saveVisit({ place: { ...branch(1), name: "Test Chain Coffee" }, score: 8 });
+    expect(await wanted()).toEqual([]);
+    expect(await saved()).toMatchObject([{ name: "Test Chain", score: 8 }]);
+  });
+
+  it("lets you want to try one branch after visiting another, but not the same one twice", async () => {
+    saveVisit({ place: branch(1), score: 8 });
+    saveWant(branch(2));
+    expect(() => saveWant(branch(2))).toThrow("Already");
+    expect(() => saveWant(branch(1))).toThrow("Already");
+    expect(await wanted()).toMatchObject([branch(2)]);
+  });
+
+  it("doesn't guess that a name typed by hand is a real place with that name", async () => {
+    saveVisit({ place: { name: "Test Chain", kind: "Coffee" }, score: 4 });
+    saveVisit({ place: branch(1), score: 8 });
+    saveVisit({ place: { name: "test chain", kind: "Coffee" }, score: 6 });
+    expect(await saved()).toMatchObject([
+      { overtureId: "made-up-1", score: 8 },
+      { overtureId: undefined, score: 5 },
+    ]);
+  });
+
+  it("adds a visit to exactly the place you chose from your list", async () => {
+    saveVisit({ place: branch(1), score: 8 });
+    saveVisit({ place: branch(2), score: 6 });
+    const second = (await saved())[1]!;
+    saveVisit({ place: { id: second.id }, score: 4 });
+    expect(await saved()).toMatchObject([
+      { overtureId: "made-up-1", visits: { length: 1 } },
+      { overtureId: "made-up-2", visits: { length: 2 } },
+    ]);
+    expect(() => saveVisit({ place: { id: "gone" }, score: 10 })).toThrow("No longer");
+  });
+
+  it("gives a place saved with only a name its pin the next time, and never moves it", async () => {
+    const place = { name: "Test Café", kind: "Coffee" as const };
+    const position = { longitude: -2.2, latitude: 53.4 };
+    saveVisit({ place, score: 8 });
+    saveVisit({ place: { ...place, position }, score: 8 });
+    saveVisit({ place: { ...place, position: { longitude: 0, latitude: 51 } }, score: 8 });
+    expect(await saved()).toMatchObject([{ position, visits: { length: 3 } }]);
+  });
+});

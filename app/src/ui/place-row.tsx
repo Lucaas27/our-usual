@@ -1,6 +1,6 @@
 import { Link } from "expo-router";
 import { type DimensionValue, Pressable, View } from "react-native";
-import { dayName, photosOf, type Place } from "../places";
+import { addressToTellApart, dayName, photosOf, type Place } from "../places";
 import { useTheme } from "../theme";
 import { Drawing } from "./drawing";
 import { Photo } from "./photo";
@@ -9,6 +9,7 @@ import { Text } from "./text";
 
 function Details({ place, large }: { place: Place; large?: boolean }) {
   const { colours } = useTheme();
+  const address = addressToTellApart(place);
   return (
     <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 12 }}>
       <View style={{ flex: 1, gap: 3 }}>
@@ -18,6 +19,11 @@ function Details({ place, large }: { place: Place; large?: boolean }) {
         <Text size={15} colour={colours.muted}>
           {place.kind}, {dayName(place.visits[0].visitedOn)}
         </Text>
+        {address ? (
+          <Text size={15} colour={colours.muted}>
+            {address}
+          </Text>
+        ) : null}
       </View>
       <ScoreCup score={place.score} size={large ? 56 : 44} />
     </View>

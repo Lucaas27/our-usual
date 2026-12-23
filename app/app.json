@@ -38,6 +38,16 @@
           "photosPermission": "Our Usual uses the photos you choose to show what you ate and drank on your visits.",
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Our Usual uses your location to suggest places near you and to show you on the map. We don’t store where you are.",
+          "locationAlwaysPermission": false,
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationFullAccuracyPermission": false,
+          "motionUsagePermission": false
+        }
       ]
     ],
     "experiments": {

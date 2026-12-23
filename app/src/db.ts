@@ -34,6 +34,12 @@ const migrations = [
     position INTEGER NOT NULL
   );
   CREATE INDEX photos_by_visit ON photos (visit_id);`,
+  // Places saved before this, and places added by hand, have only some of these or none.
+  `ALTER TABLE places ADD COLUMN overture_id TEXT;
+  ALTER TABLE places ADD COLUMN address TEXT;
+  ALTER TABLE places ADD COLUMN longitude REAL;
+  ALTER TABLE places ADD COLUMN latitude REAL CHECK ((latitude IS NULL) = (longitude IS NULL));
+  CREATE UNIQUE INDEX places_by_overture_id ON places (overture_id);`,
 ];
 
 db.execSync("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
