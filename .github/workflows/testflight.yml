@@ -118,7 +118,7 @@ jobs:
           unzip -q "$RUNNER_TEMP/export/TasteDiary.ipa" -d "$RUNNER_TEMP/ipa"
           app="$RUNNER_TEMP/ipa/Payload/TasteDiary.app"
           codesign --verify --deep --strict "$app"
-          codesign -d --entitlements - --xml "$app" 2> /dev/null | grep -q "LT44KP8XJX.com.tastediary.app"
+          codesign -d --entitlements - --xml "$app" 2> /dev/null | grep "LT44KP8XJX.com.tastediary.app" > /dev/null
       - name: Send to TestFlight
         env:
           KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
