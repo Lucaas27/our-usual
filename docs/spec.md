@@ -59,7 +59,10 @@ People who enjoy eating and drinking out and want their own record, not stranger
 
 - Sign in with Apple.
 - Light, dark or match the phone.
-- Download everything you've logged as a file.
+- **Your data**, from the button at the top right of the first screen:
+  - Save a copy of everything you've logged, with photos, as one file you keep where you like. It needs no account.
+  - Restore from a copy. It adds what's missing and never changes or deletes a visit that's on the phone. A place on "Want to try" moves to "Been" if the copy has a visit there. It also brings back visits you deleted after making the copy.
+  - It says how many visits aren't in your last copy.
 - Delete your account and all your visits and photos, from inside the app.
 
 ### Location

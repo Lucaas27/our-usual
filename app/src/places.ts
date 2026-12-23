@@ -254,7 +254,8 @@ export const samePlace = (a: PlaceInfo, b: PlaceInfo) =>
 export const addressToTellApart = (place: Place | Want) =>
   place.sharesName ? (place.address ?? "No address") : undefined;
 
-const newId = () => db.getAllSync<{ id: string }>("SELECT lower(hex(randomblob(16))) AS id")[0]!.id;
+export const newId = () =>
+  db.getAllSync<{ id: string }>("SELECT lower(hex(randomblob(16))) AS id")[0]!.id;
 
 const addPlace = (id: string, { name, kind, overtureId, address, position }: PlaceInfo) =>
   db.runSync(
@@ -324,7 +325,8 @@ export function changeVisit(id: string, visit: ChangedVisit) {
   keepPhotos(visit.newPhotos, (files) =>
     db.withTransactionSync(() => {
       db.runSync(
-        `UPDATE visits SET visited_on = ?, score = ?, would_go_back = ?, price_pence = ?, note = ?
+        `UPDATE visits
+         SET visited_on = ?, score = ?, would_go_back = ?, price_pence = ?, note = ?, in_copy = 0
          WHERE id = ?`,
         [...visitValues(visit), id],
       );
