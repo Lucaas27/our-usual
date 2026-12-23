@@ -9,6 +9,10 @@
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#171B27",
     "ios": {
+      "icon": {
+        "light": "./assets/icon.png",
+        "dark": "./assets/icon-dark.png"
+      },
       "bundleIdentifier": "com.tastediary.app",
       "supportsTablet": false,
       "config": {
