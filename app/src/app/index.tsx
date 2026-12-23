@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePlaces, useWants } from "../places";
 import { floatShadow, useTheme } from "../theme";
+import { MapCredit } from "../ui/base-map";
 import { Button } from "../ui/button";
 import { PlaceCard, PlaceRow } from "../ui/place-row";
 import { PlacesMap } from "../ui/places-map";
@@ -154,6 +155,7 @@ function Tab({
 
 function PlacesOnMap() {
   const { colours } = useTheme();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const places = usePlaces();
   return (
@@ -169,11 +171,7 @@ function PlacesOnMap() {
         >
           <Heading size={21} />
         </View>
-        <View style={[styles.credit, { backgroundColor: colours.float }]}>
-          <Text size={12} colour={colours.muted}>
-            OpenFreeMap © OpenMapTiles, data from OpenStreetMap
-          </Text>
-        </View>
+        <MapCredit bottom={36} onPress={() => router.push("/credits")} />
       </View>
       <View
         style={[
@@ -186,8 +184,8 @@ function PlacesOnMap() {
         </Text>
         <Text size={15} colour={colours.muted}>
           {places.length > 0
-            ? "Your places are in the list. They’ll show here once they have an address, which is coming soon."
-            : "Places will show here once they have an address, which is coming soon."}
+            ? "Your places are in the list. Their pins will show here soon."
+            : "Pins for the places you log will show here soon."}
         </Text>
       </View>
     </View>
@@ -246,14 +244,6 @@ const styles = StyleSheet.create({
     borderRadius: 32,
     alignItems: "center",
     justifyContent: "center",
-  },
-  credit: {
-    position: "absolute",
-    left: 12,
-    bottom: 36,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
   },
   sheet: {
     marginTop: -28,

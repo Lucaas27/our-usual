@@ -20,14 +20,14 @@ To run it from a computer, set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID
 
 ## What the app must credit
 
-Overture's places come from several sources, each with its own licence. All allow commercial use. Before the app shows any of these places, it needs a credits page, reachable from settings, with:
+Overture's places come from several sources, each with its own licence. All allow commercial use. The app has a credits page, `app/src/ui/credits.tsx`, reachable from the place search and the map's credit line. Settings should link to it too, once there are settings. It must have:
 
 - "Places from Overture Maps Foundation, overturemaps.org", linked to Overture's [list of sources](https://docs.overturemaps.org/attribution/).
 - "Copyright 2024 Foursquare Labs, Inc. All rights reserved", a link to Foursquare's [notice](https://opensource.foursquare.com/places-notice-txt/), and a copy of the [Apache 2.0 licence](https://www.apache.org/licenses/LICENSE-2.0).
 - A line saying that we changed the data: we kept only UK food and drink places, shortened addresses and sorted them into our own kinds.
 - A link to the [CDLA Permissive 2.0 licence](https://cdla.dev/permissive-2-0/), which covers Meta, BrightQuery, Microsoft and most of the others. AllThePlaces is CC0 and asks for nothing.
 
-The wording and links travel with every version, under `credits` in `current.json`. Check Overture's list again now and then, because sources change. The map needs its own credit, to OpenFreeMap and OpenStreetMap.
+The wording and links also travel with every version, under `credits` in `current.json`. Change both together. Check Overture's list again now and then, because sources change. The map needs its own credit, to OpenFreeMap and OpenStreetMap.
 
 # Test results
 

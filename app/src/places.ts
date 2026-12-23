@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { db } from "./db";
 import { keepPhotos } from "./photos";
+import type { Position } from "./squares";
 
 export const kinds = ["Coffee", "Restaurant", "Pub or bar", "Bakery", "Takeaway"] as const;
 export type Kind = (typeof kinds)[number];
@@ -18,10 +19,23 @@ export type Visit = {
   photos: string[];
 };
 
-export type Place = {
-  id: string;
+/** What is kept about a place itself, so it stays even if the place leaves the public data. */
+export type PlaceInfo = {
   name: string;
   kind: Kind;
+  /** Overture's ID. A place added by hand, or before the app knew real places, has none. */
+  overtureId?: string;
+  address?: string;
+  position?: Position;
+};
+
+type OnList = PlaceInfo & {
+  id: string;
+  /** Another place on your lists has the same name, so its address must be shown. */
+  sharesName: boolean;
+};
+
+export type Place = OnList & {
   /** The average of its visits, as the spec asks, to one decimal place. */
   score: number;
   /** Newest first. */
@@ -29,19 +43,43 @@ export type Place = {
 };
 
 /** Somewhere you want to try. A place is either this or a `Place` with visits, never both. */
-export type Want = { id: string; name: string; kind: Kind; note?: string };
+export type Want = OnList & { note?: string };
 
 export type NewVisit = Omit<Visit, "id" | "visitedOn" | "photos"> & {
-  place: { name: string; kind: Kind };
+  /** A place already on a list, by its ID here, or a new one. */
+  place: PlaceInfo | { id: string };
   visitedOn?: string;
   /** Where the prepared photos are now. They are copied, not moved. */
   photos?: string[];
 };
 
-type Row = {
+type PlaceColumns = {
   place_id: string;
   name: string;
   kind: Kind;
+  overture_id: string | null;
+  address: string | null;
+  longitude: number | null;
+  latitude: number | null;
+};
+
+const placeColumns = `places.name, places.kind, places.overture_id, places.address,
+  places.longitude, places.latitude`;
+
+const toOnList = (row: PlaceColumns): OnList => ({
+  id: row.place_id,
+  name: row.name,
+  kind: row.kind,
+  overtureId: row.overture_id ?? undefined,
+  address: row.address ?? undefined,
+  position:
+    row.longitude === null || row.latitude === null
+      ? undefined
+      : { longitude: row.longitude, latitude: row.latitude },
+  sharesName: false,
+});
+
+type Row = PlaceColumns & {
   id: string;
   visited_on: string;
   score: number;
@@ -68,7 +106,7 @@ const average = (scores: number[]) =>
 /** Highest score first. Between equals, the most recent visit first. */
 function readPlaces(): Place[] {
   const rows = db.getAllSync<Row>(
-    `SELECT visits.*, places.name, places.kind
+    `SELECT visits.*, ${placeColumns}
      FROM visits JOIN places ON places.id = visits.place_id
      ORDER BY visited_on DESC, visits.created_at DESC, visits.rowid DESC`,
   );
@@ -85,9 +123,7 @@ function readPlaces(): Place[] {
       place.visits.push(toVisit(row, photos.get(row.id)));
     } else {
       found.set(row.place_id, {
-        id: row.place_id,
-        name: row.name,
-        kind: row.kind,
+        ...toOnList(row),
         score: row.score,
         visits: [toVisit(row, photos.get(row.id))],
       });
@@ -101,20 +137,27 @@ function readPlaces(): Place[] {
 /** Newest first. */
 const readWants = (): Want[] =>
   db
-    .getAllSync<{ id: string; name: string; kind: Kind; note: string | null }>(
-      `SELECT places.id, places.name, places.kind, wants.note
+    .getAllSync<PlaceColumns & { note: string | null }>(
+      `SELECT wants.place_id, wants.note, ${placeColumns}
        FROM wants JOIN places ON places.id = wants.place_id
        ORDER BY wants.created_at DESC, wants.rowid DESC`,
     )
-    .map((row) => ({ ...row, note: row.note ?? undefined }));
+    .map((row) => ({ ...toOnList(row), note: row.note ?? undefined }));
 
-let places = readPlaces();
-let wants = readWants();
+let places: Place[] = [];
+let wants: Want[] = [];
 const listeners = new Set<() => void>();
+reloadPlaces();
 
 export function reloadPlaces() {
   places = readPlaces();
   wants = readWants();
+  const byName = new Map<string, OnList>();
+  for (const place of [...places, ...wants]) {
+    const other = byName.get(plainName(place.name));
+    if (other) other.sharesName = place.sharesName = true;
+    byName.set(plainName(place.name), place);
+  }
   for (const listener of listeners) listener();
 }
 
@@ -130,17 +173,43 @@ export const useWants = () => useSyncExternalStore(subscribe, () => wants);
 export const photosOf = (place: Place) =>
   [...place.visits].sort((a, b) => b.score - a.score).flatMap(({ photos }) => photos);
 
-export const sameName = (a: string, b: string) =>
-  a.trim().toLocaleLowerCase("en-GB") === b.trim().toLocaleLowerCase("en-GB");
+function plainName(name: string) {
+  return name.trim().toLocaleLowerCase("en-GB");
+}
+
+/**
+ * Real places are the same only when their IDs are, because branches of a chain share a name.
+ * The name decides only between two places that have no ID.
+ */
+export const samePlace = (a: PlaceInfo, b: PlaceInfo) =>
+  a.overtureId || b.overtureId
+    ? a.overtureId === b.overtureId
+    : plainName(a.name) === plainName(b.name);
+
+/** The address of a place that could be confused with another on your lists. */
+export const addressToTellApart = (place: Place | Want) =>
+  place.sharesName ? (place.address ?? "No address") : undefined;
 
 const newId = () => db.getAllSync<{ id: string }>("SELECT lower(hex(randomblob(16))) AS id")[0]!.id;
 
-const addPlace = (id: string, { name, kind }: NewVisit["place"]) =>
-  db.runSync("INSERT INTO places (id, name, kind) VALUES (?, ?, ?)", [id, name.trim(), kind]);
+const addPlace = (id: string, { name, kind, overtureId, address, position }: PlaceInfo) =>
+  db.runSync(
+    `INSERT INTO places (id, name, kind, overture_id, address, longitude, latitude)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      name.trim(),
+      kind,
+      overtureId ?? null,
+      address?.trim() || null,
+      position?.longitude ?? null,
+      position?.latitude ?? null,
+    ],
+  );
 
-/** Saves on this phone. Refuses a name that's already in either tab. */
-export function saveWant({ note, ...place }: Omit<Want, "id">) {
-  if ([...places, ...wants].some(({ name }) => sameName(name, place.name))) {
+/** Saves on this phone. Refuses a place that's already in either tab. */
+export function saveWant({ note, ...place }: PlaceInfo & { note?: string }) {
+  if ([...places, ...wants].some((other) => samePlace(other, place))) {
     throw new Error("Already on the list");
   }
   const id = newId();
@@ -160,8 +229,8 @@ export function removeWant(id: string) {
 }
 
 /**
- * Saves on this phone, with its photos or not at all. A name already on the list adds a visit to
- * that place, and takes it off "Want to try".
+ * Saves on this phone, with its photos or not at all. A place already on the list gets another
+ * visit, and comes off "Want to try".
  */
 export function saveVisit(visit: NewVisit) {
   keepPhotos(visit.photos ?? [], (files) => insertVisit(visit, files));
@@ -169,11 +238,25 @@ export function saveVisit(visit: NewVisit) {
 }
 
 function insertVisit(visit: NewVisit, files: string[]) {
-  const known = [...places, ...wants].find((place) => sameName(place.name, visit.place.name));
+  const { place } = visit;
+  const known = [...places, ...wants].find((other) =>
+    "id" in place ? other.id === place.id : samePlace(other, place),
+  );
+  if (!known && "id" in place) throw new Error("No longer on the list");
   const placeId = known?.id ?? newId();
   const visitId = newId();
   db.withTransactionSync(() => {
-    if (!known) addPlace(placeId, visit.place);
+    if (!("id" in place)) {
+      if (!known) addPlace(placeId, place);
+      else if (!known.position && place.position) {
+        // Somewhere saved with only a name gets its pin the next time.
+        db.runSync("UPDATE places SET longitude = ?, latitude = ? WHERE id = ?", [
+          place.position.longitude,
+          place.position.latitude,
+          placeId,
+        ]);
+      }
+    }
     db.runSync("DELETE FROM wants WHERE place_id = ?", [placeId]);
     db.runSync(
       `INSERT INTO visits (id, place_id, visited_on, score, would_go_back, had, price_pence, note)

@@ -24,6 +24,7 @@ it("saves a visit to a new place, then shows it in the list and on its own page"
   await press("Log a visit");
   expect(screen.getByRole("button", { name: "Add a place to save" })).toBeDisabled();
   await fireEvent.changeText(screen.getByLabelText("Where did you go?"), " Test Noodle Bar ");
+  await press("Add “Test Noodle Bar” by hand");
   expect(screen.getByRole("button", { name: "Choose what kind of place" })).toBeDisabled();
   await press("Restaurant");
   expect(screen.getByRole("button", { name: "Pick a score to save" })).toBeDisabled();
@@ -63,7 +64,7 @@ it("offers places you've been while you type", async () => {
   saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6 });
   await open("/log");
   await fireEvent.changeText(await screen.findByLabelText("Where did you go?"), "caf");
-  await press("Test Café");
+  await fireEvent.press(await screen.findByText("Test Café"));
   expect(screen.getByRole("button", { name: "Change place" })).toBeOnTheScreen();
 });
 
@@ -105,6 +106,7 @@ it("adds places you want to try, newest first, and shows one on its own page", a
   await press("Add a place");
   expect(screen.getByRole("button", { name: "Add a place to save" })).toBeDisabled();
   await fireEvent.changeText(screen.getByLabelText("Where do you want to go?"), "Test Bakery ");
+  await press("Add “Test Bakery” by hand");
   expect(screen.getByRole("button", { name: "Choose what kind of place" })).toBeDisabled();
   await press("Bakery");
   await fireEvent.changeText(screen.getByLabelText("Note"), "Alex says get the buns");
@@ -136,7 +138,8 @@ it("says so when the place you add is already in either tab", async () => {
   saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6 });
   saveWant({ name: "Test Bakery", kind: "Bakery" });
   await open("/want");
-  const name = await screen.findByLabelText("Where do you want to go?");
+  await press("Add a place by hand");
+  const name = screen.getByLabelText("Name of the place");
   await fireEvent.changeText(name, "test café");
   expect(screen.getByText(/already been to Test Café/)).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Already on your list" })).toBeDisabled();

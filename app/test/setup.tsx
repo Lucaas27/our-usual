@@ -1,8 +1,30 @@
 // The real map needs a phone, so tests get a plain view in its place.
 jest.mock("@maplibre/maplibre-react-native", () => {
   const { View } = jest.requireActual("react-native");
-  return { Map: View, Camera: () => null };
+  return {
+    Map: ({ children, ...props }: { children?: unknown }) => (
+      <View testID="map" {...props}>
+        {children as never}
+      </View>
+    ),
+    Camera: (props: object) => <View testID="camera" {...props} />,
+    UserLocation: () => <View testID="you" />,
+  };
 });
+
+// Tests never reach the live server. One that needs an answer makes up its own.
+globalThis.fetch = async () => {
+  throw new Error("no signal");
+};
+
+// Until a test says otherwise, the phone hasn't asked about location yet.
+jest.mock("expo-location", () => ({
+  Accuracy: { Balanced: 3 },
+  getForegroundPermissionsAsync: jest.fn(async () => ({ granted: false, canAskAgain: true })),
+  requestForegroundPermissionsAsync: jest.fn(),
+  getLastKnownPositionAsync: jest.fn(),
+  getCurrentPositionAsync: jest.fn(),
+}));
 
 // The phone's database also needs a phone. Node has a real SQLite, so tests run the same SQL.
 jest.mock("expo-sqlite", () => {

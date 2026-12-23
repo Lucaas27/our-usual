@@ -1,0 +1,134 @@
+import {
+  Accuracy,
+  getCurrentPositionAsync,
+  getForegroundPermissionsAsync,
+  getLastKnownPositionAsync,
+  requestForegroundPermissionsAsync,
+} from "expo-location";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
+import type { Position } from "./squares";
+
+// Where to look for places. The phone's location is read only while a screen that uses it is
+// open. It is never saved, and it never moves a map, because the map's server would see it.
+
+export const manchester: Position = { longitude: -2.2426, latitude: 53.4808 };
+
+export type Area = { around: "you" | "chosen" | "Manchester"; position: Position };
+
+/** The area last chosen on the map, until the app closes. */
+let chosen: Position | undefined;
+
+/** Where a map for choosing an area or a pin should open. */
+export const mapStart = () => chosen ?? manchester;
+
+export function forgetChosenArea() {
+  chosen = undefined;
+}
+
+const fallback = (): Area =>
+  chosen ? { around: "chosen", position: chosen } : { around: "Manchester", position: manchester };
+
+async function whereYouAre(): Promise<Position> {
+  const recent = await getLastKnownPositionAsync({ maxAge: 60_000, requiredAccuracy: 200 });
+  const { coords } =
+    recent ??
+    (await Promise.race([
+      getCurrentPositionAsync({ accuracy: Accuracy.Balanced }),
+      new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error("No position in time")), 10_000);
+      }),
+    ]));
+  return { longitude: coords.longitude, latitude: coords.latitude };
+}
+
+/**
+ * - `finding`: not known yet, so there is no area either.
+ * - `ask`: the phone hasn't asked. Explain why first, then call `locate`.
+ */
+export type LocationState = "finding" | "ask" | "on" | "off" | "failed";
+
+type Found = { location: LocationState; area: Area };
+
+async function findArea(ask: boolean): Promise<Found> {
+  try {
+    const { granted, canAskAgain } = await (ask
+      ? requestForegroundPermissionsAsync()
+      : getForegroundPermissionsAsync());
+    if (!granted) return { location: canAskAgain && !ask ? "ask" : "off", area: fallback() };
+    return { location: "on", area: { around: "you", position: await whereYouAre() } };
+  } catch {
+    return { location: "failed", area: fallback() };
+  }
+}
+
+/** Near you when that's allowed. Otherwise the area you chose, or central Manchester. */
+export function useSearchArea() {
+  const [found, setFound] = useState<Partial<Found>>({});
+  // Choosing an area on the map wins over a position that arrives later.
+  const latest = useRef<Promise<Found>>(undefined);
+
+  const look = useCallback((ask: boolean) => {
+    const looking = findArea(ask);
+    latest.current = looking;
+    void looking.then((result) => {
+      if (latest.current === looking) setFound(result);
+    });
+  }, []);
+
+  useEffect(() => {
+    look(false);
+    return () => {
+      latest.current = undefined;
+    };
+  }, [look]);
+
+  // Back from Settings, where location may have been turned on.
+  const { location = "finding", area } = found;
+  useEffect(() => {
+    if (location !== "off") return;
+    const back = AppState.addEventListener("change", (state) => {
+      if (state === "active") look(false);
+    });
+    return () => back.remove();
+  }, [location, look]);
+
+  const locate = () => {
+    setFound({});
+    look(true);
+  };
+  const choose = (position: Position) => {
+    latest.current = undefined;
+    chosen = position;
+    // Choosing may have interrupted finding you, which means it was allowed.
+    setFound({
+      location: location === "finding" ? "on" : location,
+      area: { around: "chosen", position },
+    });
+  };
+  return { area, location, locate, choose };
+}
+
+/** Whether a map may show where you are. It never asks. */
+export function useLocationAllowed() {
+  const [allowed, setAllowed] = useState(false);
+  useEffect(() => {
+    let open = true;
+    getForegroundPermissionsAsync().then(
+      ({ granted }) => {
+        if (open) setAllowed(granted);
+      },
+      () => undefined,
+    );
+    return () => {
+      open = false;
+    };
+  }, []);
+  return allowed;
+}
+
+/** Kept on one line, with a space that doesn't break. */
+export const distance = (metres: number) =>
+  metres < 995
+    ? `${Math.max(10, Math.round(metres / 10) * 10)}\u00a0m`
+    : `${(metres / 1000).toFixed(1)}\u00a0km`;

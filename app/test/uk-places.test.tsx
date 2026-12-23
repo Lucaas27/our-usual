@@ -75,7 +75,7 @@ it("finds a place just over the edge of the next square", async () => {
   const next = { ...here, longitude: here.longitude + 360 / 8192 };
   expect(squareAt(next)).not.toBe(squareAt(here));
   fill(row("Next door", next));
-  expect(await phone.savePlacesAround(here)).toEqual({ missing: 0 });
+  expect(await phone.savePlacesAround(here)).toEqual({ missing: 0, noSignal: false });
   expect(names("next")).toEqual(["Next door"]);
 });
 
@@ -84,15 +84,20 @@ it("still searches without signal once an area is saved, and downloads it only o
   await phone.savePlacesAround(here);
   expect(asked).toHaveLength(10);
   online = false;
-  expect(await phone.savePlacesAround(here)).toEqual({ missing: 0 });
+  expect(await phone.savePlacesAround(here)).toEqual({ missing: 0, noSignal: false });
   expect(asked).toHaveLength(10);
   expect(names("test cafe")).toEqual(["Test Café"]);
 });
 
 it("says what is missing when there has never been signal", async () => {
   online = false;
-  expect(await phone.savePlacesAround(here)).toEqual({ missing: 9 });
+  expect(await phone.savePlacesAround(here)).toEqual({ missing: 9, noSignal: true });
   expect(names("")).toEqual([]);
+});
+
+it("tells a broken server from no signal", async () => {
+  jest.spyOn(globalThis, "fetch").mockResolvedValue({ ok: false, status: 500 } as Response);
+  expect(await phone.savePlacesAround(here)).toEqual({ missing: 9, noSignal: false });
 });
 
 it("picks up the squares that failed the next time", async () => {
@@ -102,10 +107,10 @@ it("picks up the squares that failed the next time", async () => {
     if (path.endsWith(squareAt(here))) throw new Error("dropped");
     return good(path);
   };
-  expect(await phone.savePlacesAround(here)).toEqual({ missing: 1 });
+  expect(await phone.savePlacesAround(here)).toEqual({ missing: 1, noSignal: false });
   answer = good;
   asked.length = 0;
-  expect(await phone.savePlacesAround(here)).toEqual({ missing: 0 });
+  expect(await phone.savePlacesAround(here)).toEqual({ missing: 0, noSignal: false });
   expect(asked).toEqual([`v1/${squareAt(here)}`]);
   expect(names("test")).toEqual(["Test Café"]);
 });
@@ -137,7 +142,7 @@ it("ignores an answer that isn't ours, such as a Wi-Fi sign-in page", async () =
   await phone.savePlacesAround(here);
   answer = () => ({ hello: "please sign in" });
   const away = { longitude: -0.1278, latitude: 51.5074 };
-  expect(await phone.savePlacesAround(away)).toEqual({ missing: 9 });
+  expect(await phone.savePlacesAround(away)).toEqual({ missing: 9, noSignal: false });
   expect(names("test")).toEqual(["Test Café"]);
 });
 

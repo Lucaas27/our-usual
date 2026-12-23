@@ -37,6 +37,7 @@ export function WantDetails({ want, onRemoved }: { want: Want; onRemoved: () => 
               {want.name}
             </Text>
             <Text colour={colours.muted}>{want.kind}</Text>
+            {want.address ? <Text colour={colours.muted}>{want.address}</Text> : null}
           </View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <WantMark />

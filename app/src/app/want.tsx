@@ -3,16 +3,15 @@ import { X } from "lucide-react-native";
 import { useState } from "react";
 import { Platform, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { type Kind, sameName, saveWant, usePlaces, useWants } from "../places";
+import { saveWant } from "../places";
 import { useTheme } from "../theme";
 import { Button, RoundButton } from "../ui/button";
 import { Field } from "../ui/field";
-import { KindPicker } from "../ui/kind-picker";
+import { type PlaceChoice, PlacePicker, useChosenPlace } from "../ui/place-picker";
 import { Text } from "../ui/text";
 
 export default function AddWantScreen() {
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState<Kind>();
+  const [choice, setChoice] = useState<PlaceChoice>({ step: "search", text: "" });
   const [note, setNote] = useState("");
   const [failed, setFailed] = useState(false);
   const [done, setDone] = useState(false);
@@ -20,30 +19,22 @@ export default function AddWantScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  const been = usePlaces().find((place) => sameName(place.name, name));
-  const wanted = useWants().find((place) => sameName(place.name, name));
+  const { saved, place, missing: missingPlace } = useChosenPlace(choice);
   // Once saved, the place is on the list, but that's no problem while the screen slides away.
-  const already = done
-    ? undefined
-    : been
-      ? `You’ve already been to ${been.name}. It’s in your Been list.`
-      : wanted
-        ? `${wanted.name} is already on your want to try list.`
-        : undefined;
-  const missing = !name.trim()
-    ? "Add a place to save"
-    : already
-      ? "Already on your list"
-      : !kind
-        ? "Choose what kind of place"
-        : undefined;
+  const already =
+    done || !saved
+      ? undefined
+      : "visits" in saved
+        ? `You’ve already been to ${saved.name}. It’s in your Been list.`
+        : `${saved.name} is already on your want to try list.`;
+  const missing = missingPlace ?? (already ? "Already on your list" : undefined);
 
   const close = () => (router.canGoBack() ? router.back() : router.replace("/"));
 
   const save = () => {
-    if (missing || !kind || done) return;
+    if (missing || !place || done) return;
     try {
-      saveWant({ name, kind, note });
+      saveWant({ ...place, note });
     } catch (error) {
       console.error(error);
       setFailed(true);
@@ -71,17 +62,12 @@ export default function AddWantScreen() {
           </Text>
           <RoundButton label="Close" icon={X} onPress={close} />
         </View>
-        <Field
+        <PlacePicker
           label="Where do you want to go?"
-          value={name}
-          onChangeText={setName}
-          placeholder="Name of the place"
-          autoCapitalize="words"
-          autoCorrect={false}
-          maxLength={100}
-          problem={already}
+          choice={choice}
+          onChoice={setChoice}
+          savedNote={already}
         />
-        <KindPicker kind={kind} onKind={setKind} />
         <Field
           label="Note"
           value={note}

@@ -1,14 +1,14 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { ChevronDown, MapPin, X } from "lucide-react-native";
+import { ChevronDown, X } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { type Kind, sameName, saveVisit, toPence, usePlaces, useWants } from "../places";
+import { saveVisit, toPence } from "../places";
 import { useTheme } from "../theme";
 import { Button, RoundButton } from "../ui/button";
 import { Field } from "../ui/field";
-import { KindPicker } from "../ui/kind-picker";
 import { PhotoPicker, useDraftPhotos } from "../ui/photo-picker";
+import { type PlaceChoice, PlacePicker, useChosenPlace } from "../ui/place-picker";
 import { Text } from "../ui/text";
 
 const scoreRows = [
@@ -18,9 +18,10 @@ const scoreRows = [
 
 export default function LogVisitScreen() {
   const { placeId } = useLocalSearchParams<{ placeId?: string }>();
-  const places = [...usePlaces(), ...useWants()];
-  const [name, setName] = useState(() => places.find(({ id }) => id === placeId)?.name ?? "");
-  const [newKind, setNewKind] = useState<Kind>();
+  const [choice, setChoice] = useState<PlaceChoice>(
+    placeId ? { step: "saved", id: placeId } : { step: "search", text: "" },
+  );
+  const chosen = useChosenPlace(choice);
   const [score, setScore] = useState<number>();
   const [wouldGoBack, setWouldGoBack] = useState<boolean>();
   const drafts = useDraftPhotos();
@@ -33,28 +34,26 @@ export default function LogVisitScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  const kind = places.find((place) => sameName(place.name, name))?.kind ?? newKind;
   const pricePence = toPence(price);
   const badPrice = price.trim() !== "" && pricePence === undefined;
-  const missing = !name.trim()
-    ? "Add a place to save"
-    : !kind
-      ? "Choose what kind of place"
-      : score === undefined
-        ? "Pick a score to save"
-        : badPrice
-          ? "Check the price to save"
-          : drafts.adding
-            ? "Adding photos…"
-            : undefined;
+  const missing =
+    chosen.missing ??
+    (score === undefined
+      ? "Pick a score to save"
+      : badPrice
+        ? "Check the price to save"
+        : drafts.adding
+          ? "Adding photos…"
+          : undefined);
 
   const close = () => (router.canGoBack() ? router.back() : router.replace("/"));
 
   const save = () => {
-    if (missing || !kind || score === undefined) return;
+    if (missing || !chosen.place || score === undefined) return;
     try {
       saveVisit({
-        place: { name, kind },
+        // By hand, the pin may be new even when the place isn't.
+        place: choice.step === "saved" ? { id: choice.id } : chosen.place,
         score,
         wouldGoBack,
         had,
@@ -86,7 +85,16 @@ export default function LogVisitScreen() {
           </Text>
           <RoundButton label="Close" icon={X} onPress={close} />
         </View>
-        <PlacePicker name={name} onName={setName} kind={newKind} onKind={setNewKind} />
+        <PlacePicker
+          label="Where did you go?"
+          choice={choice}
+          onChoice={setChoice}
+          savedNote={
+            choice.step === "hand"
+              ? "This is already on your list, so the visit will be added to it."
+              : undefined
+          }
+        />
         <Section title="How was it?">
           <View style={{ gap: 8 }}>
             {scoreRows.map((row) => (
@@ -167,81 +175,6 @@ export default function LogVisitScreen() {
   );
 }
 
-/** Pick somewhere already on your list, or type somewhere new and say what kind of place it is. */
-function PlacePicker({
-  name,
-  onName,
-  kind,
-  onKind,
-}: {
-  name: string;
-  onName: (name: string) => void;
-  kind: Kind | undefined;
-  onKind: (kind: Kind) => void;
-}) {
-  const places = [...usePlaces(), ...useWants()];
-  const { colours } = useTheme();
-  const known = places.find((place) => sameName(place.name, name));
-
-  if (known) {
-    return (
-      <View style={[styles.place, { backgroundColor: colours.card }]}>
-        <MapPin size={24} color={colours.accent} />
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text weight={600} size={18}>
-            {known.name}
-          </Text>
-          <Text size={15} colour={colours.muted}>
-            {known.kind}
-          </Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Change place"
-          hitSlop={12}
-          onPress={() => onName("")}
-        >
-          <Text weight={600} size={15} colour={colours.accent}>
-            Change
-          </Text>
-        </Pressable>
-      </View>
-    );
-  }
-
-  const typed = name.trim().toLocaleLowerCase("en-GB");
-  const matches = places
-    .filter((place) => place.name.toLocaleLowerCase("en-GB").includes(typed))
-    .slice(0, 4);
-  return (
-    <View style={{ gap: 14 }}>
-      <Field
-        label="Where did you go?"
-        value={name}
-        onChangeText={onName}
-        placeholder="Name of the place"
-        autoCapitalize="words"
-        autoCorrect={false}
-        maxLength={100}
-      />
-      {matches.length > 0 ? (
-        <View style={styles.chips}>
-          {matches.map((place) => (
-            <Button
-              key={place.id}
-              label={place.name}
-              tone="card"
-              height={44}
-              onPress={() => onName(place.name)}
-            />
-          ))}
-        </View>
-      ) : null}
-      {typed ? <KindPicker kind={kind} onKind={onKind} /> : null}
-    </View>
-  );
-}
-
 function Choice({
   label,
   selected,
@@ -276,16 +209,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  place: {
-    minHeight: 72,
-    paddingVertical: 12,
-    paddingHorizontal: 18,
-    borderRadius: 24,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-  },
   row: { flexDirection: "row", gap: 8 },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   fold: { minHeight: 44, flexDirection: "row", alignItems: "center" },
 });

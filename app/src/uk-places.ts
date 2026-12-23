@@ -1,5 +1,5 @@
 import { openDatabaseSync } from "expo-sqlite";
-import { kinds, type Kind } from "./places";
+import { kinds, type Kind, type PlaceInfo } from "./places";
 import { squaresAround, type PlaceRow, type Position, type SquareFile } from "./squares";
 
 // The UK's food and drink places, copied to the phone a few map squares at a time and
@@ -8,17 +8,8 @@ import { squaresAround, type PlaceRow, type Position, type SquareFile } from "./
 // A screen calls `savePlacesAround` when it knows where to look, and `searchUkPlaces` as
 // often as it likes, before, during and after.
 
-export type UkPlace = {
-  /** Overture's ID. It stays the same from month to month. */
-  id: string;
-  name: string;
-  kind: Kind;
-  /** Can be empty. */
-  address: string;
-  longitude: number;
-  latitude: number;
-  metresAway: number;
-};
+/** A place ready to be saved, and how far it is from where you searched. */
+export type UkPlace = PlaceInfo & { overtureId: string; position: Position; metresAway: number };
 
 const server = "https://our-usual.lucasggomees.workers.dev/places";
 const day = 24 * 60 * 60 * 1000;
@@ -48,57 +39,69 @@ if (found?.user_version !== layout) {
     PRAGMA user_version = ${layout};`);
 }
 
+class NoSignal extends Error {}
+
 /** Throws unless the answer is JSON from our server. A café's Wi-Fi sign-in page isn't. */
 async function download(path: string): Promise<unknown> {
-  const response = await fetch(`${server}/${path}`, { signal: AbortSignal.timeout(20_000) });
+  const response = await fetch(`${server}/${path}`, { signal: AbortSignal.timeout(20_000) }).catch(
+    () => {
+      throw new NoSignal();
+    },
+  );
   if (!response.ok) throw new Error(`The server answered ${response.status}`);
   return response.json();
 }
 
 /** Asks at most once a day. Without signal, the version we last heard of will do. */
-async function currentVersion() {
+async function currentVersion(): Promise<{ version?: string; noSignal?: boolean }> {
   const [known] = db.getAllSync<{ version: string; checked_at: number }>("SELECT * FROM current");
-  if (known && Math.abs(Date.now() - known.checked_at) < day) return known.version;
+  if (known && Math.abs(Date.now() - known.checked_at) < day) return known;
   try {
     const { version } = (await download("current")) as { version?: unknown };
-    if (typeof version !== "string") return known?.version;
+    if (typeof version !== "string") return { version: known?.version };
     db.runSync("INSERT OR REPLACE INTO current (only_row, version, checked_at) VALUES (1, ?, ?)", [
       version,
       Date.now(),
     ]);
-    return version;
-  } catch {
-    return known?.version;
+    return { version };
+  } catch (error) {
+    return { version: known?.version, noSignal: error instanceof NoSignal };
   }
 }
 
+/** Says whether it failed for want of a signal. */
 async function saveSquare(name: string, version: string) {
   try {
     const file = (await download(`${version}/${name}`)) as Partial<SquareFile>;
-    if (!Array.isArray(file.places)) return;
+    if (!Array.isArray(file.places)) return false;
     db.runSync(
       "INSERT OR REPLACE INTO squares (name, version, places, used_at) VALUES (?, ?, ?, ?)",
       [name, version, JSON.stringify(file.places), Date.now()],
     );
     opened.delete(name);
-  } catch {
+    return false;
+  } catch (error) {
     // The copy from before, if there is one, stays.
+    return error instanceof NoSignal;
   }
 }
 
 /**
  * Downloads the squares around a position that the phone doesn't have, or has an old copy of.
  * Never throws. `missing` is how many it still has no copy of at all: 0 means a search covers
- * everything nearby, and 9 means there is nothing to search yet.
+ * everything nearby, and 9 means there is nothing to search yet. `noSignal` is whether that was
+ * because our server couldn't be reached at all.
  */
-export async function savePlacesAround(position: Position): Promise<{ missing: number }> {
+export async function savePlacesAround(
+  position: Position,
+): Promise<{ missing: number; noSignal: boolean }> {
   const names = squaresAround(position);
-  const version = await currentVersion();
+  const { version, noSignal = false } = await currentVersion();
+  const failures = [noSignal];
   if (version) {
     const saved = versionsOf(names);
-    await Promise.all(
-      names.filter((name) => saved.get(name) !== version).map((name) => saveSquare(name, version)),
-    );
+    const wanted = names.filter((name) => saved.get(name) !== version);
+    failures.push(...(await Promise.all(wanted.map((name) => saveSquare(name, version)))));
   }
   db.runSync(`UPDATE squares SET used_at = ? WHERE name IN (${marks(names)})`, [
     Date.now(),
@@ -108,7 +111,8 @@ export async function savePlacesAround(position: Position): Promise<{ missing: n
     `DELETE FROM squares WHERE name NOT IN
      (SELECT name FROM squares ORDER BY used_at DESC, rowid DESC LIMIT ${squaresKept})`,
   );
-  return { missing: names.length - versionsOf(names).size };
+  const missing = names.length - versionsOf(names).size;
+  return { missing, noSignal: missing > 0 && failures.includes(true) };
 }
 
 const marks = (values: unknown[]) => values.map(() => "?").join(", ");
@@ -123,10 +127,11 @@ const versionsOf = (names: string[]) =>
       .map(({ name, version }) => [name, version]),
   );
 
-type Searchable = { row: PlaceRow; name: string; words: string[]; addressWords: string[] };
+type Searchable = { name: string; words: string[]; addressWords: string[] };
+type Opened = Searchable & { row: PlaceRow };
 
 /** The squares of the last search, ready to search again on the next key press. */
-let opened = new Map<string, Searchable[]>();
+let opened = new Map<string, Opened[]>();
 
 function openSquares(names: string[]) {
   const missing = names.filter((name) => !opened.has(name));
@@ -138,19 +143,21 @@ function openSquares(names: string[]) {
           missing,
         );
   const read = new Map(rows.map(({ name, places }) => [name, places]));
-  const next = new Map<string, Searchable[]>();
+  const next = new Map<string, Opened[]>();
   for (const name of names) {
     const saved = read.get(name);
-    const places = opened.get(name) ?? (saved && (JSON.parse(saved) as PlaceRow[]).map(prepare));
+    const places = opened.get(name) ?? (saved && (JSON.parse(saved) as PlaceRow[]).map(open));
     if (places) next.set(name, places);
   }
   opened = next;
   return [...next.values()].flat();
 }
 
-function prepare(row: PlaceRow): Searchable {
-  const name = plain(row[1]);
-  return { row, name, words: name.split(" "), addressWords: plain(row[3]).split(" ") };
+const open = (row: PlaceRow): Opened => ({ row, ...searchable(row[1], row[3]) });
+
+function searchable(text: string, address: string): Searchable {
+  const name = plain(text);
+  return { name, words: name.split(" "), addressWords: plain(address).split(" ") };
 }
 
 /** "The Café & Bar" and "cafe and bar" are the same to someone typing. */
@@ -181,6 +188,10 @@ function nameMatch({ name, words, addressWords }: Searchable, wanted: string) {
   return name.replaceAll(" ", "").includes(wanted.replaceAll(" ", "")) ? 0.5 : 0;
 }
 
+/** Whether typing this finds a place on your own lists, judged as the search judges real ones. */
+export const finds = (text: string, { name, address = "" }: { name: string; address?: string }) =>
+  nameMatch(searchable(name, address), plain(text)) > 0;
+
 /** Close enough over a few kilometres, and much quicker than the exact sum. */
 function metresBetween(a: Position, b: Position) {
   const metresPerDegree = 111_195;
@@ -199,13 +210,21 @@ function metresBetween(a: Position, b: Position) {
 export function searchUkPlaces(text: string, near: Position, limit = 20): UkPlace[] {
   const wanted = plain(text);
   const matches: { place: UkPlace; rank: number }[] = [];
-  for (const searchable of openSquares(squaresAround(near))) {
-    const match = wanted ? nameMatch(searchable, wanted) : 0;
+  for (const candidate of openSquares(squaresAround(near))) {
+    const match = wanted ? nameMatch(candidate, wanted) : 0;
     if (wanted && match === 0) continue;
-    const [id, name, kind, address, longitude, latitude, confidence] = searchable.row;
-    const metresAway = metresBetween(near, { longitude, latitude });
+    const [id, name, kind, address, longitude, latitude, confidence] = candidate.row;
+    const position = { longitude, latitude };
+    const metresAway = metresBetween(near, position);
     matches.push({
-      place: { id, name, kind: toKind(kind), address, longitude, latitude, metresAway },
+      place: {
+        overtureId: id,
+        name,
+        kind: toKind(kind),
+        address: address || undefined,
+        position,
+        metresAway,
+      },
       rank: match * 2 + 1 / (1 + metresAway / 1000) + confidence * 0.4,
     });
   }
