@@ -12,11 +12,12 @@ TasteDiary is an iPhone-first app for logging the places you eat and drink. `doc
 - `server/`: Cloudflare Worker (Hono) and its D1 database. Settings are in `cloudflare.config.ts`.
 - `app/`: Expo app. Screens are in `src/app/`, shared parts in `src/ui/`, colours in `src/theme.tsx`, saved places and visits in `src/places.ts`, the search for real places in `src/uk-places.ts`, location in `src/search-area.ts`.
 - `place-data/`: the job that copies UK places from Overture Maps to the `places` bucket. See `docs/place-data.md`.
-- The three are separate npm projects. Run `npm install` inside the one you are changing.
+- `release/`: works out the app's version from commit messages, and checks how they are written.
+- The four are separate npm projects. Run `npm install` inside the one you are changing.
 
 ## Commands
 
-- `npm run setup`: install all three. `npm run check`: format, lint, types and tests for all three.
+- `npm run setup`: install all four. `npm run check`: format, lint, types and tests for all of them.
 - `npm run check` or `npm run format` inside `server/`, `app/` or `place-data/` for one of them.
 - `cd place-data && npm run publish-places -- --dry-run`: build and check the place files without uploading them. Needs no key.
 - `cd app && npm run ios`: build and open on a simulated iPhone. Expo Go can't run it, because the map needs native code.
@@ -34,6 +35,20 @@ TasteDiary is an iPhone-first app for logging the places you eat and drink. `doc
 - Published place files never change. To fix one, publish a new version with `--again`.
 - TestFlight builds start by hand, from `main`. See `docs/testflight.md`. The part that builds must never get a secret.
 - Secrets live in GitHub secrets. Never put one in a file here.
+
+## Commits
+
+Write every commit as `type(scope): summary`. A check on each pull request enforces it, because the app's version comes from these. Give `aicommit` this rule in its instructions.
+
+| Start with | For | App version |
+|---|---|---|
+| `fix:` | Something that was wrong and people would notice | 1.0.0 to 1.0.1 |
+| `feat:` | Something new people can do | 1.0.0 to 1.1.0 |
+| `feat!:` | A change that breaks what people already had | 1.0.0 to 2.0.0 |
+| `docs:` `test:` `refactor:` `build:` `ci:` `chore:` | Everything else | Stays the same |
+
+- Use the scope `server` or `place-data` for a change to only that part. It never raises the app's version. For the app, leave the scope out or use `app`.
+- The summary of a `feat` or `fix` appears in the release notes, so write it for the people using the app.
 
 ## Pull Requests
 

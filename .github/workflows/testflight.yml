@@ -18,8 +18,39 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The app's version comes from the commits since the last one.
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+      new: ${{ steps.next.outputs.new }}
+    defaults:
+      run:
+        working-directory: release
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # All commits and tags.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: release/package-lock.json
+      - run: npm ci
+      - id: next
+        run: node src/next-version.js "$RUNNER_TEMP/notes.md" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/notes.md
+          retention-days: 1
+
   # Runs code from many packages, so it gets no secrets and signs nothing.
   build:
+    needs: version
     runs-on: xcode-27
     timeout-minutes: 60
     defaults:
@@ -35,6 +66,12 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci --loglevel=error
+      - name: Set the version
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          jq --arg version "$VERSION" '.expo.version = $version' app.json > "$RUNNER_TEMP/app.json"
+          mv "$RUNNER_TEMP/app.json" app.json
       - run: npx expo prebuild --platform ios --no-install
       - name: Number the build
         # Apple refuses a number it has seen, so trying a run again needs a new one too.
@@ -142,3 +179,24 @@ jobs:
           printf '%s\n' "$KEY" > "$RUNNER_TEMP/key.p8"
           xcrun altool --upload-app -f "$RUNNER_TEMP/export/TasteDiary.ipa" -t ios \
             --api-key "$KEY_ID" --api-issuer "$ISSUER_ID" --p8-file-path "$RUNNER_TEMP/key.p8"
+
+  # Only after Apple has the app, so a tag always means a build that arrived.
+  # It may write to the repository, so it runs nothing from it.
+  tag:
+    needs: [version, upload]
+    if: needs.version.outputs.new == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}
+      - name: Tag the version and publish its notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: gh release create "v$VERSION" --target "$GITHUB_SHA" --title "TasteDiary $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
