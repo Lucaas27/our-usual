@@ -1,12 +1,21 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
 import { useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { FlatList, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { dayName, type Place, toPounds, usePlaces, useWants, type Visit } from "../../places";
+import {
+  dayName,
+  photosOf,
+  type Place,
+  toPounds,
+  usePlaces,
+  useWants,
+  type Visit,
+} from "../../places";
 import { useTheme } from "../../theme";
 import { RoundButton } from "../../ui/button";
 import { Drawing } from "../../ui/drawing";
+import { Photo } from "../../ui/photo";
 import { PlaceActions } from "../../ui/place-actions";
 import { ScoreCup } from "../../ui/score-cup";
 import { Text } from "../../ui/text";
@@ -50,7 +59,7 @@ function PlaceDetails({ place }: { place: Place }) {
   return (
     <>
       <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
-        <Drawing kind={place.kind} style={{ height: 322 }} />
+        <PlacePictures place={place} />
         <View style={[styles.sheet, { backgroundColor: colours.background }]}>
           <View style={{ gap: 5 }}>
             <Text accessibilityRole="header" weight={700} size={30}>
@@ -82,6 +91,47 @@ function PlaceDetails({ place }: { place: Place }) {
   );
 }
 
+function PlacePictures({ place }: { place: Place }) {
+  const [shown, setShown] = useState(0);
+  const { colours } = useTheme();
+  const { width } = useWindowDimensions();
+  const photos = photosOf(place);
+  const count = photos.length;
+  if (count === 0) return <Drawing kind={place.kind} style={{ height: 322 }} />;
+  return (
+    <View>
+      <FlatList
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        data={photos}
+        keyExtractor={(name) => name}
+        getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
+        onScroll={({ nativeEvent }) => setShown(Math.round(nativeEvent.contentOffset.x / width))}
+        renderItem={({ item, index }) => (
+          <Photo
+            name={item}
+            label={`Photo ${index + 1} of ${count}`}
+            style={{ width, height: 322 }}
+          />
+        )}
+      />
+      {count > 1 ? (
+        <View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[styles.counter, { backgroundColor: colours.float }]}
+        >
+          <Text size={14} weight={600}>
+            {Math.min(Math.max(shown, 0), count - 1) + 1} of {count}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 function VisitRow({ visit }: { visit: Visit }) {
   const { colours } = useTheme();
   const had = [visit.had, visit.pricePence === undefined ? undefined : toPounds(visit.pricePence)]
@@ -98,6 +148,18 @@ function VisitRow({ visit }: { visit: Visit }) {
             {visit.wouldGoBack ? "Would go back" : "Wouldn’t go back"}
           </Text>
         )}
+        {visit.photos.length > 0 ? (
+          <View style={styles.visitPhotos}>
+            {visit.photos.map((name, index) => (
+              <Photo
+                key={name}
+                name={name}
+                label={`Photo ${index + 1} from this visit`}
+                style={{ width: 72, height: 72, borderRadius: 20 }}
+              />
+            ))}
+          </View>
+        ) : null}
       </View>
       <ScoreCup score={visit.score} />
     </View>
@@ -106,6 +168,16 @@ function VisitRow({ visit }: { visit: Visit }) {
 
 const styles = StyleSheet.create({
   missing: { flex: 1, justifyContent: "center", padding: 20 },
+  counter: {
+    position: "absolute",
+    right: 16,
+    bottom: 42,
+    minHeight: 30,
+    paddingHorizontal: 12,
+    borderRadius: 15,
+    justifyContent: "center",
+  },
+  visitPhotos: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 7 },
   sheet: {
     marginTop: -28,
     paddingTop: 26,

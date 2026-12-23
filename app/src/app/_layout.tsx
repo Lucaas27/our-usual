@@ -8,6 +8,7 @@ import {
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
+import { clearLeftoverPhotos } from "../photos";
 import { ThemeProvider, useTheme } from "../theme";
 
 // A link straight to another screen still gets the list behind it.
@@ -42,6 +43,8 @@ export default function RootLayout() {
   });
   // If the font fails, the phone's own font is better than a blank screen.
   const ready = loaded || error !== null;
+
+  useEffect(clearLeftoverPhotos, []);
 
   useEffect(() => {
     if (ready) SplashScreen.hide();
