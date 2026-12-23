@@ -1,0 +1,142 @@
+# Our Usual: product spec, first version
+
+Status: approved by the owner on 23 December 2026. "Our Usual" is the working name.
+
+## What it is
+
+A beautiful, quick mobile app for logging the places you eat and drink, what you had and what you thought, so you can remember the good ones and decide where to go next.
+
+**The promise:** log a visit in under 20 seconds, and pick your next place in under a minute.
+
+**The loop:** go somewhere → log it → your favourites get better → open the app to choose the next one.
+
+## Who it's for
+
+People who enjoy eating and drinking out and want their own record, not strangers' reviews. It's complete for one person. Sharing with a partner or friend is optional. The first users are the owner and one other person.
+
+## The first version
+
+### 1. Places (the first screen)
+
+- Two tabs: **Been** and **Want to try**.
+- **Been** shows each place once, with your best photo, score, last visit and distance. Highest score first.
+- Sort by score, nearest or most recent. Filter by kind, "good for" and "would go back".
+- **Kinds:** coffee, restaurant, pub or bar, bakery or dessert, and takeaway or street food. The app fills this in when it can, and you can change it.
+- A List / Map switch stays at the bottom. The map shows score pins, and a different pin for "want to try".
+- One clear **Log a visit** button, always within thumb reach.
+- If you have more than one list, tap the list's name at the top to switch.
+
+### 2. Log a visit
+
+- **Needed:** the place and a score from 1 to 10.
+- **Quick extras, on the same screen:** photos (up to 6) and "Would you go back?" (yes or no).
+- **Optional, folded away:** what you had, price, note, "good for" tags (a date, a group, a quick bite, working, a special occasion) and the date, which starts as today.
+- The app suggests places near you. You can also search by name, or add one by hand with a name and a pin.
+- If the signal drops, the visit is kept on the phone, marked "not saved yet", and tried again later.
+
+### 3. Place page
+
+- Photos, score, address, small map and a button for directions.
+- Every visit, newest first, with what you had and your notes.
+- In a shared list, each person's score is shown side by side: "You 9, Sam 6".
+- Buttons to log another visit, or to move it to "Want to try".
+
+### 4. Lists and sharing
+
+- Everyone starts with one private list. You can make more, such as "Us" or "Lisbon trip".
+- **View-only link:** opens a simple web page, with no app or account needed. It shows places, scores, photos and tags. Notes and prices are left out.
+- **Invite to add:** the other person joins with their own account and adds their own visits and scores. Up to 10 people per list.
+- Only the list's owner can invite people, remove them, or turn a link off. A turned-off link stops working straight away.
+- You can edit or delete only your own visits.
+
+### 5. Account and settings
+
+- Sign in with Apple.
+- Light, dark or match the phone.
+- Download everything you've logged as a file.
+- Delete your account and all your visits and photos, from inside the app.
+
+### Location
+
+- The app explains in one line why it wants your location, then the phone asks.
+- It's used only to suggest and sort places. We don't store where you are.
+- If you refuse, everything still works by searching for a name, and the map opens on central Manchester.
+
+### Rules
+
+- A place's score for one person is the average of that person's visits.
+- A shared list is sorted by the average of its members' scores, so frequent visitors don't count more.
+- Logging a visit removes the place from "Want to try".
+- Hidden location details are removed from photos before they leave the phone.
+
+### When things go wrong
+
+- Every screen has loading, empty, error and offline versions.
+- An empty list invites you to log your first place, not just "nothing here".
+- If the map can't load, the list still works.
+
+## Where the data comes from
+
+| Need | Source | Cost | What to know |
+|---|---|---|---|
+| Visits, scores, photos | You | Free | The heart of the app. No outside provider can take it away. |
+| Names, addresses and locations of places | Our own copy of Overture Maps places, refreshed monthly | Free, no key | Open licences that allow commercial use with a credit (CDLA Permissive 2.0, Apache 2.0 and CC0, depending on the record). We start with Greater Manchester. The whole UK is about 390,000 food and drink places. |
+| Filling gaps | Food Standards Agency food hygiene register | Free, no key | Open Government Licence. About 254,000 UK places, of which 89% have a location. We don't show hygiene ratings. |
+| Anything still missing | You add it by hand | Free | A name and a pin. It takes a few seconds. |
+| Map | OpenFreeMap, drawn with MapLibre | Free, no key | Commercial use is allowed. A credit is required, and there's no uptime guarantee. |
+| Server, sign-in, database, photos | Cloudflare, free plan | Free at first | 10 GB of photos, 5 GB of data (500 MB per database), 100,000 requests and 100,000 database row writes a day. The next plan starts at $5 a month. |
+
+OpenStreetMap is used for the map only. Its place data would bring share-alike rules, and its free public search services forbid or discourage use inside apps.
+
+## Look and feel
+
+- Clean and calm, starting from the look already approved for Sidequest (look 8), with your photos as the main colour.
+- New mockups are approved before any screen is built.
+- One main action per screen, with touch targets of at least 44 pt.
+- Works with larger text sizes and screen readers.
+
+## Left out
+
+**Not planned for the first version:** public profiles, following, comments, likes, public reviews, AI suggestions, ads, payments, table booking and accounts for businesses.
+
+**Later, if wanted:** Android testing, sign-in by email, home cooking, a yearly summary, importing from Google Maps, and App Store launch.
+
+**Before a public App Store launch:** Apple requires apps with shared user content to offer filtering, reporting, blocking and contact details. That's part of the launch work, not this version.
+
+## Done when
+
+1. The app is installed on two phones and works away from the computer.
+2. A visit with a place, score and one photo can be logged in under 20 seconds.
+3. One person can use everything except sharing without inviting anyone.
+4. Two people can add to the same list and see each other's scores.
+5. Someone without the app can open a view-only link, and can't once it's turned off.
+6. Nobody can see a private list, or its photos, by guessing an address. A test proves this.
+7. A visit logged without signal is saved once the signal returns.
+8. Deleting an account removes its visits and photos.
+9. No secret key is in the app, the repository or its history.
+
+## Decisions Claude made for you
+
+Change any of these by number.
+
+1. **Scores are whole numbers from 1 to 10.** Quick to tap and easy to compare.
+2. **Only the place and score are needed.** Everything else is optional, to keep logging quick.
+3. **"Would you go back?" is separate from the score.**
+4. **Each visit belongs to one list.** This is simpler to understand and to keep private.
+5. **Everything is private until you share it.**
+6. **View-only pages hide notes and prices.**
+7. **Up to 10 people can add to a list.**
+8. **You need an account from the start,** so that nothing is lost with your phone.
+9. **Sign in with Apple only for now.** No passwords to handle. Anyone who adds to a list needs an iPhone in this version.
+10. **iPhone first.** The code will also support Android, but we won't test it yet.
+11. **Greater Manchester's places first,** chosen by the owner. The rest of the UK follows. You can add a place by hand anywhere.
+12. **Our own copy of Overture Maps places, with the food hygiene register for gaps,** so search is quick and no provider can cut it off. See `docs/place-data.md` for the test.
+13. **Expo and React Native for the app, Cloudflare for the rest.** Chosen by the owner over Supabase.
+14. **For you and your testers only,** not the public store yet.
+15. **`sidequest-v3` is parked, not deleted.**
+16. **All food and drink, not only coffee.** Decided by the owner. Five simple kinds, one per place.
+
+## Still open
+
+1. The final name. "Our Usual" is the front-runner.
+2. How it might earn money. One idea: free for your own log, and a small yearly fee for extras such as unlimited photos and shared lists. We decide after two people have used it for a month.
