@@ -23,7 +23,7 @@ Our Usual is an iPhone-first app for logging the places you eat and drink. `docs
 
 - Use the project's own `cf` (`npx cf`, inside `server/`), not a global one. Never add a Wrangler config.
 - A push to `main` deploys the live server once both checks pass. There is no test server.
-- CI never creates Cloudflare resources. Create a new database or bucket by hand first, then add it to `cloudflare.config.ts`.
+- CI never creates Cloudflare resources. Create a new database or bucket by hand first, then add its name and ID to `cloudflare.config.ts`.
 - `app/ios` and `app/android` are generated and ignored by git. Change `app.json` instead.
 - Add app libraries with `npx expo install`, which picks the version that fits this Expo release.
 - Secrets live in GitHub secrets. Never put one in a file here.
