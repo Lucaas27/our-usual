@@ -3,7 +3,7 @@
 ## Decision
 
 - The app reads the phone's location only while a screen that uses it is open, and never saves it. The only thing sent because of it is the request for the place files around it, to our own server, which doesn't log which ones.
-- Maps never open at, or jump to, where you are. They show a dot, which the phone draws itself, and open on the area you last chose or on central Manchester.
+- Maps never open at, or jump to, where you are. They show a dot, which the phone draws itself, and open on your saved places, the area you last chose or central Manchester.
 - The app explains why in one line before the phone asks, and only on a screen where the answer helps.
 - Without location, people choose an area by moving a map. There is no address or town search.
 

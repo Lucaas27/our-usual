@@ -1,20 +1,34 @@
-import { Camera, type InitialViewState, Map, UserLocation } from "@maplibre/maplibre-react-native";
-import { type ComponentProps, type ReactNode, useState } from "react";
+import {
+  Camera,
+  type CameraRef,
+  type InitialViewState,
+  Map,
+  UserLocation,
+} from "@maplibre/maplibre-react-native";
+import { type ComponentProps, type ReactNode, type Ref, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useLocationAllowed } from "../search-area";
 import { useTheme } from "../theme";
 import { Button } from "./button";
 import { Text } from "./text";
 
+type MoveHandler = NonNullable<ComponentProps<typeof Map>["onRegionDidChange"]>;
+
 /** Every map in the app: the look, where you are if that's allowed, and what to do when it fails. */
 export function BaseMap({
   start,
+  camera,
   onMove,
+  onSettle,
   onFailed,
   children,
 }: {
   start: InitialViewState;
-  onMove?: ComponentProps<typeof Map>["onRegionDidChange"];
+  camera?: Ref<CameraRef>;
+  /** Many times a second while the map moves, and once more when it stops. */
+  onMove?: MoveHandler;
+  /** Only when it stops. */
+  onSettle?: MoveHandler;
   onFailed?: (failed: boolean) => void;
   children?: ReactNode;
 }) {
@@ -37,11 +51,14 @@ export function BaseMap({
         compass={false}
         touchPitch={false}
         onRegionIsChanging={onMove}
-        onRegionDidChange={onMove}
+        onRegionDidChange={(event) => {
+          onMove?.(event);
+          onSettle?.(event);
+        }}
         onDidFinishLoadingMap={() => report(false)}
         onDidFailLoadingMap={() => report(true)}
       >
-        <Camera initialViewState={start} />
+        <Camera ref={camera} initialViewState={start} />
         {showYou ? <UserLocation /> : null}
         {children}
       </Map>

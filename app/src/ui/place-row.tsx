@@ -31,7 +31,7 @@ function Details({ place, large }: { place: Place; large?: boolean }) {
 }
 
 /** The best photo, or a drawing until there is one. */
-function Picture({
+export function Picture({
   place,
   style,
 }: {
