@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { db } from "./db";
-import { keepPhotos } from "./photos";
+import { deletePhoto, keepPhotos, photoUri } from "./photos";
 import type { Position } from "./squares";
 
 export const kinds = ["Coffee", "Restaurant", "Pub or bar", "Bakery", "Takeaway"] as const;
@@ -234,6 +234,22 @@ export function removeWant(id: string) {
  */
 export function saveVisit(visit: NewVisit) {
   keepPhotos(visit.photos ?? [], (files) => insertVisit(visit, files));
+  reloadPlaces();
+}
+
+/** Deletes a visit and its photos for good. A place with no visits left comes off the list. */
+export function deleteVisit(id: string) {
+  const place = places.find(({ visits }) => visits.some((visit) => visit.id === id));
+  const visit = place?.visits.find((candidate) => candidate.id === id);
+  if (!place || !visit) return;
+  db.withTransactionSync(() => {
+    db.runSync("DELETE FROM visits WHERE id = ?", [id]);
+    db.runSync("DELETE FROM places WHERE id = ? AND id NOT IN (SELECT place_id FROM visits)", [
+      place.id,
+    ]);
+  });
+  // Only once the visit is gone, so that a visit that stays never loses its photos.
+  for (const name of visit.photos) deletePhoto(photoUri(name));
   reloadPlaces();
 }
 

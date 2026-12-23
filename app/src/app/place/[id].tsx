@@ -1,10 +1,19 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
 import { useState } from "react";
-import { FlatList, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import {
+  Alert,
+  FlatList,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   dayName,
+  deleteVisit,
   photosOf,
   type Place,
   toPounds,
@@ -26,17 +35,21 @@ export default function PlaceScreen() {
   const { colours } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const place = usePlaces().find((candidate) => candidate.id === id);
-  const saved = useWants().find((candidate) => candidate.id === id);
+  const savedPlace = usePlaces().find((candidate) => candidate.id === id);
+  const savedWant = useWants().find((candidate) => candidate.id === id);
   // Keeps the page as it was while it slides away after being removed.
-  const [opened] = useState(saved);
-  const want = saved ?? opened;
+  const [last, setLast] = useState({ place: savedPlace, want: savedWant });
+  const saved = savedPlace ?? savedWant;
+  if (saved && saved !== (last.place ?? last.want)) {
+    setLast({ place: savedPlace, want: savedWant });
+  }
+  const { place, want } = saved ? { place: savedPlace, want: savedWant } : last;
   // A link can open this screen with nothing behind it, so Back needs somewhere to go.
   const goBack = () => (router.canGoBack() ? router.back() : router.replace("/"));
   return (
     <View style={{ flex: 1, backgroundColor: colours.background }}>
       {place ? (
-        <PlaceDetails place={place} />
+        <PlaceDetails place={place} onRemoved={goBack} />
       ) : want ? (
         <WantDetails want={want} onRemoved={goBack} />
       ) : (
@@ -53,9 +66,31 @@ export default function PlaceScreen() {
   );
 }
 
-function PlaceDetails({ place }: { place: Place }) {
+function PlaceDetails({ place, onRemoved }: { place: Place; onRemoved: () => void }) {
   const { colours } = useTheme();
   const count = place.visits.length;
+
+  const remove = (visit: Visit) => {
+    try {
+      deleteVisit(visit.id);
+    } catch (error) {
+      console.error(error);
+      Alert.alert("That didn’t work", "Your visit is still saved, so try again.");
+      return;
+    }
+    if (count === 1) onRemoved();
+  };
+
+  const confirm = (visit: Visit) => {
+    const lost = visit.photos.length > 0 ? "The visit and its photos" : "The visit";
+    const last =
+      count === 1 ? ` It’s your only one, so ${place.name} will come off your list.` : "";
+    Alert.alert("Delete this visit?", `${lost} can’t be brought back.${last}`, [
+      { text: "Keep it", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: () => remove(visit) },
+    ]);
+  };
+
   return (
     <>
       <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
@@ -83,7 +118,7 @@ function PlaceDetails({ place }: { place: Place }) {
             Visits
           </Text>
           {place.visits.map((visit) => (
-            <VisitRow key={visit.id} visit={visit} />
+            <VisitRow key={visit.id} visit={visit} onDelete={() => confirm(visit)} />
           ))}
         </View>
       </ScrollView>
@@ -133,7 +168,7 @@ function PlacePictures({ place }: { place: Place }) {
   );
 }
 
-function VisitRow({ visit }: { visit: Visit }) {
+function VisitRow({ visit, onDelete }: { visit: Visit; onDelete: () => void }) {
   const { colours } = useTheme();
   const had = [visit.had, visit.pricePence === undefined ? undefined : toPounds(visit.pricePence)]
     .filter(Boolean)
@@ -161,6 +196,16 @@ function VisitRow({ visit }: { visit: Visit }) {
             ))}
           </View>
         ) : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Delete visit, ${dayName(visit.visitedOn)}`}
+          onPress={onDelete}
+          style={styles.delete}
+        >
+          <Text size={15} weight={600} colour={colours.muted}>
+            Delete visit
+          </Text>
+        </Pressable>
       </View>
       <ScoreCup score={visit.score} />
     </View>
@@ -179,6 +224,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   visitPhotos: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 7 },
+  delete: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
   sheet: {
     marginTop: -28,
     paddingTop: 26,

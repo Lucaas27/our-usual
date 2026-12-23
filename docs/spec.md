@@ -40,6 +40,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - Every visit, newest first, with what you had and your notes.
 - In a shared list of two, both scores are shown side by side: "You 9, Sam 6". With three or more people, lists and the map show your score and the group's average, and this page shows everyone's.
 - A button to log another visit.
+- Each visit can be deleted, after you confirm. It goes for good, with its photos. A place with no visits left comes off "Been".
 
 ### 4. Lists and sharing
 
