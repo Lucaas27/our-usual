@@ -8,11 +8,9 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Circle } from "react-native-svg";
 import { photoUri } from "../photos";
 import { dayName, type PlaceInfo, toPence, today, toPounds, type Visit } from "../places";
 import { onPicture, useTheme } from "../theme";
@@ -20,6 +18,7 @@ import { Button } from "./button";
 import { DaySheet } from "./day-sheet";
 import { Initial, PeopleSheet } from "./people-sheet";
 import { PhotoProblem, PhotoStrip, useDraftPhotos } from "./photo-picker";
+import { PictureButton, Saucers } from "./rim";
 import { ScoreHero } from "./score-hero";
 import { Text } from "./text";
 
@@ -412,50 +411,6 @@ const Question = ({ children }: { children: string }) => (
   </Text>
 );
 
-/** Stands in for a photo until there is one: a saucer, seen from above. */
-function Saucers() {
-  const { width } = useWindowDimensions();
-  return (
-    <View style={{ flex: 1, backgroundColor: onPicture.blue }}>
-      <Svg width="100%" height="100%">
-        {[1.02, 0.85, 0.66].map((size) => (
-          <Circle
-            key={size}
-            cx={width / 2}
-            cy={-width * 0.45}
-            r={width * size}
-            fill="none"
-            stroke={onPicture.ink}
-            strokeOpacity={0.2}
-            strokeWidth={1.5}
-          />
-        ))}
-      </Svg>
-    </View>
-  );
-}
-
-function PictureButton({
-  label,
-  onPress,
-  children,
-}: {
-  label: string;
-  onPress: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({ pressed }) => [styles.round, { opacity: pressed ? 0.8 : 1 }]}
-    >
-      {children}
-    </Pressable>
-  );
-}
-
 function Tile({
   label,
   value,
@@ -497,14 +452,6 @@ function Tile({
 
 const styles = StyleSheet.create({
   top: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 16 },
-  round: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: onPicture.button,
-  },
   title: {
     flex: 1,
     flexDirection: "row",

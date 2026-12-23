@@ -49,7 +49,6 @@ it("shows a score for places you've been and a different pin for want to try", a
   saveWant(place("Next", -2.23));
   await openMap();
   expect(screen.getAllByTestId("pin")).toHaveLength(3);
-  expect(screen.getByText("2 been, 1 to try in this area")).toBeOnTheScreen();
   expect(pin("Good, 9 out of 10")).toBeSelected();
   expect(pin("Fine, 6 out of 10")).not.toBeSelected();
   expect(pin("Next, want to try")).not.toBeSelected();
@@ -63,17 +62,31 @@ it("shows the place whose pin you tap, and opens its page", async () => {
   await tapPin(1);
   expect(pin("Next, want to try")).toBeSelected();
   expect(screen.queryByText("Coffee, Good St")).toBeNull();
-  await fireEvent.press(screen.getByText("Coffee, Next St"));
+  expect(screen.getByText("Coffee, Next St")).toBeOnTheScreen();
+  await press("See this place");
   expect(await screen.findByText("On your want to try list")).toBeOnTheScreen();
 });
 
-it("counts only what's in view, and brings you back when nothing is", async () => {
+it('takes "Would go back" from the last visit, and hides it without an answer', async () => {
+  const visit = (visitedOn: string, wouldGoBack?: boolean) =>
+    saveVisit({ place: place("Good"), score: 9, visitedOn, wouldGoBack });
+  visit("2020-01-01", true);
+  visit("2020-02-01", false);
+  await openMap();
+  expect(screen.getByLabelText("Would go back, No")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Last visit, 1 Feb 2020")).toBeOnTheScreen();
+  await act(async () => visit("2020-03-01"));
+  expect(screen.queryByLabelText(/Would go back/)).toBeNull();
+  await press("See your 3 visits");
+  expect(await screen.findByText("Your visits")).toBeOnTheScreen();
+});
+
+it("shows only what's in view, and brings you back when nothing is", async () => {
   saveVisit({ place: place("Manchester"), score: 9 });
   saveVisit({ place: place("London", -0.12, 51.5), score: 7 });
   await openMap();
   expect(camera().bounds).toEqual([-2.24, 51.5, -0.12, 53.48]);
   await showArea(-0.2, 51.4, 0, 51.6);
-  expect(screen.getByText("1 been, 0 to try in this area")).toBeOnTheScreen();
   expect(screen.getByText("Coffee, London St")).toBeOnTheScreen();
   await tapPin(1);
   await showArea(-4, 55, -3, 56);

@@ -222,6 +222,17 @@ export function usePeople() {
 
 export const sameName = (a: string, b: string) => plainName(a) === plainName(b);
 
+/** What you've had there and how often, the most often first and then the most recent. */
+export function dishesAt(place: Place) {
+  const found = new Map<string, { name: string; times: number }>();
+  for (const name of place.visits.flatMap(({ dishes }) => dishes)) {
+    const dish = found.get(plainName(name));
+    if (dish) dish.times += 1;
+    else found.set(plainName(name), { name, times: 1 });
+  }
+  return [...found.values()].sort((a, b) => b.times - a.times);
+}
+
 /** A place's photos, those from its highest-scored visit first. */
 export const photosOf = (place: Place) =>
   [...place.visits].sort((a, b) => b.score - a.score).flatMap(({ photos }) => photos);
@@ -413,3 +424,39 @@ export function toPence(text: string) {
 }
 
 export const toPounds = (pence: number) => `£${(pence / 100).toFixed(2)}`;
+
+/** "today", "yesterday", "12 December", or "12 December 2024" for another year. */
+export function dateName(day: string, month: "long" | "short" = "long") {
+  if (day === today()) return "today";
+  const now = toDate(today());
+  if (day === today(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) {
+    return "yesterday";
+  }
+  const date = toDate(day);
+  return date.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month,
+    ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+  });
+}
+
+/** How long before one visit another was: "5 days earlier". */
+export function gapName(later: string, earlier: string) {
+  // Rounded, because the days when clocks change aren't 24 hours long.
+  const days = Math.round((toDate(later).getTime() - toDate(earlier).getTime()) / 86_400_000);
+  if (days === 0) return "Same day";
+  const [count, unit] =
+    days < 14
+      ? [days, "day"]
+      : days < 61
+        ? [Math.round(days / 7), "week"]
+        : days < 730
+          ? [Math.round(days / 30.44), "month"]
+          : [Math.round(days / 365.25), "year"];
+  return `${count} ${unit}${count === 1 ? "" : "s"} earlier`;
+}
+
+/** For the start of a line. */
+export const capital = (text: string) => text.charAt(0).toLocaleUpperCase("en-GB") + text.slice(1);
+
+export const countOf = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;

@@ -168,7 +168,7 @@ const styles = StyleSheet.create({
     padding: 32,
     gap: 12,
   },
-  // Above the credit, and above the sheet that overlaps the map screen.
+  // Above the credit, and above the rim that covers the foot of the map screen.
   you: {
     position: "absolute",
     right: 16,
@@ -182,6 +182,7 @@ const styles = StyleSheet.create({
   credit: {
     position: "absolute",
     left: 12,
+    maxWidth: "92%",
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
