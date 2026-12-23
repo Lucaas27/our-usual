@@ -1,0 +1,8 @@
+{
+  "name": "our-usual",
+  "private": true,
+  "scripts": {
+    "setup": "npm --prefix server ci && npm --prefix app ci",
+    "check": "bash scripts/check.sh"
+  }
+}

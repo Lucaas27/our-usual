@@ -1,0 +1,76 @@
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CF_SEND_TELEMETRY: "false"
+  EXPO_NO_TELEMETRY: "1"
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+        working-directory: app
+      - run: npm run check
+        working-directory: app
+
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - run: npx cf deploy --prebuilt --dry-run
+
+  deploy-server:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [app, server]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Two pushes close together deploy one after the other, and a deploy is never cut off halfway.
+    concurrency:
+      group: deploy-server
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      # Without --no-provision, a typo in a name would quietly create a new, empty database.
+      - run: npx cf deploy --prebuilt --no-provision
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Ask the live server if it is healthy
+        run: curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 https://our-usual.lucasggomees.workers.dev/health
