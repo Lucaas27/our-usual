@@ -28,6 +28,9 @@ export type Place = {
   visits: [Visit, ...Visit[]];
 };
 
+/** Somewhere you want to try. A place is either this or a `Place` with visits, never both. */
+export type Want = { id: string; name: string; kind: Kind; note?: string };
+
 export type NewVisit = Omit<Visit, "id" | "visitedOn" | "photos"> & {
   place: { name: string; kind: Kind };
   visitedOn?: string;
@@ -95,22 +98,33 @@ function readPlaces(): Place[] {
   return all.sort((a, b) => b.score - a.score);
 }
 
+/** Newest first. */
+const readWants = (): Want[] =>
+  db
+    .getAllSync<{ id: string; name: string; kind: Kind; note: string | null }>(
+      `SELECT places.id, places.name, places.kind, wants.note
+       FROM wants JOIN places ON places.id = wants.place_id
+       ORDER BY wants.created_at DESC, wants.rowid DESC`,
+    )
+    .map((row) => ({ ...row, note: row.note ?? undefined }));
+
 let places = readPlaces();
+let wants = readWants();
 const listeners = new Set<() => void>();
 
 export function reloadPlaces() {
   places = readPlaces();
+  wants = readWants();
   for (const listener of listeners) listener();
 }
 
-export const usePlaces = () =>
-  useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => places,
-  );
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+export const usePlaces = () => useSyncExternalStore(subscribe, () => places);
+export const useWants = () => useSyncExternalStore(subscribe, () => wants);
 
 /** A place's photos, those from its highest-scored visit first. */
 export const photosOf = (place: Place) =>
@@ -121,24 +135,46 @@ export const sameName = (a: string, b: string) =>
 
 const newId = () => db.getAllSync<{ id: string }>("SELECT lower(hex(randomblob(16))) AS id")[0]!.id;
 
-/** Saves on this phone, with its photos or not at all. A name already on the list adds a visit to that place. */
+const addPlace = (id: string, { name, kind }: NewVisit["place"]) =>
+  db.runSync("INSERT INTO places (id, name, kind) VALUES (?, ?, ?)", [id, name.trim(), kind]);
+
+/** Saves on this phone. Refuses a name that's already in either tab. */
+export function saveWant({ note, ...place }: Omit<Want, "id">) {
+  if ([...places, ...wants].some(({ name }) => sameName(name, place.name))) {
+    throw new Error("Already on the list");
+  }
+  const id = newId();
+  db.withTransactionSync(() => {
+    addPlace(id, place);
+    db.runSync("INSERT INTO wants (place_id, note) VALUES (?, ?)", [id, note?.trim() || null]);
+  });
+  reloadPlaces();
+}
+
+export function removeWant(id: string) {
+  db.withTransactionSync(() => {
+    db.runSync("DELETE FROM wants WHERE place_id = ?", [id]);
+    db.runSync("DELETE FROM places WHERE id = ? AND id NOT IN (SELECT place_id FROM visits)", [id]);
+  });
+  reloadPlaces();
+}
+
+/**
+ * Saves on this phone, with its photos or not at all. A name already on the list adds a visit to
+ * that place, and takes it off "Want to try".
+ */
 export function saveVisit(visit: NewVisit) {
   keepPhotos(visit.photos ?? [], (files) => insertVisit(visit, files));
   reloadPlaces();
 }
 
 function insertVisit(visit: NewVisit, files: string[]) {
-  const known = places.find((place) => sameName(place.name, visit.place.name));
+  const known = [...places, ...wants].find((place) => sameName(place.name, visit.place.name));
   const placeId = known?.id ?? newId();
   const visitId = newId();
   db.withTransactionSync(() => {
-    if (!known) {
-      db.runSync("INSERT INTO places (id, name, kind) VALUES (?, ?, ?)", [
-        placeId,
-        visit.place.name.trim(),
-        visit.place.kind,
-      ]);
-    }
+    if (!known) addPlace(placeId, visit.place);
+    db.runSync("DELETE FROM wants WHERE place_id = ?", [placeId]);
     db.runSync(
       `INSERT INTO visits (id, place_id, visited_on, score, would_go_back, had, price_pence, note)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,

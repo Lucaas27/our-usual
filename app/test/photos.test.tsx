@@ -49,7 +49,7 @@ const logAt = async (name: string) => {
 };
 
 beforeEach(() => {
-  db.execSync("DELETE FROM visits; DELETE FROM places;");
+  db.execSync("DELETE FROM visits; DELETE FROM wants; DELETE FROM places;");
   clearLeftoverPhotos();
   reloadPlaces();
   jest.spyOn(console, "error").mockImplementation(() => undefined);

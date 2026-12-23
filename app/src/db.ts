@@ -23,6 +23,11 @@ const migrations = [
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
   CREATE INDEX visits_by_place ON visits (place_id);`,
+  `CREATE TABLE wants (
+    place_id TEXT PRIMARY KEY NOT NULL REFERENCES places (id),
+    note TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );`,
   `CREATE TABLE photos (
     file TEXT PRIMARY KEY NOT NULL,
     visit_id TEXT NOT NULL REFERENCES visits (id) ON DELETE CASCADE,
