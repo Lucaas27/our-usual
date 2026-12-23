@@ -32,7 +32,7 @@ Our Usual is an iPhone-first app for logging the places you eat and drink. `docs
 
 ## Pull Requests
 
-- Never push to `main`. Put each piece of work on its own branch and open a pull request. Lucas reviews and merges it, often from a phone, and merging deploys the server.
+- Never push to `main`. Put each piece of work on its own branch and open a pull request. Merge it once its checks pass and you are confident in it; otherwise leave it for Lucas and say why. Merging deploys the server.
 - Keep each pull request to one change. Start the description with what changed and how to try it, in a few short lines.
 - When a screen changes, show simulator screenshots in dark and light in the description. `gh` can't upload images, so push them to the `screenshots` branch, which is never merged, in a folder named after the work branch. Embed them with their `raw.githubusercontent.com` URLs.
 - The repo is public. Screenshots must show only made-up data.
