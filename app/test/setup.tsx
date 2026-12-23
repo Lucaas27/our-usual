@@ -8,6 +8,11 @@ jest.mock("@maplibre/maplibre-react-native", () => {
       </View>
     ),
     Camera: (props: object) => <View testID="camera" {...props} />,
+    Marker: ({ children, ...props }: { children?: unknown }) => (
+      <View testID="pin" {...props}>
+        {children as never}
+      </View>
+    ),
     UserLocation: () => <View testID="you" />,
   };
 });

@@ -1,6 +1,7 @@
+import type { CameraRef, LngLatBounds } from "@maplibre/maplibre-react-native";
 import { useRouter } from "expo-router";
 import { Bookmark, List, Map as MapIcon, Plus } from "lucide-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePlaces, useWants } from "../places";
@@ -8,7 +9,8 @@ import { floatShadow, useTheme } from "../theme";
 import { MapCredit } from "../ui/base-map";
 import { Button } from "../ui/button";
 import { PlaceCard, PlaceRow } from "../ui/place-row";
-import { PlacesMap } from "../ui/places-map";
+import { MapSummary } from "../ui/map-summary";
+import { hasPosition, isWithin, PlacesMap, showAll } from "../ui/places-map";
 import { Text } from "../ui/text";
 import { WantRow } from "../ui/want-row";
 
@@ -154,14 +156,31 @@ function Tab({
 }
 
 function PlacesOnMap() {
+  const [bounds, setBounds] = useState<LngLatBounds>();
+  const [failed, setFailed] = useState(false);
+  const [tapped, setTapped] = useState<string>();
+  const camera = useRef<CameraRef>(null);
   const { colours } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const places = usePlaces();
+  const wants = useWants();
+  const all = [...places, ...wants];
+  const pinned = all.filter(hasPosition);
+  const inView = bounds ? pinned.filter((place) => isWithin(place, bounds)) : pinned;
+  // The best place in view, until you tap another.
+  const chosen = inView.find(({ id }) => id === tapped) ?? inView[0];
   return (
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1 }}>
-        <PlacesMap />
+        <PlacesMap
+          places={pinned}
+          chosen={chosen?.id}
+          onChoose={setTapped}
+          onSettle={setBounds}
+          onFailed={setFailed}
+          camera={camera}
+        />
         <View
           style={[
             styles.pill,
@@ -179,14 +198,17 @@ function PlacesOnMap() {
           { backgroundColor: colours.background, paddingBottom: insets.bottom + 88 },
         ]}
       >
-        <Text accessibilityRole="header" weight={600} size={17}>
-          No places on the map yet
-        </Text>
-        <Text size={15} colour={colours.muted}>
-          {places.length > 0
-            ? "Your places are in the list. Their pins will show here soon."
-            : "Pins for the places you log will show here soon."}
-        </Text>
+        <MapSummary
+          pinned={pinned}
+          inView={inView}
+          chosen={chosen}
+          withoutPosition={all.length - pinned.length}
+          failed={failed}
+          onShowAll={() => {
+            setTapped(undefined);
+            showAll(camera.current, pinned);
+          }}
+        />
       </View>
     </View>
   );

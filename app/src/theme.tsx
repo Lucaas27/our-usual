@@ -10,6 +10,8 @@ const dark = {
   accent: "#AEBBFF",
   onAccent: "#161C3D",
   saucer: "#343D54",
+  /** Stands out from the map where `saucer` would sink into it. */
+  pinSaucer: "#4A5573",
   highlight: "#F0B45F",
   onHighlight: "#2A1A05",
 };
@@ -25,6 +27,7 @@ const light: Colours = {
   accent: "#3B4CC0",
   onAccent: "#FFFFFF",
   saucer: "#E3E7F1",
+  pinSaucer: "#C9D0E2",
   highlight: "#F0B45F",
   onHighlight: "#2A1A05",
 };
