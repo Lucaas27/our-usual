@@ -5,7 +5,7 @@ import { renderRouter } from "expo-router/testing-library";
 import { Alert, Linking } from "react-native";
 import { db } from "../src/db";
 import { clearLeftoverPhotos, photoUri } from "../src/photos";
-import { reloadPlaces, saveVisit } from "../src/places";
+import { deleteVisit, reloadPlaces, saveVisit } from "../src/places";
 
 const open = (initialUrl: string) => renderRouter("./src/app", { initialUrl });
 const press = async (name: string) => fireEvent.press(await screen.findByRole("button", { name }));
@@ -157,6 +157,17 @@ it("never deletes a saved photo when copying onto it fails", () => {
   });
   expect(() => saveVisit({ ...visit, photos: [photo!.uri] })).toThrow("already exists");
   expect(savedFiles()).toEqual(["one"]);
+});
+
+it("deletes a visit's own photos with it, and no others", () => {
+  const place = { name: "Test Café", kind: "Coffee" as const };
+  const [one, two] = picked("one", "two").assets;
+  saveVisit({ place, score: 6, photos: [one!.uri] });
+  saveVisit({ place, score: 9, photos: [two!.uri] });
+  const [visit] = db.getAllSync<{ id: string }>("SELECT id FROM visits WHERE score = 6");
+  deleteVisit(visit!.id);
+  expect(savedFiles()).toEqual(["two"]);
+  expect(db.getAllSync("SELECT * FROM photos")).toHaveLength(1);
 });
 
 it("saves nothing when a photo's file has gone", () => {

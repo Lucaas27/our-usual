@@ -2,7 +2,7 @@ import { act, fireEvent, screen } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import { Alert, AppState } from "react-native";
 import { db } from "../src/db";
-import { reloadPlaces, saveVisit, saveWant } from "../src/places";
+import { dayName, reloadPlaces, saveVisit, saveWant } from "../src/places";
 
 const open = (initialUrl: string) => renderRouter("./src/app", { initialUrl });
 const press = async (name: string) => fireEvent.press(await screen.findByRole("button", { name }));
@@ -159,6 +159,54 @@ it("removes a place you want to try only after you confirm", async () => {
   expect(screen).toHavePathname("/");
   expect(screen.getByText("Where do you want to go next?")).toBeOnTheScreen();
   expect(db.getAllSync("SELECT * FROM places")).toEqual([]);
+});
+
+it("deletes one visit only after you confirm, and works out the score again", async () => {
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+  const place = { name: "Test Café", kind: "Coffee" as const };
+  saveVisit({ place, score: 6, visitedOn: "2020-01-02", note: "Too loud" });
+  saveVisit({ place, score: 9, visitedOn: "2020-01-03", note: "Lovely" });
+  await open("/");
+  await fireEvent.press(await screen.findByText("Test Café"));
+  await press(`Delete visit, ${dayName("2020-01-02")}`);
+  expect(db.getAllSync("SELECT * FROM visits")).toHaveLength(2);
+  const remove = alert.mock.lastCall?.[2]?.find(({ text }) => text === "Delete");
+  await act(async () => remove?.onPress?.());
+  expect(screen.queryByText("Too loud")).toBeNull();
+  expect(screen.getByText("Lovely")).toBeOnTheScreen();
+  expect(screen.getByText("1 visit")).toBeOnTheScreen();
+  expect(db.getAllSync("SELECT score FROM visits")).toEqual([{ score: 9 }]);
+});
+
+it("takes the place off the list when you delete its only visit, and says so first", async () => {
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+  saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6 });
+  await open("/");
+  await fireEvent.press(await screen.findByText("Test Café"));
+  await press("Delete visit, Today");
+  expect(alert.mock.lastCall?.[1]).toContain("Test Café will come off your list");
+  const remove = alert.mock.lastCall?.[2]?.find(({ text }) => text === "Delete");
+  await act(async () => remove?.onPress?.());
+  expect(screen).toHavePathname("/");
+  expect(screen.getByText("Where did you last eat or drink?")).toBeOnTheScreen();
+  expect(db.getAllSync("SELECT * FROM places")).toEqual([]);
+});
+
+it("keeps the visit and says so when deleting fails", async () => {
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+  jest.spyOn(console, "error").mockImplementation(() => undefined);
+  saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6 });
+  await open("/");
+  await fireEvent.press(await screen.findByText("Test Café"));
+  await press("Delete visit, Today");
+  const remove = alert.mock.lastCall?.[2]?.find(({ text }) => text === "Delete");
+  jest.spyOn(db, "runSync").mockImplementation(() => {
+    throw new Error("disk full");
+  });
+  await act(async () => remove?.onPress?.());
+  expect(alert.mock.lastCall?.[0]).toBe("That didn’t work");
+  expect(screen.getByText("1 visit")).toBeOnTheScreen();
+  expect(db.getAllSync("SELECT * FROM visits")).toHaveLength(1);
 });
 
 it("stops saying Today when the app comes back on another day", async () => {
