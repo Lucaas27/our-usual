@@ -34,7 +34,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - run: npm ci
+      - run: npm ci --loglevel=error
       - run: npx expo prebuild --platform ios --no-install
       - name: Number the build
         # Apple refuses a number it has seen, so trying a run again needs a new one too.
@@ -42,12 +42,12 @@ jobs:
       - run: pod install
         working-directory: app/ios
       - name: Build
+        # All the native code comes from other packages, so their warnings only hide real errors.
         run: |
-          set -o pipefail
           xcodebuild archive -quiet \
             -workspace ios/TasteDiary.xcworkspace -scheme TasteDiary -configuration Release \
             -destination "generic/platform=iOS" -archivePath "$RUNNER_TEMP/TasteDiary.xcarchive" \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO GCC_WARN_INHIBIT_ALL_WARNINGS=YES SWIFT_SUPPRESS_WARNINGS=YES
       - name: Pack
         # As one file, because an artifact loses links and permissions.
         run: |
