@@ -1,6 +1,13 @@
 import type { CameraRef, LngLatBounds } from "@maplibre/maplibre-react-native";
 import { Link, useRouter } from "expo-router";
-import { CalendarDays, List, Map as MapIcon, Plus, SlidersHorizontal } from "lucide-react-native";
+import {
+  CalendarDays,
+  List,
+  Map as MapIcon,
+  Plus,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react-native";
 import { useMemo, useRef, useState } from "react";
 import {
   Pressable,
@@ -54,6 +61,11 @@ type Layout = "list" | "month" | "map";
 type Tab = "been" | "try";
 type Order = "latest" | "best";
 
+const corner = [
+  { label: "Search", icon: Search, href: "/search" },
+  { label: "Your data", icon: SlidersHorizontal, href: "/data" },
+] as const;
+
 export default function DiaryScreen() {
   const [view, setView] = useState<Layout>("list");
   const [tab, setTab] = useState<Tab>("been");
@@ -61,7 +73,6 @@ export default function DiaryScreen() {
   const { colours } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const openData = () => router.push("/data");
   return (
     <View style={{ flex: 1, backgroundColor: colours.background }}>
       {view === "list" ? (
@@ -71,13 +82,15 @@ export default function DiaryScreen() {
       ) : (
         <PlacesOnMap />
       )}
-      <View style={{ position: "absolute", right: 16, top: insets.top + 4 }}>
-        {view === "month" ? (
-          <RoundButton label="Your data" icon={SlidersHorizontal} onPress={openData} />
-        ) : (
-          <PictureButton label="Your data" onPress={openData}>
-            <SlidersHorizontal size={22} color={onPicture.ink} />
-          </PictureButton>
+      <View style={[styles.corner, { top: insets.top + 4 }]}>
+        {corner.map(({ label, icon: Icon, href }) =>
+          view === "month" ? (
+            <RoundButton key={href} label={label} icon={Icon} onPress={() => router.push(href)} />
+          ) : (
+            <PictureButton key={href} label={label} onPress={() => router.push(href)}>
+              <Icon size={22} color={onPicture.ink} />
+            </PictureButton>
+          ),
         )}
       </View>
       {/* Places to try have no day, so they have no month either. */}
@@ -537,6 +550,7 @@ function BottomBar({
 const styles = StyleSheet.create({
   next: { flex: 1, flexDirection: "row", alignItems: "flex-end", paddingRight: 20 },
   stacked: { flexDirection: "column", alignItems: "flex-start" },
+  corner: { position: "absolute", right: 16, flexDirection: "row", gap: 8 },
   clock: { position: "absolute", left: 0, right: 0, top: 0 },
   empty: { textAlign: "center", paddingHorizontal: 20 },
   underline: { height: 3, borderRadius: 2, marginTop: 6 },
