@@ -88,6 +88,11 @@ const migrations = [
     person_id TEXT NOT NULL,
     seen INTEGER NOT NULL
   );`,
+  // The server's last answers about lists, to show without signal. See lists.ts.
+  // Which lists a visit or place to try is in, as a JSON list of IDs.
+  `CREATE TABLE answers (path TEXT PRIMARY KEY NOT NULL, body TEXT NOT NULL);
+  ALTER TABLE visits ADD COLUMN lists TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE wants ADD COLUMN lists TEXT NOT NULL DEFAULT '[]';`,
 ];
 
 db.execSync("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
