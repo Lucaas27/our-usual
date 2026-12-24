@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { ChevronLeft, Globe, MapPin } from "lucide-react-native";
+import { Globe, MapPin } from "lucide-react-native";
 import { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -16,7 +16,7 @@ import { entryPhoto, findPublicLists, type FoundList, useLists } from "../../lis
 import { countOf, type Kind, kinds } from "../../places";
 import { useTheme } from "../../theme";
 import { keepTown, lastTown, type Town } from "../../towns";
-import { Button, RoundButton } from "../../ui/button";
+import { Button } from "../../ui/button";
 import { ListNotice } from "../../ui/list-notice";
 import { ListsNeedAccount } from "../../ui/lists-need-account";
 import { StatusBarOverPicture } from "../../ui/rim";
@@ -30,7 +30,6 @@ type Answer = { of: string; lists: FoundList[]; more: boolean };
 export default function PublicListsScreen() {
   const { colours } = useTheme();
   const insets = useSafeAreaInsets();
-  const router = useRouter();
   const me = useProfile()?.id;
   const [town, setTown] = useState(lastTown);
   const [kind, setKind] = useState<Kind>();
@@ -82,22 +81,15 @@ export default function PublicListsScreen() {
         contentContainerStyle={{
           gap: 22,
           paddingTop: insets.top + 4,
-          paddingBottom: insets.bottom + 24,
+          paddingBottom: 32,
         }}
         ListHeaderComponent={
           <View style={{ gap: 18 }}>
-            <View style={styles.side}>
-              <RoundButton
-                label="Back"
-                icon={ChevronLeft}
-                onPress={() => (router.canGoBack() ? router.back() : router.replace("/lists"))}
-              />
-            </View>
             <Text
               accessibilityRole="header"
               weight={600}
               size={30}
-              style={[styles.side, { lineHeight: 36 }]}
+              style={[styles.side, { marginTop: 4, lineHeight: 36 }]}
             >
               Public lists
             </Text>

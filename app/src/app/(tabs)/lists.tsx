@@ -1,19 +1,19 @@
 import { useRouter } from "expo-router";
-import { ChevronLeft, Plus } from "lucide-react-native";
+import { Plus } from "lucide-react-native";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useProfile } from "../account";
-import { acceptInvitation, type Invitation, takeOut } from "../lists";
-import { useTheme } from "../theme";
-import { Button, RoundButton } from "../ui/button";
-import { Face } from "../ui/face";
-import { useFreshLists } from "../ui/fresh-lists";
-import { DiaryRow, ListRow, PublicListsRow } from "../ui/list-row";
-import { ListsNeedAccount } from "../ui/lists-need-account";
-import { TextButton } from "../ui/place-search";
-import { StatusBarOverPicture } from "../ui/rim";
-import { Text } from "../ui/text";
-import { useWork } from "../ui/work";
+import { useProfile } from "../../account";
+import { acceptInvitation, type Invitation, takeOut } from "../../lists";
+import { useTheme } from "../../theme";
+import { Button, RoundButton } from "../../ui/button";
+import { Face } from "../../ui/face";
+import { useFreshLists } from "../../ui/fresh-lists";
+import { ListRow } from "../../ui/list-row";
+import { ListsNeedAccount } from "../../ui/lists-need-account";
+import { TextButton } from "../../ui/place-search";
+import { StatusBarOverPicture } from "../../ui/rim";
+import { Text } from "../../ui/text";
+import { useWork } from "../../ui/work";
 
 export default function ListsScreen() {
   const { colours } = useTheme();
@@ -31,22 +31,19 @@ export default function ListsScreen() {
       <StatusBarOverPicture isPast />
       <ScrollView
         contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={[
-          styles.body,
-          { paddingTop: insets.top + 4, paddingBottom: insets.bottom + 24 },
-        ]}
+        contentContainerStyle={[styles.body, { paddingTop: insets.top + 4, paddingBottom: 32 }]}
       >
         <View style={styles.top}>
-          <RoundButton
-            label="Back"
-            icon={ChevronLeft}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
-          />
+          <Text
+            accessibilityRole="header"
+            weight={600}
+            size={30}
+            style={{ flex: 1, lineHeight: 36 }}
+          >
+            My lists
+          </Text>
           {me ? <RoundButton label="Make a list" icon={Plus} onPress={makeOne} /> : null}
         </View>
-        <Text accessibilityRole="header" weight={600} size={30} style={{ lineHeight: 36 }}>
-          Your lists
-        </Text>
         {me && problem ? (
           <View>
             <Text accessibilityRole="alert" weight={600}>
@@ -63,7 +60,6 @@ export default function ListsScreen() {
         {invitations.map((invitation) => (
           <Waiting key={invitation.id} invitation={invitation} />
         ))}
-        <DiaryRow onPress={() => router.dismissTo("/")} />
         {mine.map((list) => (
           <ListRow key={list.id} list={list} />
         ))}
@@ -75,14 +71,6 @@ export default function ListsScreen() {
         {shared.map((list) => (
           <ListRow key={list.id} list={list} />
         ))}
-        {me ? (
-          <>
-            <Text accessibilityRole="header" weight={600} size={20} style={{ marginTop: 10 }}>
-              From everyone
-            </Text>
-            <PublicListsRow />
-          </>
-        ) : null}
         {!me ? (
           <ListsNeedAccount />
         ) : !isEmpty ? (
@@ -164,7 +152,7 @@ function Waiting({ invitation: { id, name, from, audience } }: { invitation: Inv
 
 const styles = StyleSheet.create({
   body: { gap: 22, paddingHorizontal: 20 },
-  top: { flexDirection: "row", justifyContent: "space-between" },
+  top: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 12 },
   waiting: { gap: 14, padding: 16, borderRadius: 24 },
   // Side by side while they fit, and one above the other in large text.
   answers: { flexDirection: "row", flexWrap: "wrap", gap: 10 },

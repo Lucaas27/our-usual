@@ -40,7 +40,7 @@ export function DiaryMap() {
   );
   const chosen = failed ? undefined : (inView.find(isTapped) ?? other ?? inView[0]);
   const last = chosen && "visits" in chosen ? chosen.visits[0] : undefined;
-  const height = Math.max(260, window.height - insets.bottom - 380);
+  const height = Math.max(260, window.height - insets.bottom - 370);
   return (
     <View style={{ flex: 1 }}>
       {/* The map is as light or dark as the theme, unlike a photo. */}
@@ -90,7 +90,7 @@ export function DiaryMap() {
         contentContainerStyle={{
           paddingHorizontal: 20,
           paddingTop: 6,
-          paddingBottom: insets.bottom + 96,
+          paddingBottom: 24,
         }}
       >
         <MapSummary

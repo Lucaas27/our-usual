@@ -38,14 +38,12 @@ export function MonthView() {
       <ScrollView
         contentInsetAdjustmentBehavior="never"
         contentContainerStyle={{
-          paddingTop: insets.top + 14,
+          // Below the switch between list, month and map.
+          paddingTop: insets.top + 66,
           paddingHorizontal: 20,
-          paddingBottom: insets.bottom + 120,
+          paddingBottom: 32,
         }}
       >
-        <Text weight={600} size={17}>
-          My diary
-        </Text>
         <View style={styles.header}>
           <View accessibilityLiveRegion="polite" style={{ flex: 1 }}>
             <Text accessibilityRole="header" weight={600} size={24}>

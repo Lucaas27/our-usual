@@ -130,7 +130,7 @@ function Invitation({ code }: { code: string }) {
         >
           <Button
             label="Your lists"
-            onPress={() => router.replace("/lists")}
+            onPress={() => router.dismissTo("/lists")}
             style={styles.button}
           />
         </Page>

@@ -1,5 +1,5 @@
-import { Stack } from "expo-router";
-import { type ReactNode, useState } from "react";
+import { useFocusEffect, useNavigation } from "expo-router";
+import { type ReactNode, useCallback, useContext, useState } from "react";
 import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -13,6 +13,7 @@ import type { Kind } from "../places";
 import { onPicture, useTheme } from "../theme";
 import { KindPill } from "./kind-pill";
 import { Text } from "./text";
+import { UnderMenu } from "./under-menu";
 
 /** The saucer's rim: an arc that meets both edges of the screen at `height` and dips between them. */
 export function saucer(width: number, height: number) {
@@ -138,13 +139,24 @@ export function usePastPicture(height: number) {
   const [isPast, setIsPast] = useState(false);
   const onScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) =>
     setIsPast(nativeEvent.contentOffset.y > height - 20);
-  return { isPast, onScroll };
+  /** For when the screen starts at the top again without a scroll. */
+  const backToTop = () => setIsPast(false);
+  return { isPast, onScroll, backToTop };
 }
 
 /** Keeps the clock and battery readable: white on a picture, and the theme's colour after it. */
 export function StatusBarOverPicture({ isPast }: { isPast: boolean }) {
   const { isDark } = useTheme();
-  return <Stack.Screen options={{ statusBarStyle: isPast && !isDark ? "dark" : "light" }} />;
+  const navigation = useNavigation();
+  const isUnderMenu = useContext(UnderMenu);
+  const statusBarStyle = isPast && !isDark ? "dark" : "light";
+  useFocusEffect(
+    useCallback(() => {
+      // The pages under the menu share one screen, so the one you're on decides for it.
+      (isUnderMenu ? navigation.getParent() : navigation)?.setOptions({ statusBarStyle });
+    }, [navigation, isUnderMenu, statusBarStyle]),
+  );
+  return null;
 }
 
 /** A fact beside the cup. */
