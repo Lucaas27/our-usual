@@ -57,4 +57,4 @@ The code is in `app/src/backup.ts`, and `app/src/zip.ts` reads and writes the fi
 | App | Built for TestFlight when someone starts it, with a version worked out from the commits. See [TestFlight](testflight.md). |
 | Places | Published on the 25th of each month, or by hand. See [place data](place-data.md). |
 
-There is one live server and no test server yet.
+There are two servers from the same code: a test one, then the live one. Each has its own database and photos, and both read the same UK places. A push to `main` deploys the test server first, and the live one only if that is healthy.
