@@ -247,14 +247,22 @@ const sureEnough = 0.5;
 /**
  * The places on the phone inside these bounds, the surest first. It looks no further than the
  * squares around the middle, which is more than a screen when names are readable.
+ *
+ * Leaves out other kinds before counting to the limit, or a city's bakeries would lose their room to
+ * its restaurants.
  */
-export function ukPlacesWithin([west, south, east, north]: Bounds, limit = 300): UkPlace[] {
+export function ukPlacesWithin(
+  [west, south, east, north]: Bounds,
+  kind?: Kind,
+  limit = 300,
+): UkPlace[] {
   const middle = { longitude: (west + east) / 2, latitude: (south + north) / 2 };
   return openSquares(squaresAround(middle))
-    .filter(({ row: [, , , , longitude, latitude, confidence] }) => {
+    .filter(({ row: [, , itsKind, , longitude, latitude, confidence] }) => {
       const isInside =
         longitude >= west && longitude <= east && latitude >= south && latitude <= north;
-      return isInside && confidence >= sureEnough;
+      const isWanted = kind === undefined || toKind(itsKind) === kind;
+      return isInside && isWanted && confidence >= sureEnough;
     })
     .sort((a, b) => b.row[6] - a.row[6])
     .slice(0, limit)

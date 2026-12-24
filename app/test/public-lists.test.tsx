@@ -137,9 +137,7 @@ describe("browsing", () => {
     expect(await button("Best flat whites, By Sam, 8 places in Manchester")).toBeOnTheScreen();
     expect(screen.getByText("1 list with places here")).toBeOnTheScreen();
     await press("Pub or bar");
-    expect(
-      await screen.findByText(/^No public lists here yet for pubs and bars/),
-    ).toBeOnTheScreen();
+    expect(await screen.findByText(/^No public lists here yet for pubs or bars/)).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole("tab", { name: "Diary" }));
     await fireEvent.press(screen.getByRole("tab", { name: "Public lists" }));
     expect(await button("Manchester, change town")).toBeOnTheScreen();

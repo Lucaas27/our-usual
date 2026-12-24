@@ -229,6 +229,51 @@ describe("places that aren't on your lists", () => {
     expect(others()).toEqual(["Good"]);
   });
 
+  it("shows one kind, yours and others, until you tap it again", async () => {
+    saveVisit({ place: place("Best"), score: 9 });
+    saveVisit({ place: { ...place("Mine"), kind: "Bakery" }, score: 7 });
+    await openMap();
+    await zoomIn();
+    expect(screen.getByText("Coffee, Best St")).toBeOnTheScreen();
+    await press("Bakery");
+    expect(screen.getAllByTestId("pin")).toHaveLength(1);
+    expect(screen.getByText("Bakery, Mine St")).toBeOnTheScreen();
+    expect(others()).toEqual(["Good", "Crumb"]);
+    await press("Coffee");
+    expect(others()).toEqual([]);
+    expect(screen.getByText("Coffee, Best St")).toBeOnTheScreen();
+    await press("Coffee");
+    expect(screen.getAllByTestId("pin")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "All" })).toBeSelected();
+  });
+
+  it("never offers one of yours as another place, even with a kind you changed", async () => {
+    saveVisit({ place: place("Good"), score: 9 });
+    await openMap();
+    await zoomIn();
+    await press("Bakery");
+    expect(others()).toEqual(["Crumb"]);
+    expect(screen.getByText("None of your bakeries are in this area")).toBeOnTheScreen();
+  });
+
+  it("says there are none only once it has looked", async () => {
+    await openMap();
+    await showArea(-3, 53, -2, 54);
+    await press("Takeaway");
+    expect(screen.getByText("Zoom in to see takeaways around here")).toBeOnTheScreen();
+    await zoomIn();
+    expect(screen.getByText("No takeaways here")).toBeOnTheScreen();
+    await press("Show every kind");
+    expect(others()).toEqual(["Good", "Crumb"]);
+
+    jest.mocked(globalThis.fetch).mockRejectedValue(new Error("no signal"));
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    await press("Takeaway");
+    await showArea(-1.56, 53.79, -1.54, 53.81);
+    await act(async () => undefined);
+    expect(screen.getByText("Couldn’t load all the takeaways here")).toBeOnTheScreen();
+  });
+
   it("saves the one you tap for later", async () => {
     await openMap();
     await zoomIn();

@@ -13,7 +13,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useProfile } from "../../account";
 import { entryPhoto, findPublicLists, type FoundList, useLists } from "../../lists";
-import { countOf, type Kind, kinds } from "../../places";
+import { countOf, type Kind, kinds, kindWords } from "../../places";
 import { useTheme } from "../../theme";
 import { keepTown, lastTown, type Town } from "../../towns";
 import { Button } from "../../ui/button";
@@ -171,14 +171,6 @@ export default function PublicListsScreen() {
     </View>
   );
 }
-
-const kindWords: Record<Kind, string> = {
-  Coffee: "coffee",
-  Restaurant: "restaurants",
-  "Pub or bar": "pubs and bars",
-  Bakery: "bakeries",
-  Takeaway: "takeaways",
-};
 
 function FoundRow({ list, town }: { list: FoundList; town: string }) {
   const { colours } = useTheme();
