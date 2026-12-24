@@ -1,5 +1,16 @@
 # What's new in TasteDiary
 
+## 1.8.0 (2026-12-24)
+
+### New
+
+- A moving drawing where there is no photo, and a category that is easy to see and change
+
+### Fixed
+
+- The save button stays above the keyboard when you log a visit
+- The page stays still while you slide along the scores
+
 ## 1.7.0 (2026-12-24)
 
 ### New
