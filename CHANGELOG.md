@@ -1,5 +1,12 @@
 # What's new in TasteDiary
 
+## 1.20.0 (2026-12-24)
+
+### New
+
+- Open any place on the map in Google Maps or Apple Maps
+- Report a visit, a comment or a person, and block people
+
 ## 1.19.1 (2026-12-24)
 
 ### Fixed
