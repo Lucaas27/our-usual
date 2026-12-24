@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import * as Apple from "expo-apple-authentication";
 import { AuthRequest, exchangeCodeAsync } from "expo-auth-session";
+import Constants from "expo-constants";
 import { File, Paths } from "expo-file-system";
 import { renderRouter } from "expo-router/testing-library";
 import { Alert } from "react-native";
@@ -314,6 +315,15 @@ it("offers to sign in the first time only", async () => {
   expect(screen).toHavePathname("/");
   await renderRouter("./src/app", { initialUrl: "/" });
   expect(screen).toHavePathname("/");
+});
+
+it("shows the version and the credits, even without an account", async () => {
+  // The router's test kit leaves the version out of the app's settings.
+  Constants.expoConfig!.version = "1.2.3";
+  await renderRouter("./src/app", { initialUrl: "/settings" });
+  expect(screen.getByText("1.2.3")).toBeOnTheScreen();
+  await press("Map and data credits");
+  expect(screen).toHavePathname("/credits");
 });
 
 it("remembers the look someone chose", async () => {
