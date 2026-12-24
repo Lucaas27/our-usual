@@ -116,31 +116,29 @@ export default function DiaryScreen() {
 }
 
 type Row =
-  | { type: "entry"; entry: Entry }
+  | { type: "entry"; entry: Entry; isLead: boolean }
   | { type: "place"; place: Place }
   | { type: "want"; want: Want };
 
 const idOf = (row: Row) =>
   row.type === "entry" ? row.entry.visit.id : row.type === "place" ? row.place.id : row.want.id;
 
-/** Visits by month. The newest is already at the top of the screen, so it isn't repeated. */
+/** Visits by month. The newest is the one at the top of the screen too. */
 function byMonth(entries: Entry[]) {
   const months = new Map<string, { count: number; data: Row[] }>();
   entries.forEach((entry, index) => {
     const key = entry.visit.visitedOn.slice(0, 7);
     const month = months.get(key) ?? { count: 0, data: [] };
     month.count += 1;
-    if (index > 0) month.data.push({ type: "entry", entry });
+    month.data.push({ type: "entry", entry, isLead: index === 0 });
     months.set(key, month);
   });
-  return [...months]
-    .map(([key, month], index) => ({
-      key,
-      // The first month needs no name, because the top of the screen says when that was.
-      title: index === 0 ? undefined : monthName(`${key}-01`),
-      ...month,
-    }))
-    .filter(({ data }) => data.length > 0);
+  return [...months].map(([key, month], index) => ({
+    key,
+    // The first month needs no name, because the top of the screen says when that was.
+    title: index === 0 ? undefined : monthName(`${key}-01`),
+    ...month,
+  }));
 }
 
 function Diary({
@@ -175,7 +173,7 @@ function Diary({
     const one = (data: Row[]) => [{ key: "all", title: undefined, count: data.length, data }];
     if (isTry) return one(wants.map((want) => ({ type: "want", want })));
     if (isLatest) return byMonth(entries);
-    return one(places.slice(1).map((place) => ({ type: "place", place })));
+    return one(places.map((place) => ({ type: "place", place })));
   }, [isTry, isLatest, wants, entries, places]);
   return (
     <>
@@ -204,7 +202,7 @@ function Diary({
         }
         renderItem={({ item }) =>
           item.type === "entry" ? (
-            <EntryRow entry={item.entry} />
+            <EntryRow entry={item.entry} isLead={item.isLead} />
           ) : (
             <View style={{ paddingHorizontal: 20 }}>
               {item.type === "place" ? (

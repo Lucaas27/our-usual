@@ -152,27 +152,40 @@ export function SideFact({
 }
 
 /** The name of a place, at the foot of its picture. */
-export function PictureTitle({ title, text, kind }: { title: string; text?: string; kind?: Kind }) {
+export function PictureTitle({
+  title,
+  text,
+  kind,
+  onKind,
+}: {
+  title: string;
+  text?: string;
+  kind?: Kind;
+  /** Makes the kind a button. */
+  onKind?: () => void;
+}) {
   return (
-    <View pointerEvents="none" style={styles.title}>
-      <Text
-        accessibilityRole="header"
-        weight={600}
-        size={36}
-        colour={onPicture.ink}
-        numberOfLines={3}
-        style={{ lineHeight: 40 }}
-      >
-        {title}
-      </Text>
-      {text ? (
-        <Text size={15} colour={onPicture.ink} numberOfLines={2}>
-          {text}
+    <View pointerEvents="box-none" style={styles.title}>
+      <View pointerEvents="none" style={styles.words}>
+        <Text
+          accessibilityRole="header"
+          weight={600}
+          size={36}
+          colour={onPicture.ink}
+          numberOfLines={3}
+          style={{ lineHeight: 40 }}
+        >
+          {title}
         </Text>
-      ) : null}
+        {text ? (
+          <Text size={15} colour={onPicture.ink} numberOfLines={2}>
+            {text}
+          </Text>
+        ) : null}
+      </View>
       {kind ? (
-        <View style={{ marginTop: 4 }}>
-          <KindPill kind={kind} />
+        <View pointerEvents={onKind ? "box-none" : "none"} style={{ marginTop: 4 }}>
+          <KindPill kind={kind} onPress={onKind} />
         </View>
       ) : null}
     </View>
@@ -254,6 +267,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  words: { gap: 5 },
   title: { flex: 1, justifyContent: "flex-end", gap: 5, paddingHorizontal: 20, paddingBottom: 14 },
   round: {
     width: 44,

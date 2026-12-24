@@ -249,6 +249,57 @@ it("keeps the latest change when two phones change the same visit", async () => 
   expect(one.isAllSaved()).toBe(true);
 });
 
+it("changes a place's kind on every phone, and keeps the last one chosen", async () => {
+  const [one, two] = [newPhone("sam"), newPhone("sam")];
+  one.saveVisit({ place: cafe, score: 7 });
+  one.saveVisit({ place: cafe, score: 8 });
+  one.saveWant({ name: "Test Pub", kind: "Pub or bar" });
+  await one.sync();
+  await two.sync();
+  const kinds = (phone: Phone) =>
+    phone
+      .readRecords()
+      .places.map(({ name, kind }) => `${name}: ${kind}`)
+      .sort();
+  for (const { id, name } of one.readRecords().places) {
+    one.changeKind(id, name === "Test Pub" ? "Restaurant" : "Bakery");
+  }
+  // The other phone hasn't heard, and logs another visit with the old kind before it does.
+  await one.sync();
+  two.saveVisit({ place: cafe, score: 9 });
+  two.changeKind(two.readRecords().places.find(({ name }) => name === cafe.name)!.id, "Takeaway");
+  await two.sync();
+  await one.sync();
+  const expected = ["Test Café: Takeaway", "Test Pub: Restaurant"];
+  expect(kinds(two)).toEqual(expected);
+  expect(kinds(one)).toEqual(expected);
+  const three = newPhone("sam");
+  await three.sync();
+  expect(kinds(three)).toEqual(expected);
+  expect(one.readRecords().visits).toHaveLength(3);
+});
+
+it("doesn't let an older visit bring back a place's old kind", async () => {
+  const [one, two] = [newPhone("sam"), newPhone("sam")];
+  one.saveVisit({ place: cafe, score: 7 });
+  await one.sync();
+  await two.sync();
+  // Saved without signal, before the other phone changes the kind, and sent after.
+  two.saveVisit({ place: cafe, score: 9 });
+  const later = Date.now() + 5000;
+  const clock = jest.spyOn(Date, "now").mockReturnValue(later);
+  one.changeKind(one.readRecords().places[0]!.id, "Bakery");
+  clock.mockRestore();
+  await one.sync();
+  await two.sync();
+  await one.sync();
+  const three = newPhone("sam");
+  await three.sync();
+  for (const phone of [one, two, three]) {
+    expect(phone.readRecords().places.map(({ kind }) => kind)).toEqual(["Bakery"]);
+  }
+});
+
 it("counts a change as later even when that phone's clock is slow", async () => {
   const [one, two] = [newPhone("sam"), newPhone("sam")];
   one.saveVisit({ place: cafe, score: 5 });

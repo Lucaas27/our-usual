@@ -1,5 +1,11 @@
 # What's new in TasteDiary
 
+## 1.10.0 (2026-12-24)
+
+### New
+
+- Find public lists by town and kind of place, and make your own lists public
+
 ## 1.9.0 (2026-12-24)
 
 ### New
