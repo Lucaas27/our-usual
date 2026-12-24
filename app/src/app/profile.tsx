@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { ChevronLeft, ChevronRight, UserRound } from "lucide-react-native";
+import { ChevronLeft, ChevronRight, Moon, Sun, UserRound } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -7,7 +7,7 @@ import { connect, profilePhotoUri, signOut, useProfile } from "../account";
 import { useCopyStatus } from "../backup";
 import { countOf } from "../places";
 import type { Provider } from "../sign-in";
-import { type Look, onPicture, useTheme } from "../theme";
+import { onPicture, useTheme } from "../theme";
 import { Button } from "../ui/button";
 import { Face } from "../ui/face";
 import { PhotoWall } from "../ui/photo-wall";
@@ -16,7 +16,7 @@ import { Text } from "../ui/text";
 import { useWork } from "../ui/work";
 
 export default function ProfileScreen() {
-  const { colours, isDark } = useTheme();
+  const { colours, isDark, setLook } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const profile = useProfile();
@@ -100,7 +100,6 @@ export default function ProfileScreen() {
                 />
               ))
             : null}
-          <LookRow />
           <Row label="Save or restore a copy" onPress={() => router.push("/data")}>
             <ChevronRight size={20} color={colours.muted} />
           </Row>
@@ -113,6 +112,18 @@ export default function ProfileScreen() {
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
         >
           <ChevronLeft size={22} color={onPicture.ink} />
+        </PictureButton>
+      </View>
+      <View style={{ position: "absolute", right: 16, top: insets.top + 4 }}>
+        <PictureButton
+          label={isDark ? "Switch to light" : "Switch to dark"}
+          onPress={() => setLook(isDark ? "light" : "dark")}
+        >
+          {isDark ? (
+            <Sun size={22} color={onPicture.ink} />
+          ) : (
+            <Moon size={22} color={onPicture.ink} />
+          )}
         </PictureButton>
       </View>
     </View>
@@ -150,46 +161,6 @@ function SignInRow({
           </Text>
         </Pressable>
       )}
-    </View>
-  );
-}
-
-const lookNames: [Look, string][] = [
-  ["light", "Light"],
-  ["dark", "Dark"],
-  ["match-phone", "Phone"],
-];
-
-function LookRow() {
-  const { colours, look, setLook } = useTheme();
-  return (
-    <View style={[styles.row, styles.wrap, { borderColor: colours.saucer }]}>
-      <Text colour={colours.muted}>Look</Text>
-      <View style={[styles.looks, { backgroundColor: colours.card }]}>
-        {lookNames.map(([option, label]) => {
-          const selected = look === option;
-          return (
-            <Pressable
-              key={option}
-              accessibilityRole="button"
-              accessibilityLabel={option === "match-phone" ? "Match the phone" : label}
-              accessibilityState={{ selected }}
-              hitSlop={{ top: 4, bottom: 4 }}
-              onPress={() => setLook(option)}
-              style={[styles.look, selected && { backgroundColor: colours.ink }]}
-            >
-              <Text
-                weight={600}
-                size={15}
-                colour={selected ? colours.background : colours.muted}
-                maxFontSizeMultiplier={1.4}
-              >
-                {label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
     </View>
   );
 }
@@ -235,8 +206,5 @@ const styles = StyleSheet.create({
     gap: 12,
     borderTopWidth: 1,
   },
-  wrap: { flexWrap: "wrap" },
   connect: { minHeight: 44, justifyContent: "center", paddingLeft: 16 },
-  looks: { flexDirection: "row", padding: 3, borderRadius: 13 },
-  look: { minHeight: 38, justifyContent: "center", paddingHorizontal: 13, borderRadius: 10 },
 });

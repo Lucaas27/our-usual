@@ -1,5 +1,4 @@
 import { createContext, type ReactNode, use, useCallback, useMemo, useState } from "react";
-import { useColorScheme } from "react-native";
 import { readSetting, saveSetting } from "./settings";
 
 const dark = {
@@ -38,10 +37,9 @@ const light: Colours = {
 /** On photos and on the blue that stands in for one, in dark and light alike. */
 export const onPicture = { blue: "#3B4CC0", ink: "#FFFFFF", button: "rgba(15, 18, 28, 0.5)" };
 
-export type Look = "dark" | "light" | "match-phone";
+export type Look = "dark" | "light";
 
-const looks: Look[] = ["dark", "light", "match-phone"];
-const savedLook = () => looks.find((look) => look === readSetting("look")) ?? "dark";
+const savedLook = (): Look => (readSetting("look") === "light" ? "light" : "dark");
 
 type Theme = { colours: Colours; isDark: boolean; look: Look; setLook: (look: Look) => void };
 
@@ -59,8 +57,7 @@ export function ThemeProvider({
     setLook(chosen);
     saveSetting("look", chosen);
   }, []);
-  const phone = useColorScheme();
-  const isDark = look === "match-phone" ? phone !== "light" : look === "dark";
+  const isDark = look === "dark";
   const theme = useMemo(
     () => ({ colours: isDark ? dark : light, isDark, look, setLook: chooseLook }),
     [isDark, look, chooseLook],
