@@ -21,6 +21,7 @@ type List = {
   ownerId: string;
   news: number;
   people: { id: string; name: string | null; photo: string | null; joined: boolean }[];
+  shown?: boolean | null;
 };
 let profile: Profile;
 let lists: List[];
@@ -227,7 +228,6 @@ describe("making a list", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Make your first list" }));
     expect(screen).toHavePathname("/share/new");
     expect(button("Make the list")).toBeDisabled();
-    expect(screen.queryByText(/Public/)).toBeNull();
     await fireEvent.changeText(screen.getByLabelText("Name"), "Us");
     await press("Make the list");
     expect(await screen.findByRole("alert")).toHaveTextContent(/no connection/);

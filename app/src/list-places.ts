@@ -14,6 +14,8 @@ export type Group = {
   people: Member[];
   /** When the server last answered. */
   asOf?: number;
+  /** For someone looking at a public list that they aren't in. */
+  isPublic?: boolean;
 };
 
 export type Reviewed = SharedEntry & Required<Pick<SharedEntry, "visit">>;

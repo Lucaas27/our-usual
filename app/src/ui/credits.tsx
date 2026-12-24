@@ -59,6 +59,19 @@ export function Credits({ onClose }: { onClose: () => void }) {
         />
       </Section>
 
+      <Section title="Towns">
+        <Text>Towns from GeoNames, geonames.org.</Text>
+        <Text>
+          TasteDiary changed this data: it kept only UK towns and shortened the names of their
+          counties.
+        </Text>
+        <CreditLink label="GeoNames" url="https://www.geonames.org/" />
+        <CreditLink
+          label="Creative Commons Attribution 4.0 licence"
+          url="https://creativecommons.org/licenses/by/4.0/"
+        />
+      </Section>
+
       <Section title="Map">
         <Text>Map from OpenFreeMap, © OpenMapTiles, with data from OpenStreetMap.</Text>
         <Text>

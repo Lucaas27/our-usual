@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Check, Clock, Lock, type LucideIcon, Plus, Users, X } from "lucide-react-native";
+import { Check, Clock, Globe, Lock, type LucideIcon, Plus, Users, X } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
-import { Platform, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
+import { Platform, Pressable, ScrollView, Share, StyleSheet, Switch, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AccountProblem, useProfile } from "../../account";
 import {
@@ -15,9 +15,11 @@ import {
   peopleYouKnow,
   saveList,
   type SharedList,
+  showMine,
   takeOut,
   useLists,
 } from "../../lists";
+import { countOf, listed, useEntries } from "../../places";
 import { useTheme } from "../../theme";
 import { AboveKeyboard } from "../../ui/above-keyboard";
 import { Button, RoundButton } from "../../ui/button";
@@ -134,6 +136,7 @@ function OwnList({ list: given, onLeaving }: { list?: SharedList } & Leaving) {
   // Once for each new list, so that trying again after a lost answer doesn't make two.
   const [id] = useState(() => given?.id ?? newListId());
   const { lists } = useLists();
+  const diary = useEntries();
   // Inviting someone saves a new list, and this screen then goes on with it.
   const list = given ?? lists.find((one) => one.id === id);
   const [name, setName] = useState(given?.name ?? "");
@@ -147,10 +150,39 @@ function OwnList({ list: given, onLeaving }: { list?: SharedList } & Leaving) {
       }
       close();
     });
+  /** Going public shows everyone what is in the list, so it is always asked first. */
+  const goesPublic = audience === "public" && list?.audience !== "public";
+  const askToGoPublic = (then: () => void) => {
+    const mine = diary.filter(({ visit }) => visit.lists.includes(id));
+    const notes = mine.filter(({ visit }) => visit.note && visit.noteShared).length;
+    const names = listed(others.filter(({ joined }) => joined).map((person) => person.name));
+    confirm(
+      `Make “${name.trim()}” public?`,
+      [
+        `Anyone in TasteDiary can find it by town, with your name, photo and ${
+          mine.length > 0
+            ? `the ${countOf(mine.length, "visit")} you put in it`
+            : "the visits you put in it"
+        }: places, scores, dates, dishes and photos.`,
+        notes > 0
+          ? `${notes === 1 ? "One has a note" : `${notes} have a note`} you share. Anyone could read ${notes === 1 ? "that" : "those"} too.`
+          : "They could also read any note you share.",
+        names && `${names} will be asked. Until they say yes, nothing of theirs shows.`,
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
+      "Make it public",
+      then,
+    );
+  };
   /** Invitations need a list that is saved, and open to others. */
   const invite = (work: (listName: string) => Promise<void>) =>
+    name.trim() !== "" && goesPublic && (!list || list.audience === "me")
+      ? askToGoPublic(() => inviteNow(work))
+      : inviteNow(work);
+  const inviteNow = (work: (listName: string) => Promise<void>) =>
     run(async () => {
-      if (list?.audience === "people") return work(list.name);
+      if (list && list.audience !== "me") return work(list.name);
       if (name.trim() === "") {
         throw new AccountProblem(
           "Give the list a name first, so people know what they’re joining.",
@@ -160,14 +192,16 @@ function OwnList({ list: given, onLeaving }: { list?: SharedList } & Leaving) {
       await work(name.trim());
     });
   const askToSave = () =>
-    list?.audience === "people" && audience === "me" && others.length > 0
-      ? confirm(
-          "Keep this list to yourself?",
-          "Nobody else can open it from now on, and invitations stop working. Everyone stays in the list, so they can open it again if you change this back. To take someone out for good, remove them instead.",
-          "Only me",
-          save,
-        )
-      : save();
+    goesPublic
+      ? askToGoPublic(save)
+      : list && list.audience !== "me" && audience === "me" && others.length > 0
+        ? confirm(
+            "Keep this list to yourself?",
+            "Nobody else can open it from now on, and invitations stop working. Everyone stays in the list, so they can open it again if you change this back. To take someone out for good, remove them instead.",
+            "Only me",
+            save,
+          )
+        : save();
 
   const askToDelete = (gone: SharedList) =>
     confirm(
@@ -223,12 +257,19 @@ function OwnList({ list: given, onLeaving }: { list?: SharedList } & Leaving) {
           isChosen={audience === "people"}
           onPress={() => setAudience("people")}
         />
+        <Choice
+          icon={Globe}
+          label="Public"
+          text="Anyone can look. Only people you invite can join in."
+          isChosen={audience === "public"}
+          onPress={() => setAudience("public")}
+        />
       </View>
       {audience === "me" ? null : (
         <People
           listId={id}
           others={others}
-          isOpen={list?.audience === "people"}
+          isOpen={list !== undefined && list.audience !== "me"}
           busy={busy}
           run={run}
           invite={invite}
@@ -236,6 +277,7 @@ function OwnList({ list: given, onLeaving }: { list?: SharedList } & Leaving) {
       )}
       <Text size={15} colour={colours.muted} style={{ lineHeight: 22 }}>
         Nobody sees your prices or who you were with. They see a visit’s note only if you share it.
+        {audience === "public" ? " On a public list, anyone can read a note you share." : ""}
       </Text>
       {list ? <Danger label="Delete list" busy={busy} onPress={() => askToDelete(list)} /> : null}
     </Page>
@@ -403,6 +445,25 @@ function SomeoneElsesList({ list, me, onLeaving }: { list: SharedList; me: strin
           />
         ))}
       </View>
+      {list.audience === "public" ? (
+        <View style={styles.shown}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text weight={600}>Show mine to everyone</Text>
+            <Text size={15} colour={colours.muted}>
+              {list.shown
+                ? "This list is public. Anyone can see your name, photo and visits in it."
+                : "This list is public. Yours are hidden from anyone who isn’t in it."}
+            </Text>
+          </View>
+          <Switch
+            accessibilityLabel="Show mine to everyone"
+            value={list.shown === true}
+            disabled={busy}
+            onValueChange={(shown) => run(() => showMine(list.id, shown))}
+            trackColor={{ true: colours.accent }}
+          />
+        </View>
+      ) : null}
       <Text size={15} colour={colours.muted} style={{ lineHeight: 22 }}>
         They see the visits you put in this list, but never your prices or who you were with. They
         see a visit’s note only if you share it.
@@ -514,6 +575,7 @@ const styles = StyleSheet.create({
   who: { flex: 1, flexDirection: "row", alignItems: "center", gap: 14 },
   remove: { minHeight: 44, justifyContent: "center", paddingLeft: 12 },
   invite: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 10 },
+  shown: { flexDirection: "row", alignItems: "center", gap: 14 },
   known: { flexDirection: "row", flexWrap: "wrap", gap: 16 },
   knownPerson: { width: 76, alignItems: "center", gap: 8 },
   badge: {

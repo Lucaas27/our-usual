@@ -157,7 +157,7 @@ it("shows who a link is from before signing in, and joins after", async () => {
   answers["POST /invitations/abc/join"] = () => Response.json({ id: "us" });
   expect(await joinByLink("abc")).toBe("us");
   await act(signOutAndClear);
-  expect(await lookAtLink("abc")).toEqual({ name: "Us", from: "Someone" });
+  expect(await lookAtLink("abc")).toEqual({ name: "Us", from: "Someone", isPublic: false });
   await expect(joinByLink("abc")).rejects.toThrow(/Sign in/);
   answers["GET /invitations/abc"] = () =>
     Response.json({ error: "no_invitation" }, { status: 404 });

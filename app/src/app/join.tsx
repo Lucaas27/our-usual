@@ -25,7 +25,7 @@ export default function JoinScreen() {
 
 type Step =
   | { name: "looking" }
-  | { name: "asked"; list: string; from: string }
+  | { name: "asked"; list: string; from: string; isPublic: boolean }
   | { name: "already in"; list: string; id: string }
   | { name: "gone" }
   | { name: "unknown"; problem: string };
@@ -49,7 +49,7 @@ function Invitation({ code }: { code: string }) {
   useEffect(() => {
     if (!isLooking) return;
     lookAtLink(code).then(
-      ({ name, from }) => setStep({ name: "asked", list: name, from }),
+      ({ name, from, isPublic }) => setStep({ name: "asked", list: name, from, isPublic }),
       (error: unknown) =>
         setStep(isGone(error) ? { name: "gone" } : { name: "unknown", problem: wordsFor(error) }),
     );
@@ -77,7 +77,11 @@ function Invitation({ code }: { code: string }) {
       return (
         <Page
           title={`${step.from} invited you to “${step.list}”`}
-          text="Add places, review each other’s and leave comments. The people in the list will see your name and photo, and only the visits you put in it."
+          text={`Add places, review each other’s and leave comments. The people in the list will see your name and photo, and only the visits you put in it.${
+            step.isPublic
+              ? " This list is public, but you stay hidden from everyone else unless you say yes."
+              : ""
+          }`}
           problem={problem}
           seat={<Face name={step.from} size={84} />}
           no={{ label: "No thanks", onPress: close }}

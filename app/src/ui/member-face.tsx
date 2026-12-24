@@ -29,7 +29,9 @@ export function MemberFace({
   const isMe = personId === me;
   const person = people.find(({ id }) => id === personId);
   const mine = isMe ? profilePhotoUri() : undefined;
-  const source = mine ? { uri: mine } : person && facePhoto(person);
+  const source = mine
+    ? { uri: mine }
+    : person && facePhoto(person, group.isPublic ? group.listId : undefined);
   const shape = { width: size, height: size, borderRadius: size / 2 };
   if (source && failed !== source.uri) {
     return (
