@@ -1,5 +1,11 @@
 # What's new in TasteDiary
 
+## 1.16.0 (2026-12-24)
+
+### New
+
+- Take or choose a photo of the menu, then tap what you had
+
 ## 1.15.0 (2026-12-24)
 
 ### New
