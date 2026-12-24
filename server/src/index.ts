@@ -6,6 +6,7 @@ import { listEntries } from "./list-entries.ts";
 import { listTalk } from "./list-talk.ts";
 import { lists } from "./lists.ts";
 import { places } from "./places.ts";
+import { privacyPage } from "./privacy-page.ts";
 import { publicLists } from "./public-lists.ts";
 import { safety } from "./safety.ts";
 
@@ -20,6 +21,7 @@ app.get("/health", async (c) => {
 app.route("/places", places);
 app.route("/diary", diary);
 app.route("/", joinPage);
+app.route("/", privacyPage);
 app.route("/", accounts);
 app.route("/", lists);
 app.route("/", listEntries);
