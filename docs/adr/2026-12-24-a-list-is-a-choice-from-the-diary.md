@@ -8,7 +8,8 @@
 - Nothing is ticked for anyone, except the list they started from. A place to try that becomes a visit leaves its lists, because a visit shows far more than a place.
 - A visit keeps the ID of a list that the phone can't show, because it may only not have heard of that list yet. The server passes over lists the person isn't in.
 - Someone else signing in on a phone that still holds a diary takes its visits, but not which lists they were in.
-- Notes, prices and the names of who was there never leave the server for anyone but their owner. The server takes them out. The phone isn't trusted to hide them.
+- Prices and the names of who was there never leave the server for anyone but their owner. Nor does a note, unless its author shares it, one visit at a time. The server takes them out. The phone isn't trusted to hide them.
+- Every note starts private, including those written before they could be shared. A visit that leaves its lists stops sharing its note. An app too old to know the choice makes the note private again when it changes the visit.
 - One rule in `server/src/lists.ts`, `mayOpen`, decides who can open a list. Everything that reads from a list must use it.
 - Someone who may not see a list gets the same answer as for one that doesn't exist.
 - People join by a link that lets one person in, once, within 14 days. Only a hash of its code is stored. Afterwards, people who share a list can be asked straight into another.

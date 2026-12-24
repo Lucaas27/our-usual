@@ -78,12 +78,13 @@ listEntries.get("/lists/:list/entries", async (c) => {
 
 /**
  * What the others in a list may see. It names what is shared, not what is hidden, so that anything
- * the app adds to a visit later stays private until someone decides otherwise. Never add a note, a
- * price or who was there.
+ * the app adds to a visit later stays private until someone decides otherwise. Never add a price or
+ * who was there. A note goes only with a visit whose author said so.
  */
 function forOthers(text: string) {
 	const body: unknown = JSON.parse(text);
-	const { place, visitedOn, score, wouldGoBack, dishes, photos }: Shared = fieldsOf(body);
+	const { place, visitedOn, score, wouldGoBack, dishes, photos, note, noteShared }: Shared =
+		fieldsOf(body);
 	const { name, kind, overtureId, address, position }: SharedPlace = fieldsOf(place);
 	return {
 		place: { name, kind, overtureId, address, position },
@@ -92,6 +93,7 @@ function forOthers(text: string) {
 		wouldGoBack,
 		dishes,
 		photos,
+		note: noteShared === true ? note : undefined,
 	};
 }
 
@@ -103,6 +105,8 @@ type Shared = {
 	wouldGoBack?: unknown;
 	dishes?: unknown;
 	photos?: unknown;
+	note?: unknown;
+	noteShared?: unknown;
 };
 type SharedPlace = {
 	name?: unknown;

@@ -4,7 +4,7 @@ import { join, person, request } from "./people.ts";
 import type { Person } from "./people.ts";
 
 type Entries = {
-	entries: Array<{ personId: string; id: string; kind: string; body: object }>;
+	entries: Array<{ personId: string; id: string; kind: string; body: { note?: string } }>;
 	more: boolean;
 };
 const place = {
@@ -63,7 +63,21 @@ it("shows a visit only in the lists it was put in", async () => {
 	expect(await ids(sam, list)).toEqual(["both"]);
 });
 
-it("never shares a note, a price, who was there, or anything it doesn't know", async () => {
+it("shares a visit's note only while its author says so", async () => {
+	const { alex, sam, list } = await shared();
+	const noteOf = async () => (await read(sam, list)).map(({ body }) => body.note);
+	await send(alex, visit("a", [list], 1, { note: "Sit by the window", noteShared: true }));
+	expect(await noteOf()).toEqual(["Sit by the window"]);
+	for (const [index, noteShared] of [false, null, "true", 1].entries()) {
+		await send(alex, visit("a", [list], index + 2, { noteShared }));
+		expect(await noteOf()).toEqual([undefined]);
+	}
+	const want = { place, note: "Tell nobody", noteShared: false, lists: [list] };
+	await send(alex, visit("a", [], 9), { id: "name:x", kind: "want", changedAt: 1, body: want });
+	expect(await noteOf()).toEqual([undefined]);
+});
+
+it("never shares a private note, a price, who was there, or anything it doesn't know", async () => {
 	const { alex, sam, list } = await shared();
 	const want = {
 		id: "name:café/bar",

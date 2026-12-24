@@ -544,6 +544,23 @@ describe("lists", () => {
     expect([...server.rows.values()].map(({ body }) => body.lists)).toEqual([["lisbon"], []]);
   });
 
+  it("shares a note until any phone stops it", async () => {
+    const [one, two] = [newPhone("sam"), newPhone("sam")];
+    one.saveVisit({ place: cafe, score: 5, note: "Quiet", noteShared: true, lists: ["us"] });
+    await one.sync();
+    await two.sync();
+    expect(visits(two)[0]).toMatchObject({ note: "Quiet", noteShared: true });
+    const { id } = visits(one)[0]!;
+    const edit = { score: 5, note: "Quiet", removedPhotos: [], newPhotos: [] };
+    two.changeVisit(id, { ...edit, noteShared: false });
+    await two.sync();
+    await one.sync();
+    // Its form was open meanwhile, and nobody touched the switch.
+    one.changeVisit(id, { ...edit, score: 9 });
+    await one.sync();
+    expect([...server.rows.values()][0]!.body.noteShared).toBeUndefined();
+  });
+
   it("doesn't put a visit back in a list that another phone took it out of", async () => {
     const [one, two] = [newPhone("sam"), newPhone("sam")];
     one.saveVisit({ place: cafe, score: 5, lists: ["us"] });
@@ -607,10 +624,11 @@ describe("lists", () => {
 
   it("shares nothing of the last person's for the next one on the same phone", async () => {
     const phone = newPhone("priya");
-    phone.saveVisit({ place: cafe, score: 5, lists: ["us"] });
+    phone.saveVisit({ place: cafe, score: 5, note: "Quiet", noteShared: true, lists: ["us"] });
     phone.saveWant({ ...pub, lists: ["us"] });
     phone.setAccountHere({ personId: "sam", seen: 7 });
     await phone.sync();
     expect([...server.rows.values()].map(({ body }) => body.lists)).toEqual([[], []]);
+    expect([...server.rows.values()].filter(({ body }) => body.noteShared)).toEqual([]);
   });
 });
