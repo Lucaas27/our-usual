@@ -2,7 +2,8 @@
 
 - **Step:** live
 - **Latest on TestFlight:** v1.12.0, since 24 December 2026, with comments and reactions from anyone on public lists, comments that stay folded until you tap a visit, and a card for each visit in the diary. The owner last tried v1.11.0.
-- **Change in progress:** a new look for the profile, with a Settings page. The owner chose design B on 24 December 2026, without the sign-in options.
+- **Just released or on its way:** v1.13.0, a new look for the profile, with a Settings page.
+- **Change in progress:** the rest of Settings, asked for by the owner on 24 December 2026: version and credits, then reporting, blocking, a word filter, contact and a privacy policy (Apple requires these), then notifications. Mockups are waiting for a yes.
 - **Before that:** sharing, in two releases. The design was approved by the owner on 24 December 2026.
   1. Lists for people you choose, with reviews, comments, reactions and what's new. Released as v1.6.0.
   2. Public lists, released as v1.10.0, then other people's profiles, released as v1.11.0.

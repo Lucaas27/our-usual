@@ -1,3 +1,4 @@
+import Constants from "expo-constants";
 import { useRouter } from "expo-router";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { Children, type ReactNode, useState } from "react";
@@ -13,7 +14,7 @@ import { Sheet } from "../ui/sheet";
 import { Text } from "../ui/text";
 import { useWork } from "../ui/work";
 
-/** What isn't about the person: the look, and leaving. */
+/** What isn't about the person: the look, what the app is made of, and leaving. */
 export default function SettingsScreen() {
   const { colours, isDark, setLook } = useTheme();
   const insets = useSafeAreaInsets();
@@ -89,6 +90,15 @@ export default function SettingsScreen() {
               ios_backgroundColor={colours.saucer}
               style={{ alignSelf: "center" }}
             />
+          </View>
+        </Group>
+        <Group>
+          <Row label="Map and data credits" onPress={() => router.push("/credits")}>
+            <ChevronRight size={18} color={colours.muted} />
+          </Row>
+          <View accessible style={styles.row}>
+            <Text weight={500}>Version</Text>
+            <Text colour={colours.muted}>{Constants.expoConfig?.version}</Text>
           </View>
         </Group>
         {profile ? (
