@@ -124,7 +124,8 @@ export function placeFinder() {
       known.find((other) => other.id === place.id) ??
       known.find((other) => samePlace({ ...other, kind: place.kind }, place))
     )?.id;
-  const findOrAdd = (place: SavedPlace) => {
+  /** `changedAt` is when whatever names this place was last changed. */
+  const findOrAdd = (place: SavedPlace, changedAt: number) => {
     const { longitude = null, latitude = null } = place.position ?? {};
     const id = find(place);
     if (id) {
@@ -132,6 +133,13 @@ export function placeFinder() {
       db.runSync(
         "UPDATE places SET longitude = ?, latitude = ? WHERE id = ? AND longitude IS NULL",
         [longitude, latitude, id],
+      );
+      // Its kind can be changed later. The last thing changed there knows best, in any order.
+      db.runSync(
+        `UPDATE places SET kind = ?1 WHERE id = ?2 AND ?3 >= (SELECT coalesce(max(changed_at), 0)
+           FROM (SELECT changed_at FROM visits WHERE place_id = ?2
+             UNION ALL SELECT changed_at FROM wants WHERE place_id = ?2))`,
+        [place.kind, id, changedAt],
       );
       return id;
     }
