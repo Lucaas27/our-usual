@@ -255,7 +255,8 @@ describe("the Your data screen", () => {
     fireEvent.press(await screen.findByRole("button", { name }));
   const open = async () => {
     await renderRouter("./src/app", { initialUrl: "/" });
-    await press("Your data");
+    await press("Your profile");
+    await press("Save or restore a copy");
   };
 
   it("saves a copy, and says which visits came after it", async () => {
@@ -268,8 +269,9 @@ describe("the Your data screen", () => {
     expect(await screen.findByText("Copy saved.")).toBeOnTheScreen();
     expect(screen.getByText("Every visit is in a copy")).toBeOnTheScreen();
     await press("Back");
+    // Back goes to the profile, which is where this screen is opened from.
     saveVisit({ place: cafe, score: 7 });
-    await press("Your data");
+    await press("Save or restore a copy");
     expect(await screen.findByText("1 visit isn’t in your last copy")).toBeOnTheScreen();
     expect(screen.getByText(/You last saved one today/)).toBeOnTheScreen();
   });

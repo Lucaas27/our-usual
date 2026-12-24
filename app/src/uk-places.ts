@@ -1,3 +1,4 @@
+import { serverAddress } from "./server";
 import { Paths } from "expo-file-system";
 import { openDatabaseSync } from "expo-sqlite";
 import { kinds, type Kind, type PlaceInfo } from "./places";
@@ -12,7 +13,7 @@ import { squaresAround, type PlaceRow, type Position, type SquareFile } from "./
 /** A place ready to be saved, and how far it is from where you searched. */
 export type UkPlace = PlaceInfo & { overtureId: string; position: Position; metresAway: number };
 
-const server = "https://tastediary.lucasggomees.workers.dev/places";
+const server = `${serverAddress}/places`;
 const day = 24 * 60 * 60 * 1000;
 /** Enough for a dozen towns, at most a few dozen megabytes. */
 const squaresKept = 100;

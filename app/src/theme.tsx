@@ -1,5 +1,6 @@
-import { createContext, type ReactNode, use, useMemo, useState } from "react";
+import { createContext, type ReactNode, use, useCallback, useMemo, useState } from "react";
 import { useColorScheme } from "react-native";
+import { readSetting, saveSetting } from "./settings";
 
 const dark = {
   background: "#171B27",
@@ -39,23 +40,30 @@ export const onPicture = { blue: "#3B4CC0", ink: "#FFFFFF", button: "rgba(15, 18
 
 export type Look = "dark" | "light" | "match-phone";
 
+const looks: Look[] = ["dark", "light", "match-phone"];
+const savedLook = () => looks.find((look) => look === readSetting("look")) ?? "dark";
+
 type Theme = { colours: Colours; isDark: boolean; look: Look; setLook: (look: Look) => void };
 
 const ThemeContext = createContext<Theme | undefined>(undefined);
 
 export function ThemeProvider({
   children,
-  initialLook = "dark",
+  initialLook = savedLook(),
 }: {
   children: ReactNode;
   initialLook?: Look;
 }) {
   const [look, setLook] = useState(initialLook);
+  const chooseLook = useCallback((chosen: Look) => {
+    setLook(chosen);
+    saveSetting("look", chosen);
+  }, []);
   const phone = useColorScheme();
   const isDark = look === "match-phone" ? phone !== "light" : look === "dark";
   const theme = useMemo(
-    () => ({ colours: isDark ? dark : light, isDark, look, setLook }),
-    [isDark, look],
+    () => ({ colours: isDark ? dark : light, isDark, look, setLook: chooseLook }),
+    [isDark, look, chooseLook],
   );
   return <ThemeContext value={theme}>{children}</ThemeContext>;
 }

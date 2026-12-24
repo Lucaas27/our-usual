@@ -1,0 +1,81 @@
+import { useRouter } from "expo-router";
+import { useState } from "react";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { signIn } from "../account";
+import { photosOf, usePlaces } from "../places";
+import type { Provider } from "../sign-in";
+import { useTheme } from "../theme";
+import { Photo } from "../ui/photo";
+import { RimWithSeat, Saucers, StatusBarOverPicture } from "../ui/rim";
+import { ScoreCup } from "../ui/score-cup";
+import { SignInButtons } from "../ui/sign-in-buttons";
+import { Text } from "../ui/text";
+import { useWork } from "../ui/work";
+
+/** One page for both: the first time makes an account, and after that it opens the same one. */
+export default function SignInScreen() {
+  const { colours } = useTheme();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const [provider, setProvider] = useState<Provider>();
+  const { busy, problem, run } = useWork();
+  const [best] = usePlaces();
+  const photo = best && photosOf(best)[0];
+  const close = () => (router.canGoBack() ? router.back() : router.replace("/"));
+
+  const start = (chosen: Provider) => {
+    setProvider(chosen);
+    run(async () => {
+      const result = await signIn(chosen);
+      if (!result) return;
+      if (result.isNew) {
+        router.replace({ pathname: "/name", params: { suggested: result.name ?? "" } });
+      } else close();
+    });
+  };
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colours.background }}>
+      <StatusBarOverPicture isPast={false} />
+      <ScrollView
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: Math.max(insets.bottom, 16) }}
+      >
+        <RimWithSeat
+          height={260}
+          picture={photo ? <Photo name={photo} style={{ flex: 1 }} /> : <Saucers />}
+          seat={best ? <ScoreCup score={best.score} size={84} /> : undefined}
+        />
+        <View style={styles.words}>
+          <Text accessibilityRole="header" weight={600} size={30} style={{ lineHeight: 35 }}>
+            Keep your diary safe
+          </Text>
+          <Text colour={colours.muted} style={{ lineHeight: 24 }}>
+            Sign in or create an account. Your visits and photos save to it, and come back on any
+            phone.
+          </Text>
+        </View>
+        <View style={styles.buttons}>
+          {problem ? (
+            <Text accessibilityRole="alert" weight={600} style={{ textAlign: "center" }}>
+              {problem}
+            </Text>
+          ) : null}
+          <SignInButtons busy={busy ? provider : undefined} onPress={start} />
+          <Pressable accessibilityRole="button" onPress={close} style={styles.later}>
+            <Text weight={600} size={17}>
+              Not now
+            </Text>
+          </Pressable>
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  words: { gap: 10, paddingHorizontal: 20, paddingTop: 8 },
+  buttons: { flex: 1, justifyContent: "flex-end", gap: 10, paddingHorizontal: 20, paddingTop: 32 },
+  later: { minHeight: 52, alignItems: "center", justifyContent: "center" },
+});
