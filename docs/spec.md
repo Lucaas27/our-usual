@@ -60,13 +60,20 @@ People who enjoy eating and drinking out and want their own record, not stranger
 
 ### 5. Account and settings
 
-- Sign in with Apple.
+- **One page to sign in or sign up,** with Apple or Google. There are no passwords. The first time, it makes an account; after that, it opens the one you have.
+- **A new account** asks what to call you, filled in from Apple or Google if they share it, and you can add a photo. Only you see them until you share a list.
+- **Your profile** shows your name, photo and totals, whether everything is saved, how you sign in, and the settings below.
+- You can connect both Apple and Google to one account from the profile, so either opens it. Accounts are never joined by matching email addresses. We don't store your email address.
+- Signing in is offered on first opening and from the profile button, and "Not now" is always there. Without an account the app works as before, but only on that phone, and it says so.
+- Once you're signed in, visits, places to try and photos save to your account by themselves. Logging never waits for a signal: what couldn't be sent is sent later, and the profile says how many visits are waiting.
+- **On a new phone,** sign in and everything comes back: visits first, so you can use the app straight away, then photos.
+- Signing in on a phone that already has visits adds them to the account. Nothing is lost on either side.
+- The same visit changed on two phones keeps the latest change. A visit deleted on one phone goes from the others.
+- The names of who you were with are stored in your account so they can come back. Only you see them, and they are never in shared links.
+- Signing out takes your diary off that phone and leaves it in your account. If something hasn't been saved yet, the app says so first.
+- Delete your account from inside the app. It erases your visits and photos from the account and the phone, for good.
 - Light, dark or match the phone.
-- **Your data**, from the button at the top right of the first screen:
-  - Save a copy of everything you've logged, with photos, as one file you keep where you like. It needs no account.
-  - Restore from a copy. It adds what's missing and never changes or deletes a visit that's on the phone. A place on "Want to try" moves to "Been" if the copy has a visit there. It also brings back visits you deleted after making the copy.
-  - It says how many visits aren't in your last copy.
-- Delete your account and all your visits and photos, from inside the app.
+- "Save a copy" and "Restore from a copy" go once accounts have brought everything back on a second phone.
 
 ### Location
 
@@ -150,8 +157,8 @@ Change any of these by number.
 5. **Everything is private until you share it.**
 6. **View-only pages hide notes, prices and who you were with.**
 7. **Up to 10 people can add to a list.**
-8. **You need an account from the start,** so that nothing is lost with your phone.
-9. **Sign in with Apple only for now.** No passwords to handle. Anyone who adds to a list needs an iPhone in this version.
+8. **An account is optional but offered first.** It is what brings everything back on a new phone. Apple also expects an app that works without an account not to demand one.
+9. **Sign in with Apple or Google.** No passwords to handle. The owner asked for Google on 24 December 2026.
 10. **iPhone first.** The code will also support Android, but we won't test it yet.
 11. **The whole UK from day one.** Search covers what's near you or a town you choose, not the whole country by name. You can add a place by hand anywhere.
 12. **Our own copy of Overture Maps places, with the food hygiene register for gaps,** so search is quick and no provider can cut it off. See `docs/place-data.md` for the test.
