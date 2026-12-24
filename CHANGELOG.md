@@ -1,5 +1,11 @@
 # What's new in TasteDiary
 
+## 1.22.0 (2026-12-24)
+
+### New
+
+- Write to us from a form in Settings
+
 ## 1.21.0 (2026-12-24)
 
 ### New
