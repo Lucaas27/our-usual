@@ -4,25 +4,14 @@ import { bodyLimit } from "hono/body-limit";
 import { newSignInCode, readToken } from "./identity.ts";
 import type { Identity, Provider } from "./identity.ts";
 import { hashOf, newKey } from "./keys.ts";
+import { isJpeg, noStore, signedIn } from "./signed-in.ts";
+import type { SignedIn } from "./signed-in.ts";
 
-/** A phone that hasn't been used for this long has to sign in again. */
-const sessionLasts = 365 * 24 * 60 * 60;
-const aDay = 24 * 60 * 60;
 const longestName = 50;
 const largestPhoto = 1024 * 1024;
 
-export type SignedIn = {
-	Bindings: Cloudflare.Env;
-	Variables: { personId: string; keyHash: string };
-};
-
 export const accounts = new Hono<SignedIn>();
-
-// These are private, so no cache on the way may keep them.
-accounts.use(async (c, next) => {
-	await next();
-	c.header("Cache-Control", "no-store");
-});
+accounts.use(noStore);
 
 const smallBody = bodyLimit({
 	maxSize: 16 * 1024,
@@ -37,31 +26,6 @@ const notTooOften: MiddlewareHandler<SignedIn> = async (c, next) => {
 	if (!success) {
 		return c.json({ error: "too_many_tries" }, 429);
 	}
-	return next();
-};
-
-/** Lets a request through only with the key of a signed-in phone, and says whose it is. */
-export const signedIn: MiddlewareHandler<SignedIn> = async (c, next) => {
-	const key = /^Bearer ([\w-]{43})$/.exec(c.req.header("Authorization") ?? "")?.[1];
-	const keyHash = key && (await hashOf(key));
-	const session =
-		keyHash &&
-		(await c.env.DB.prepare(
-			`SELECT person_id AS personId, last_used_at <= unixepoch() - ?2 AS isStale
-			FROM sessions WHERE key_hash = ?1 AND last_used_at > unixepoch() - ?3`,
-		)
-			.bind(keyHash, aDay, sessionLasts)
-			.first<{ personId: string; isStale: number }>());
-	if (!keyHash || !session) {
-		return c.json({ error: "signed_out" }, 401);
-	}
-	if (session.isStale) {
-		await c.env.DB.prepare("UPDATE sessions SET last_used_at = unixepoch() WHERE key_hash = ?")
-			.bind(keyHash)
-			.run();
-	}
-	c.set("personId", session.personId);
-	c.set("keyHash", keyHash);
 	return next();
 };
 
@@ -236,8 +200,4 @@ function isProvider(value: unknown): value is Provider {
 function nameFrom({ name }: Body) {
 	const tidy = typeof name === "string" ? name.replaceAll(/\s+/g, " ").trim() : "";
 	return tidy.length <= longestName ? tidy : undefined;
-}
-
-function isJpeg(file: Uint8Array) {
-	return file[0] === 0xff && file[1] === 0xd8 && file[2] === 0xff;
 }

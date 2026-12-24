@@ -15,7 +15,7 @@ flowchart LR
 ## The three parts
 
 - **The app** does nearly all the work. It saves visits, searches places and draws the map.
-- **The server** hands out place files and looks after accounts. Its D1 database holds people, how they sign in and which phones are signed in. Visits aren't there yet.
+- **The server** hands out place files and looks after accounts. Its D1 database holds people, how they sign in, which phones are signed in, and each person's diary: one row for each visit or place to try. Photos are in a private bucket.
 - **The place-data job** turns Overture's data into small files, once a month.
 
 Each is its own npm project, and so is `release/`, which works out the app's version. The app and the job share one file, `app/src/squares.ts`, which defines the map squares and the layout of a place file.
