@@ -21,9 +21,18 @@ export function searchDiary(text: string, entries: Entry[], wants: Want[]) {
   if (words.length === 0) return { entries: [], wants: [] };
   return {
     entries: entries.filter(({ place, visit }) =>
-      hasAll(words, [place.name, place.kind, ...visit.dishes, ...visit.people, visit.note]),
+      hasAll(words, [
+        place.name,
+        place.kind,
+        place.address,
+        ...visit.dishes,
+        ...visit.people,
+        visit.note,
+      ]),
     ),
-    wants: wants.filter(({ name, kind, note }) => hasAll(words, [name, kind, note])),
+    wants: wants.filter(({ name, kind, address, note }) =>
+      hasAll(words, [name, kind, address, note]),
+    ),
   };
 }
 

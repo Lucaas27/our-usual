@@ -1,14 +1,20 @@
 import type { CameraRef } from "@maplibre/maplibre-react-native";
 import { useRouter } from "expo-router";
+import { Search } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { capital, dateName, type Kind, samePlace, usePlaces, useWants } from "../places";
+import type { Area } from "../areas";
+import { mapStart } from "../search-area";
+import type { Position } from "../squares";
 import { useTheme } from "../theme";
 import { type Bounds, savePlacesAround, type UkPlace, ukPlacesWithin } from "../uk-places";
 import { RimCredit } from "./base-map";
+import { Button } from "./button";
 import { KindFilter } from "./kind-filter";
 import { KindMark } from "./kind-mark";
+import { MapSearch } from "./map-search";
 import { MapSummary } from "./map-summary";
 import { hasPosition, isWithin, type Pinned, PlacesMap, showAll } from "./places-map";
 import { RimWithSeat, SideFact, StatusBarOverPicture } from "./rim";
@@ -22,6 +28,9 @@ export function DiaryMap() {
   const [tapped, setTapped] = useState<Pinned | UkPlace>();
   /** From the first tap on, the map no longer moves to you by itself. */
   const [isInUse, setIsInUse] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
+  /** The postcode searched for, until the next search. */
+  const [found, setFound] = useState<Area>();
   const [kind, setKind] = useState<Kind>();
   const camera = useRef<CameraRef>(null);
   const { colours } = useTheme();
@@ -40,11 +49,27 @@ export function DiaryMap() {
   // The best place in view, until you tap another. One you've since logged is among your own.
   const isTapped = (place: Pinned) =>
     tapped !== undefined && ("id" in tapped ? tapped.id === place.id : samePlace(tapped, place));
-  const other = others.find(
-    ({ overtureId }) => tapped && !("id" in tapped) && tapped.overtureId === overtureId,
-  );
-  const chosen = failed ? undefined : (inView.find(isTapped) ?? other ?? inView[0]);
+  const other = tapped && !("id" in tapped) ? tapped : undefined;
+  /** One found by searching may not be sure enough to be among the others. */
+  const isShown =
+    other &&
+    (others.some(({ overtureId }) => overtureId === other.overtureId) ||
+      (bounds !== undefined &&
+        isWithin(other, bounds) &&
+        (!kind || other.kind === kind) &&
+        !everyKind.some((mine) => samePlace(mine, other))));
+  const chosen = failed ? undefined : (inView.find(isTapped) ?? (isShown ? other : inView[0]));
   const last = chosen && "visits" in chosen ? chosen.visits[0] : undefined;
+  const goTo = ({ longitude, latitude }: Position, zoom: number) => {
+    setIsInUse(true);
+    const isNear = bounds && isWithin({ position: { longitude, latitude } }, bounds);
+    // Sliding across the country would only load maps that nobody looks at.
+    const duration = isNear ? 600 : 0;
+    camera.current?.easeTo({ center: [longitude, latitude], zoom, duration });
+  };
+  const middle = bounds
+    ? { longitude: (bounds[0] + bounds[2]) / 2, latitude: (bounds[1] + bounds[3]) / 2 }
+    : mapStart();
   const height = Math.max(260, window.height - insets.bottom - 370);
   const top = insets.top + 116;
   // A small phone has little map left between the buttons and the rim.
@@ -67,6 +92,7 @@ export function DiaryMap() {
             }}
             startAtYou={!isInUse}
             padding={padding}
+            found={found}
             onSettle={setBounds}
             onFailed={setFailed}
             camera={camera}
@@ -96,6 +122,40 @@ export function DiaryMap() {
       >
         <RimCredit height={height} onPress={() => router.push("/credits")} />
       </RimWithSeat>
+      <View style={{ position: "absolute", top: insets.top + 4, right: 16 }}>
+        <Button
+          label="Town or postcode"
+          icon={Search}
+          tone="card"
+          height={44}
+          maxFontSizeMultiplier={1.1}
+          style={{ paddingHorizontal: 15 }}
+          onPress={() => setIsSearching(true)}
+        />
+      </View>
+      {isSearching ? (
+        <MapSearch
+          near={middle}
+          onArea={(area) => {
+            setIsSearching(false);
+            setTapped(undefined);
+            setFound(area.isExact ? area : undefined);
+            goTo(area.position, area.zoom);
+          }}
+          onPlace={(place) => {
+            setIsSearching(false);
+            setFound(undefined);
+            if (!place.position) {
+              if ("id" in place) router.push({ pathname: "/place/[id]", params: { id: place.id } });
+              return;
+            }
+            if (kind && place.kind !== kind) setKind(undefined);
+            setTapped(place as Pinned | UkPlace);
+            goTo(place.position, 15);
+          }}
+          onClose={() => setIsSearching(false)}
+        />
+      ) : null}
       <KindFilter kind={kind} onKind={setKind} top={insets.top + 56} />
       <ScrollView
         contentContainerStyle={{

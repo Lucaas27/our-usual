@@ -10,7 +10,7 @@ Replaces "Maps go to where you are only when you tap", from 23 December 2026. Th
 - The app reads the phone's location only while a screen that uses it is open, and never saves it.
 - The app explains why in one line before the phone asks, and only on a screen where the answer helps.
 - Close up, the map shows the UK places around the part you look at. They come from our own server, as whole map squares, and it doesn't log which ones.
-- There is no address or town search. People choose an area by moving a map.
+- Finding a town or postcode is in [The phone finds towns and postcodes by itself](2026-12-24-the-phone-finds-towns-and-postcodes-by-itself.md), which replaced "There is no address or town search" the same day.
 
 ## Why
 

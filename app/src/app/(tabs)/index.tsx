@@ -93,12 +93,13 @@ export default function DiaryScreen() {
             backToTop();
           }}
         />
-        {isOverPicture ? (
-          <PictureButton label="Search" onPress={search}>
+        {/* The map has its own, for finding somewhere on it. */}
+        {view === "map" ? null : isOverPicture ? (
+          <PictureButton label="Search your diary" onPress={search}>
             <Search size={22} color={onPicture.ink} />
           </PictureButton>
         ) : (
-          <RoundButton label="Search" icon={Search} onPress={search} />
+          <RoundButton label="Search your diary" icon={Search} onPress={search} />
         )}
       </View>
     </View>

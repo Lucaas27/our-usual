@@ -7,6 +7,7 @@ import {
   type LngLatBounds,
   Marker,
 } from "@maplibre/maplibre-react-native";
+import { MapPin } from "lucide-react-native";
 import { type RefObject, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { type Kind, photosOf, type Place, type Want } from "../places";
@@ -93,6 +94,7 @@ export function PlacesMap({
   onFailed,
   startAtYou,
   padding,
+  found,
   camera,
 }: {
   places: Pinned[];
@@ -104,6 +106,8 @@ export function PlacesMap({
   onSettle: (bounds: LngLatBounds) => void;
   onFailed: (failed: boolean) => void;
   startAtYou: boolean;
+  /** The postcode you searched for. */
+  found?: { name: string; position: Position };
   /** Keeps pins and their names clear of the edges, the buttons and the rim. */
   padding: Padding;
   camera: RefObject<CameraRef | null>;
@@ -165,17 +169,18 @@ export function PlacesMap({
       </GeoJSONSource>
       <GeoJSONSource
         id="names"
-        data={pointsAt(named, (place) => ({
+        data={pointsAt([...(found ? [found] : []), ...named], (place) => ({
           position: place.position,
           name: place.name,
-          isChosen: isChosen(place),
+          isChosen: place === chosen,
+          isFound: place === found,
         }))}
       >
         <Layer
           id="names"
           type="symbol"
           layout={{
-            "symbol-sort-key": ["case", ["get", "isChosen"], 0, 1],
+            "symbol-sort-key": ["case", ["any", ["get", "isChosen"], ["get", "isFound"]], 0, 1],
             "text-field": ["get", "name"],
             "text-font": ["Noto Sans Bold"],
             "text-size": 13,
@@ -186,6 +191,8 @@ export function PlacesMap({
               "case",
               ["get", "isChosen"],
               ["literal", [0, 3]],
+              ["get", "isFound"],
+              ["literal", [0, 0.4]],
               ["literal", [0, 1.9]],
             ],
           }}
@@ -214,6 +221,20 @@ export function PlacesMap({
           </Marker>
         );
       })}
+      {found ? (
+        <Marker id="found" lngLat={centreOf(found.position)} anchor="bottom" style={{ zIndex: 3 }}>
+          <View
+            accessible
+            accessibilityLabel={`${found.name}, the postcode you searched for`}
+            style={{ alignItems: "center" }}
+          >
+            <View style={[styles.found, { backgroundColor: colours.ink }]}>
+              <MapPin size={22} color={colours.background} strokeWidth={2.3} />
+            </View>
+            <View style={{ width: 3, height: 10, backgroundColor: colours.ink }} />
+          </View>
+        </Marker>
+      ) : null}
       {chosen && !("id" in chosen) ? (
         <Marker
           key={chosen.overtureId}
@@ -255,6 +276,13 @@ function Pin({ place, isChosen }: { place: Pinned; isChosen: boolean }) {
 
 const styles = StyleSheet.create({
   pin: { borderRadius: 35, boxShadow: "0 3px 12px rgba(8, 11, 20, 0.4)" },
+  found: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   photo: { padding: 4, borderRadius: 35 },
   score: {
     width: 42,

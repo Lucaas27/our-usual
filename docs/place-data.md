@@ -35,6 +35,30 @@ Browsing public lists needs a list of UK towns to choose from. `app/src/towns.js
 
 To bring it up to date, about once a year, download `cities500.zip` and `admin2Codes.txt` from `https://download.geonames.org/export/dump/` into a folder, unzip the first, then run `node src/towns.ts <folder>` in `place-data/`.
 
+## Postcodes and smaller areas
+
+The diary's map can go to a town, a smaller area or a postcode. `place-data/src/areas.ts` makes the files, which come with the app:
+
+| File | What | From |
+|---|---|---|
+| `app/assets/postcodes.bin` | 1.7 million postcodes, packed as `app/src/postcode-pack.ts` explains | GeoNames |
+| `app/src/postcode-districts.json` | The middle of each first half, such as M4 | GeoNames |
+| `app/src/small-areas.json` | About 24,000 suburbs and villages that aren't in `towns.json` | OS Open Names |
+
+GeoNames' postcodes have the same licence as its towns, and hold Royal Mail data. OS Open Names is under the [Open Government Licence](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). Both allow commercial use. The credits page must show these lines, with the year of the data:
+
+- "Contains OS data © Crown Copyright and database rights 2026."
+- "Contains Royal Mail data © Royal Mail copyright and database right 2026."
+
+Never add Northern Ireland's full postcodes, which start with BT: using them in a business needs a licence from Land and Property Services. The job leaves them out, and those of Jersey, Guernsey and the Isle of Man.
+
+To bring them up to date, about once a year, unzip these into a folder each:
+
+- `GB_full.csv.zip` and `GB.zip` from `https://download.geonames.org/export/zip/`.
+- OS Open Names, as CSV, from `https://osdatahub.os.uk/downloads/open/OpenNames`.
+
+Then run `node src/areas.ts <GB_full.txt> <GB.txt> <the Data folder of Open Names>` in `place-data/`, and change the years in the credits.
+
 # Test results
 
 Tested on 23 December 2026, using Overture's 16 December release, that day's food hygiene register and OpenStreetMap extracts. OpenStreetMap was used as the independent check: how many of its food and drink places does each source also have?

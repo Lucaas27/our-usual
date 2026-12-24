@@ -205,7 +205,7 @@ export function finder(text: string) {
 }
 
 /** Close enough over a few kilometres, and much quicker than the exact sum. */
-function metresBetween(a: Position, b: Position) {
+export function metresBetween(a: Position, b: Position) {
   const metresPerDegree = 111_195;
   const squeeze = Math.cos((a.latitude * Math.PI) / 180);
   return Math.hypot(

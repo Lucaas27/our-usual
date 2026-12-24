@@ -19,7 +19,7 @@ export type Town = [
 ];
 
 /** "City and Borough of Salford" is only "Salford" to anyone who lives there. */
-const plainCounty = (name: string) =>
+export const plainCounty = (name: string) =>
   name
     .replace(/^(the )?((royal|metropolitan|city|borough|county|district|and|&) )+of /i, "")
     .replace(/ (city|county borough)$/i, "");
