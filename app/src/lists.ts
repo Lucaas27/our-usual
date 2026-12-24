@@ -1,0 +1,309 @@
+import { randomUUID } from "expo-crypto";
+import { useSyncExternalStore } from "react";
+import { AccountProblem, call, readAccount, whenAccountChanges } from "./account";
+import { db } from "./db";
+import { isListOf, isPlace, isRecord, isVisit, type SavedPlace, type SavedVisit } from "./records";
+import { serverAddress } from "./server";
+
+// Lists live on the server, which decides who sees what. This file asks for them, and keeps the last
+// answer so that they can be read without signal. Changing one needs signal, except for which lists
+// a visit is in: that is part of the visit, and travels with it.
+
+export type Audience = "me" | "people";
+export type Member = {
+  id: string;
+  /** Someone who hasn't chosen a name yet is "Someone". */
+  name: string;
+  /** Changes when the photo does. */
+  photo: string | null;
+  /** False for someone who was asked and hasn't answered. Only the owner sees them. */
+  joined: boolean;
+};
+export type SharedList = {
+  id: string;
+  name: string;
+  audience: Audience;
+  ownerId: string;
+  /** How much the others added since this person last looked. */
+  news: number;
+  people: Member[];
+};
+export type Invitation = { id: string; name: string; from: string };
+type Lists = { lists: SharedList[]; invitations: Invitation[] };
+
+export const reactions = { yum: "😋", fire: "🔥", laugh: "😂", eyes: "👀" } as const;
+export type Reaction = keyof typeof reactions;
+
+/** Something in a list, as its author shares it. It never has a note, a price or who was there. */
+export type SharedEntry = {
+  id: string;
+  personId: string;
+  /** In whole seconds since 1970, like every time here. */
+  addedAt: number;
+  place: Omit<SavedPlace, "id" | "createdAt">;
+  /** Missing for a place to try. */
+  visit?: Pick<SavedVisit, "visitedOn" | "score" | "wouldGoBack" | "dishes" | "photos">;
+  comments: { id: string; personId: string; words: string; at: number }[];
+  reactions: { personId: string; reaction: Reaction; at: number }[];
+};
+export type ListContent = {
+  entries: SharedEntry[];
+  /** When the server answered. Give it to `markSeen`. */
+  asOf: number;
+};
+
+const nothing: Lists = { lists: [], invitations: [] };
+let known = new Map<string, unknown>();
+let owner = readAccount()?.profile.id;
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+// Someone else's lists must never be left for the next person.
+whenAccountChanges(() => {
+  const now = readAccount()?.profile.id;
+  if (now === owner) return;
+  owner = now;
+  known = new Map();
+  db.runSync("DELETE FROM answers");
+  for (const listener of listeners) listener();
+});
+
+/** The last answer from this address. The same object until there is a new one. */
+function recall<T>(path: string): T | undefined {
+  if (!known.has(path)) {
+    const [row] = db.getAllSync<{ body: string }>("SELECT body FROM answers WHERE path = ?", [
+      path,
+    ]);
+    known.set(path, row && JSON.parse(row.body));
+  }
+  return known.get(path) as T | undefined;
+}
+
+function keep(path: string, answer: unknown) {
+  known.set(path, answer);
+  db.runSync("INSERT OR REPLACE INTO answers (path, body) VALUES (?, ?)", [
+    path,
+    JSON.stringify(answer),
+  ]);
+  for (const listener of listeners) listener();
+}
+
+function forget(path: string) {
+  known.delete(path);
+  db.runSync("DELETE FROM answers WHERE path = ?", [path]);
+}
+
+/** Asks as whoever is signed in now, and gives up if that changes before the answer comes. */
+async function ask(method: string, path: string, body?: object) {
+  const key = readAccount()?.key;
+  if (!key) throw new AccountProblem("Sign in to share lists.");
+  const answer = await call(method, path, body);
+  if (readAccount()?.key !== key) throw new AccountProblem("You’ve been signed out.");
+  return answer;
+}
+
+const contentPath = (listId: string) => `/lists/${listId}/entries`;
+
+export const readLists = () => recall<Lists>("/lists") ?? nothing;
+export const useLists = () => useSyncExternalStore(subscribe, readLists);
+
+export async function refreshLists() {
+  const answer = listsFrom(await ask("GET", "/lists"));
+  // One that was deleted, or that this person was taken out of, goes from the phone too.
+  for (const { id } of readLists().lists) {
+    if (!answer.lists.some((list) => list.id === id)) forget(contentPath(id));
+  }
+  keep("/lists", answer);
+}
+
+/** Makes a list, or changes one. Ask `newListId` once for each new list, so that a second try after a lost answer doesn't make two. */
+export async function saveList(list: { id: string; name: string; audience: Audience }) {
+  await ask("PUT", `/lists/${list.id}`, { name: list.name, audience: list.audience });
+  await refreshLists();
+}
+export const newListId = () => randomUUID();
+
+export async function deleteList(listId: string) {
+  await ask("DELETE", `/lists/${listId}`);
+  await refreshLists();
+}
+
+/** A link that lets one person in, once, within 14 days. */
+export async function makeLink(listId: string) {
+  const { code } = (await ask("POST", `/lists/${listId}/links`)) as { code: string };
+  // After a #, so that apps that fetch a link to show a preview never send us the code.
+  return `${serverAddress}/join#${code}`;
+}
+
+/** People from the other lists this person can open, who can be asked without a link. */
+export function peopleYouKnow(listId: string, { lists } = readLists()) {
+  const me = readAccount()?.profile.id;
+  const here = lists.find(({ id }) => id === listId)?.people ?? [];
+  const others = new Map<string, Member>();
+  for (const { people } of lists) {
+    for (const person of people) {
+      const isHere = here.some(({ id }) => id === person.id);
+      if (person.joined && person.id !== me && !isHere) others.set(person.id, person);
+    }
+  }
+  return [...others.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function askToJoin(listId: string, personId: string) {
+  await ask("PUT", `/lists/${listId}/people/${personId}`);
+  await refreshLists();
+}
+
+/** Removes someone, or leaves the list, or says no to an invitation. */
+export async function takeOut(listId: string, personId: string) {
+  await ask("DELETE", `/lists/${listId}/people/${personId}`);
+  await refreshLists();
+}
+
+/** Says yes to being asked. */
+export async function acceptInvitation(listId: string) {
+  await ask("POST", `/lists/${listId}/join`);
+  await refreshLists();
+}
+
+/** Who a link is from. Works before signing in. */
+export async function lookAtLink(code: string) {
+  const { name, from } = (await call("GET", `/invitations/${encodeURIComponent(code)}`)) as {
+    name: string;
+    from: string | null;
+  };
+  return { name, from: from ?? "Someone" };
+}
+
+/** Uses a link, and gives the ID of the list it opened. */
+export async function joinByLink(code: string) {
+  const { id } = (await ask("POST", `/invitations/${encodeURIComponent(code)}/join`)) as {
+    id: string;
+  };
+  await refreshLists();
+  return id;
+}
+
+/** What is in a list, as this phone last heard. Undefined if it never has. */
+export const useListContent = (listId: string) =>
+  useSyncExternalStore(subscribe, () => recall<ListContent>(contentPath(listId)));
+
+export async function refreshListContent(listId: string) {
+  const entries: SharedEntry[] = [];
+  let asOf: number | undefined;
+  for (let after = ""; ;) {
+    const page = (await ask("GET", `${contentPath(listId)}${after}`)) as {
+      entries: RawEntry[];
+      more: boolean;
+      asOf: number;
+    };
+    // The first page's time, because something could be added while the others are on their way.
+    asOf ??= page.asOf;
+    entries.push(...page.entries.flatMap((entry) => entryFrom(entry) ?? []));
+    const last = page.entries.at(-1);
+    if (!page.more || !last) break;
+    after = `?person=${encodeURIComponent(last.personId)}&after=${encodeURIComponent(last.id)}`;
+  }
+  keep(contentPath(listId), { entries, asOf });
+}
+
+/** Says that this person has seen everything up to then. */
+export async function markSeen(listId: string, asOf: number) {
+  await ask("PUT", `/lists/${listId}/seen`, { at: asOf });
+  await refreshLists();
+}
+
+type EntryAt = { listId: string; personId: string; id: string };
+const entryPath = ({ listId, personId, id }: EntryAt) =>
+  `/lists/${listId}/people/${personId}/entries/${encodeURIComponent(id)}`;
+
+/** The list's owner takes something out. It stays in its author's diary. */
+export async function takeOutEntry(entry: EntryAt) {
+  await ask("DELETE", entryPath(entry));
+  await refreshListContent(entry.listId);
+}
+
+/** Give the same `commentId` when trying again, so that it isn't said twice. */
+export async function comment(entry: EntryAt, commentId: string, words: string) {
+  await ask("PUT", `${entryPath(entry)}/comments/${commentId}`, { words });
+  await refreshListContent(entry.listId);
+}
+export const newCommentId = () => randomUUID();
+
+export async function deleteComment(listId: string, commentId: string) {
+  await ask("DELETE", `/lists/${listId}/comments/${commentId}`);
+  await refreshListContent(listId);
+}
+
+export async function react(entry: EntryAt, reaction: Reaction, isOn: boolean) {
+  await ask(isOn ? "PUT" : "DELETE", `${entryPath(entry)}/reactions/${reaction}`);
+  await refreshListContent(entry.listId);
+}
+
+/** For an `Image`. The server gives a photo only to someone who may see it, so it needs the key. */
+const fromServer = (path: string) => ({
+  uri: `${serverAddress}${path}`,
+  headers: { Authorization: `Bearer ${readAccount()?.key ?? ""}` },
+});
+export const facePhoto = ({ id, photo }: Pick<Member, "id" | "photo">) =>
+  photo ? fromServer(`/people/${id}/photo?v=${photo}`) : undefined;
+export const entryPhoto = ({ listId, personId, id }: EntryAt, photo: string) =>
+  fromServer(`/lists/${listId}/people/${personId}/visits/${id}/photos/${photo}`);
+
+type RawEntry = {
+  id: string;
+  personId: string;
+  addedAt: number;
+  kind: string;
+  body: unknown;
+  comments: SharedEntry["comments"];
+  reactions: { personId: string; reaction: string; at: number }[];
+};
+
+/** Someone else's phone wrote what is in here, so it is checked like anything from outside. */
+function entryFrom({ body, kind, ...raw }: RawEntry): SharedEntry | undefined {
+  if (!isRecord(body) || !isRecord(body.place)) return undefined;
+  // The server leaves these out, and the checks for a diary expect them.
+  const place = { ...body.place, id: "shared", createdAt: "shared" };
+  if (!isPlace(place)) return undefined;
+  const { id: _, createdAt: __, ...shared } = place;
+  const entry = {
+    id: raw.id,
+    personId: raw.personId,
+    addedAt: raw.addedAt,
+    place: shared,
+    comments: raw.comments,
+    // A later version of the app may have more kinds.
+    reactions: raw.reactions.filter((one): one is SharedEntry["reactions"][number] =>
+      Object.hasOwn(reactions, one.reaction),
+    ),
+  };
+  if (kind === "want") return entry;
+  const visit = { ...body, id: raw.id, placeId: "shared", people: [], createdAt: "shared" };
+  if (kind !== "visit" || !isVisit(visit)) return undefined;
+  const { visitedOn, score, wouldGoBack, dishes, photos } = visit;
+  return { ...entry, visit: { visitedOn, score, wouldGoBack, dishes, photos } };
+}
+
+function listsFrom(answer: unknown): Lists {
+  if (!isRecord(answer) || !isListOf(answer.lists, isRecord)) {
+    throw new Error("The server's lists can't be read");
+  }
+  const named = <T extends { name: string | null }>(one: T) => ({
+    ...one,
+    name: one.name ?? "Someone",
+  });
+  const { lists, invitations } = answer as {
+    lists: (Omit<SharedList, "people"> & {
+      people: (Omit<Member, "name"> & { name: string | null })[];
+    })[];
+    invitations: (Omit<Invitation, "from"> & { from: string | null })[];
+  };
+  return {
+    lists: lists.map((list) => ({ ...list, people: list.people.map(named) })),
+    invitations: invitations.map(({ from, ...one }) => ({ ...one, from: from ?? "Someone" })),
+  };
+}

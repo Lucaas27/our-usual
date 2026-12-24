@@ -191,6 +191,12 @@ const words: Record<string, string> = {
   too_many_tries: "That was a lot of tries. Wait a minute, then try again.",
   too_large: "That photo is too large. Try another.",
   not_a_photo: "That photo couldn’t be read. Try another.",
+  list_full: "This list is full. It has room for ten people.",
+  list_private: "Only you can see this list. Let people in before you invite them.",
+  no_list: "This list isn’t there any more, or you’re no longer in it.",
+  no_invitation: "This invitation has been used or has run out. Ask for a new one.",
+  no_entry: "This isn’t in the list any more.",
+  no_comment: "This comment isn’t there any more.",
 };
 
 export async function call(method: string, path: string, body?: object): Promise<unknown> {

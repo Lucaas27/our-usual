@@ -71,6 +71,8 @@ The server can keep lists and who is in them. The app doesn't show them yet.
 7. Comments and reactions belong to one visit in one list. They go when the visit leaves the list, or when whoever wrote them does.
 8. The server counts what others added since someone last looked. The phone sends back the time it got with the list, so nothing added in between is missed.
 
+9. The phone keeps the server's last answers in its `answers` table, so lists can be read without signal. `app/src/lists.ts` is the only file that asks. Another account on the same phone starts with none.
+
 `mayOpen` in `server/src/lists.ts` is the one rule for who can open a list.
 
 ## Deleting an account
