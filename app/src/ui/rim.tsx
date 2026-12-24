@@ -76,21 +76,31 @@ export function RimWithSeat({
   seat,
   left,
   right,
+  seatWidth = seatSize,
   ...rim
-}: RimProps & { seat?: ReactNode; left?: ReactNode; right?: ReactNode }) {
+}: RimProps & {
+  seat?: ReactNode;
+  left?: ReactNode;
+  right?: ReactNode;
+  /** For more than one cup, which may also be tapped. */
+  seatWidth?: number;
+}) {
   const { colours } = useTheme();
   return (
     <View>
       <Rim {...rim} />
       <View style={styles.sides}>
         <View style={{ flex: 1, alignItems: "flex-start" }}>{left}</View>
-        <View style={{ width: seatSize }} />
+        <View style={{ width: seatWidth }} />
         <View style={{ flex: 1, alignItems: "flex-end" }}>{right}</View>
       </View>
       {seat ? (
         <View
-          pointerEvents="none"
-          style={[styles.seat, { top: rim.height - 5, backgroundColor: colours.background }]}
+          pointerEvents={seatWidth > seatSize ? "box-none" : "none"}
+          style={[
+            styles.seat,
+            { top: rim.height - 5, width: seatWidth, backgroundColor: colours.background },
+          ]}
         >
           {seat}
         </View>
@@ -230,7 +240,6 @@ const styles = StyleSheet.create({
   seat: {
     position: "absolute",
     alignSelf: "center",
-    width: seatSize,
     height: seatSize,
     borderRadius: seatSize / 2,
     alignItems: "center",
