@@ -29,7 +29,7 @@ TasteDiary is an iPhone-first app for logging the places you eat and drink. `doc
 - CI never creates Cloudflare resources. Create a new database or bucket by hand first, then add its name and ID to `cloudflare.config.ts`.
 - `app/ios` and `app/android` are generated and ignored by git. Change `app.json` instead.
 - `server/migrations/` holds the server's database steps. A push to `main` runs new ones just before the new code, so they must also suit the old code. Never edit one that has shipped.
-- Set `EXPO_PUBLIC_SERVER` to the test server's address when running the app, so that trying accounts doesn't fill the live database.
+- The app uses the test server in development and the live one in TestFlight builds. `EXPO_PUBLIC_SERVER` names another, such as one on this Mac. See `app/src/server.ts`.
 - `app/src/db.ts` holds the phone's database steps. Add new ones to the end; never edit one that has shipped.
 - Tests run the phone's SQL on Node's SQLite, so only a simulated iPhone proves the real one.
 - Add app libraries with `npx expo install`, which picks the version that fits this Expo release.
