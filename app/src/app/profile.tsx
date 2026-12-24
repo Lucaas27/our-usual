@@ -5,7 +5,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { connect, profilePhotoUri, useProfile } from "../account";
 import { useCopyStatus } from "../backup";
-import { type Status, useStatus } from "../outbox";
+import { hasAccountHere, type Status, useStatus } from "../outbox";
 import { countOf } from "../places";
 import type { Provider } from "../sign-in";
 import { isAllSaved, signOutAndClear, sync } from "../sync";
@@ -106,9 +106,11 @@ export default function ProfileScreen() {
                 />
               ))
             : null}
-          <Row label="Save or restore a copy" onPress={() => router.push("/data")}>
-            <ChevronRight size={20} color={colours.muted} />
-          </Row>
+          {profile || hasAccountHere() ? null : (
+            <Row label="Save or restore a copy" onPress={() => router.push("/data")}>
+              <ChevronRight size={20} color={colours.muted} />
+            </Row>
+          )}
           {profile ? <Row label="Sign out" disabled={busy} onPress={askToSignOut} /> : null}
         </View>
       </ScrollView>

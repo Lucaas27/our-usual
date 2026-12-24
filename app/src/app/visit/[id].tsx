@@ -48,7 +48,7 @@ function EditVisit({ place, visit, onClose }: { place: Place; visit: Visit; onCl
       changeVisit(visit.id, {
         ...draft.details,
         score: draft.score,
-        keptPhotos: visit.photos.filter((name) => photos.includes(photoUri(name))),
+        removedPhotos: visit.photos.filter((name) => !photos.includes(photoUri(name))),
         newPhotos: photos.filter((uri) => !before.includes(uri)),
       });
     } catch (error) {

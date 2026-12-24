@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { Platform, Share } from "react-native";
 import { db } from "./db";
 import { clearCopies, copiesFolder, deletePhoto, photoUri, writePhoto } from "./photos";
-import { hasAccountHere, noteChange, sendPhotos, takeOffWants, timeOf, wantKey } from "./outbox";
+import { noteChange, sendPhotos, takeOffWants, timeOf, wantKey } from "./outbox";
 import { newId, reloadPlaces, today, usePlaces, useWants } from "./places";
 import {
   insertRecord,
@@ -177,9 +177,8 @@ const isJpeg = (bytes: Uint8Array) => bytes[0] === 0xff && bytes[1] === 0xd8;
 function addRows(copy: Copy, visits: SavedVisit[]) {
   let wants = 0;
   let moved = 0;
-  // With an account, asking for a visit back counts as a change made now. Without one, it's as old
-  // as the visit, so that an account signed in to later keeps anything newer.
-  const now = hasAccountHere() ? Date.now() : undefined;
+  // A visit from a copy counts as old as the visit itself, so that an account signed in to later
+  // keeps anything newer. With an account already here, the app doesn't offer this.
   db.withTransactionSync(() => {
     const saved = new Map(copy.places.map((place) => [place.id, place]));
     const { find, findOrAdd } = placeFinder();
@@ -187,7 +186,7 @@ function addRows(copy: Copy, visits: SavedVisit[]) {
       const placeId = findOrAdd(saved.get(visit.placeId)!);
       // The same as logging a visit: somewhere you've been is no longer somewhere to try.
       if (takeOffWants(placeId)) moved += 1;
-      const changedAt = noteChange("visit", visit.id, { at: now ?? timeOf(visit.createdAt) });
+      const changedAt = noteChange("visit", visit.id, { at: timeOf(visit.createdAt) });
       insertRecord(visit, placeId, { changedAt, inCopy: true });
       sendPhotos(visit.photos);
     }
@@ -209,7 +208,7 @@ function addRows(copy: Copy, visits: SavedVisit[]) {
         placeId,
         want.note ?? null,
         want.createdAt,
-        noteChange("want", wantKey(place), { at: now ?? timeOf(want.createdAt) }),
+        noteChange("want", wantKey(place), { at: timeOf(want.createdAt) }),
       ]);
       wants += 1;
     }

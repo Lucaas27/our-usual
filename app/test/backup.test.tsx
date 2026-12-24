@@ -117,7 +117,7 @@ it("adds only what's missing, and changes nothing that's here", async () => {
   const { bytes } = await save();
   expect(await restore(bytes)).toEqual({ visits: 0, wants: 0, moved: 0, lostPhotos: 0 });
   const id = db.getAllSync<{ id: string }>("SELECT id FROM visits WHERE score = 4")[0]!.id;
-  changeVisit(id, { score: 5, visitedOn: "2026-01-03", keptPhotos: [], newPhotos: [] });
+  changeVisit(id, { score: 5, visitedOn: "2026-01-03", removedPhotos: [], newPhotos: [] });
   deleteVisit(db.getAllSync<{ id: string }>("SELECT id FROM visits WHERE score > 9")[0]!.id);
   expect(await restore(bytes)).toEqual({ visits: 1, wants: 0, moved: 0, lostPhotos: 0 });
   expect(db.getAllSync("SELECT score FROM visits ORDER BY score")).toEqual([
@@ -145,7 +145,7 @@ it("knows which visits a lost phone would lose", async () => {
   expect(waiting()).toBe(2);
   const { bytes } = await save();
   expect(waiting()).toBe(0);
-  changeVisit(visitId(), { score: 3, keptPhotos: [], newPhotos: [] });
+  changeVisit(visitId(), { score: 3, removedPhotos: [], newPhotos: [] });
   saveVisit({ place: cafe, score: 7 });
   expect(waiting()).toBe(2);
   erase();
@@ -166,7 +166,7 @@ it("still saves and restores a visit when one of its photos is gone", async () =
 it("doesn't call a visit copied when it changed while the copy was being made", async () => {
   logSome();
   jest.spyOn(Share, "share").mockImplementation(async () => {
-    changeVisit(visitId(), { score: 3, keptPhotos: [], newPhotos: [] });
+    changeVisit(visitId(), { score: 3, removedPhotos: [], newPhotos: [] });
     return { action: "sharedAction" } as never;
   });
   await saveCopy();

@@ -119,6 +119,12 @@ function settleIn(personId: string) {
   const here = accountHere();
   if (here?.personId === personId) return;
   db.withTransactionSync(() => {
+    // What was deleted before is no reason to delete it from this account.
+    const kept = new Set(readRecords().visits.map(({ id }) => id));
+    for (const { key } of readWantRows()) kept.add(key);
+    for (const { id } of db.getAllSync<{ id: string }>("SELECT id FROM unsent")) {
+      if (!kept.has(id)) db.runSync("DELETE FROM unsent WHERE id = ?", [id]);
+    }
     if (here) {
       // What was sent to the last account must be sent again to this one.
       db.runSync(
@@ -214,14 +220,17 @@ async function fetchChanges(check: () => void) {
 /** Makes one change from the account here too. Gives the names of photos that are no longer used. */
 function apply(change: Change): string[] {
   const { id, changedAt } = change;
+  // A deleted visit stays deleted, whatever was done to it here since.
+  const isFinal = change.kind === "visit" && change.body === null;
   const [mine] = db.getAllSync<{ changed_at: number }>(
     "SELECT changed_at FROM unsent WHERE id = ?",
     [id],
   );
   // Ours is later, and will replace the account's.
-  if (mine && mine.changed_at > changedAt) return [];
+  if (mine && mine.changed_at > changedAt && !isFinal) return [];
   const gone = change.kind === "visit" ? applyVisit(change) : applyWant(change);
-  if (gone) db.runSync("DELETE FROM unsent WHERE id = ? AND changed_at <= ?", [id, changedAt]);
+  if (gone && isFinal) db.runSync("DELETE FROM unsent WHERE id = ?", [id]);
+  else if (gone) db.runSync("DELETE FROM unsent WHERE id = ? AND changed_at <= ?", [id, changedAt]);
   else console.error("Couldn't read from the account", id);
   return gone ?? [];
 }
@@ -249,23 +258,27 @@ function applyVisit({ id, changedAt, body }: Change): string[] | undefined {
 function applyWant({ id, changedAt, body }: Change): string[] | undefined {
   const want = readWant(body);
   if (want === undefined) return undefined;
-  const { find, findOrAdd } = placeFinder();
   const old = readWantRows().find(({ key }) => key === id);
   if (old) db.runSync("DELETE FROM wants WHERE place_id = ?", [old.place_id]);
   if (want) {
-    const known = find(want.place);
-    const isTaken =
+    const known = placeFinder().find(want.place);
+    const twin = readWantRows().find(({ place_id }) => place_id === known);
+    const isVisited =
       known !== undefined &&
-      db.getAllSync(
-        "SELECT place_id FROM visits WHERE place_id = ?1 UNION SELECT place_id FROM wants WHERE place_id = ?1",
-        [known],
-      ).length > 0;
-    if (isTaken) {
-      // Been there already, so the account's list needs correcting too.
+      db.getAllSync("SELECT id FROM visits WHERE place_id = ? LIMIT 1", [known]).length > 0;
+    // Two phones can spell a place differently, which makes two keys. Both phones must keep the
+    // same one, or each would delete the other's. The higher key has more details, if either has.
+    if (isVisited || (twin && twin.key > id)) {
+      // The account's list needs correcting too.
       noteChange("want", id, { after: changedAt });
     } else {
+      if (twin) {
+        takeOffWants(twin.place_id);
+        // So that the place is added again with the spelling that the key was made from.
+        removeUnusedPlaces();
+      }
       db.runSync("INSERT INTO wants (place_id, note, created_at, changed_at) VALUES (?, ?, ?, ?)", [
-        findOrAdd(want.place),
+        placeFinder().findOrAdd(want.place),
         want.note ?? null,
         want.createdAt,
         changedAt,
@@ -310,8 +323,10 @@ async function sendPhotoFiles(check: () => void) {
         console.error("The account refused a photo", photo.file);
         continue;
       }
-      // A 404 means that the visit was changed or deleted meanwhile, and no longer has it.
-      if (!response.ok && response.status !== 404) await failed();
+      // The account doesn't have the visit with this photo yet, as when it was logged a moment ago.
+      // If the visit has lost the photo instead, the photo leaves this list with it.
+      if (response.status === 404) continue;
+      if (!response.ok) await failed();
     }
     finishJob(photo.file);
     refreshStatus();
@@ -337,8 +352,9 @@ async function fetchPhotoFiles(check: () => void) {
 
 /** Takes the diary off this phone and leaves it in the account. */
 export async function signOutAndClear() {
-  await signOut();
-  // Whatever is on its way now finds that nobody is signed in, and stops.
+  // Whatever is on its way finds that nobody is signed in, and stops. The diary goes without waiting
+  // for the server, so that it can't be left behind for the next person, or take a new visit with it.
+  const leaving = signOut();
   clearTimeout(timer);
   db.withTransactionSync(() => {
     for (const table of [
@@ -355,6 +371,7 @@ export async function signOutAndClear() {
   });
   clearLeftoverPhotos();
   reloadPlaces();
+  await leaving;
 }
 
 /** Nothing would be lost if this phone were. */

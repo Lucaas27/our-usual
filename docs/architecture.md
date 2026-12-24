@@ -51,12 +51,14 @@ The code is in `app/src/sign-in.ts` and `app/src/account.ts`, and in `server/src
 1. Everything logged, changed or deleted is noted in the `unsent` table in the same step, signed in or not. That way, signing in later sends it all.
 2. When someone is signed in, the app sends what is in `unsent`, asks for what is new, then sends and fetches photos. It does this a second after a change, on opening, and again after a wait if it fails.
 3. A row leaves `unsent` only once the server has it. If it changed again meanwhile, it stays.
-4. Each visit or place to try is one row on the server, with its place inside. The change with the latest time is kept. A phone always gives a change a later time than the one it replaces, even if its clock is slow.
+4. Each visit or place to try is one row on the server, with its place inside. The change with the latest time is kept. A phone always gives a change a later time than the one it replaces, even if its clock is slow. A deleted visit stays deleted, even if another phone changes it later.
 5. Signing out removes the diary from the phone. If the account signs the phone out, the diary stays.
 
 The lists are in `app/src/outbox.ts`, the sending is in `app/src/sync.ts`, and the server's part is in `server/src/diary.ts`.
 
 ## Saving and restoring a copy
+
+Offered only on a phone that has no account.
 
 1. "Save a copy" writes everything into one zip, `tastediary.json` and the photos, then opens the share sheet. The zip is deleted the next time the app starts.
 2. "Restore from a copy" checks the whole list, then adds the visits and places to try that are missing, all in one step.
