@@ -1,4 +1,4 @@
-import { db } from "./db";
+import { db, fromLists, mostLists, toLists } from "./db";
 import { maxPhotos } from "./photos";
 import { type Kind, kinds, samePlace } from "./places";
 
@@ -23,9 +23,11 @@ export type SavedVisit = {
   dishes: string[];
   people: string[];
   photos: string[];
+  /** The IDs of the lists it is in. Missing from what was saved before there were any: in none. */
+  lists?: string[];
   createdAt: string;
 };
-export type SavedWant = { placeId: string; note?: string; createdAt: string };
+export type SavedWant = { placeId: string; note?: string; lists?: string[]; createdAt: string };
 /** Everything on this phone, as it is written in an account. */
 export function readRecords() {
   const inOrder = (table: string, column: string) => {
@@ -73,6 +75,7 @@ export function readRecords() {
         would_go_back: number | null;
         price_pence: number | null;
         note: string | null;
+        lists: string;
         created_at: string;
       }>("SELECT * FROM visits ORDER BY rowid")
       .map((row): SavedVisit => ({
@@ -86,15 +89,17 @@ export function readRecords() {
         dishes: dishes(row.id),
         people: people(row.id),
         photos: photos(row.id),
+        lists: toLists(row.lists),
         createdAt: row.created_at,
       })),
     wants: db
-      .getAllSync<{ place_id: string; note: string | null; created_at: string }>(
+      .getAllSync<{ place_id: string; note: string | null; lists: string; created_at: string }>(
         "SELECT * FROM wants ORDER BY rowid",
       )
       .map((row): SavedWant => ({
         placeId: row.place_id,
         note: row.note ?? undefined,
+        lists: toLists(row.lists),
         createdAt: row.created_at,
       })),
   };
@@ -154,8 +159,9 @@ export function insertRecord(
 ) {
   db.runSync(
     `INSERT INTO visits
-       (id, place_id, visited_on, score, would_go_back, price_pence, note, created_at, changed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, place_id, visited_on, score, would_go_back, price_pence, note, lists, created_at,
+        changed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       visit.id,
       placeId,
@@ -164,6 +170,7 @@ export function insertRecord(
       visit.wouldGoBack === undefined ? null : Number(visit.wouldGoBack),
       visit.pricePence ?? null,
       visit.note ?? null,
+      fromLists(visit.lists),
       visit.createdAt,
       changedAt,
     ],
@@ -200,6 +207,10 @@ const isDay = (value: unknown): value is string => {
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
 };
+// What the server takes, so that nothing it kept is refused here.
+const isLists = (value: unknown): value is string[] =>
+  isListOf(value, (id): id is string => typeof id === "string" && id.length <= 100) &&
+  value.length <= mostLists;
 const isBetween = (value: unknown, low: number, high: number) =>
   typeof value === "number" && value >= low && value <= high;
 
@@ -228,9 +239,11 @@ export const isVisit = (value: unknown): value is SavedVisit =>
   isListOf(value.people, isText) &&
   isListOf(value.photos, isPhotoName) &&
   value.photos.length <= maxPhotos &&
+  isMissingOr(value.lists, isLists) &&
   isText(value.createdAt);
 export const isWant = (value: unknown): value is SavedWant =>
   isRecord(value) &&
   isId(value.placeId) &&
   isMissingOr(value.note, isText) &&
+  isMissingOr(value.lists, isLists) &&
   isText(value.createdAt);

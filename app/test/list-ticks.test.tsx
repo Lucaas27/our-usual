@@ -1,0 +1,297 @@
+import { act, fireEvent, screen } from "@testing-library/react-native";
+import * as Apple from "expo-apple-authentication";
+import { renderRouter } from "expo-router/testing-library";
+import { Alert } from "react-native";
+import { signIn } from "../src/account";
+import { db } from "../src/db";
+import { refreshListContent, refreshLists } from "../src/lists";
+import { reloadPlaces, saveVisit, saveWant } from "../src/places";
+import { readRecords } from "../src/records";
+import { signOutAndClear } from "../src/sync";
+
+const open = (initialUrl: string) => renderRouter("./src/app", { initialUrl });
+const press = async (name: string) => fireEvent.press(await screen.findByRole("button", { name }));
+const box = (name: RegExp) => screen.getByRole("checkbox", { name });
+const boxes = () => screen.queryAllByRole("checkbox");
+
+const member = (id: string, name: string | null, joined = true) => ({
+  id,
+  name,
+  photo: null,
+  joined,
+});
+const list = (id: string, name: string, more: object = {}) => ({
+  id,
+  name,
+  audience: "people",
+  ownerId: "alex",
+  news: 0,
+  people: [member("alex", "Alex"), member("sam", "Sam"), member("jo", "Jo", false)],
+  ...more,
+});
+const us = list("us", "Us");
+const mine = list("mine", "Flat whites", { audience: "me", people: [member("alex", "Alex")] });
+const cafe = {
+  name: "Test Café",
+  kind: "Coffee" as const,
+  overtureId: "made-up-1",
+  address: "1 Example St",
+  position: { longitude: -2.24, latitude: 53.48 },
+};
+const visitOf = (id: string, place: object) => ({
+  id,
+  personId: "sam",
+  addedAt: 5,
+  kind: "visit",
+  body: { place, visitedOn: "2026-12-20", score: 3, dishes: ["Miso"], photos: ["p.jpg"] },
+  comments: [],
+  reactions: [],
+});
+
+/** What the server has. Without signal, only what the phone kept is left. */
+let lists: object[];
+let entries: object[];
+let isDown: boolean;
+
+beforeEach(() => {
+  db.execSync("DELETE FROM visits; DELETE FROM wants; DELETE FROM places;");
+  reloadPlaces();
+  lists = [us, mine];
+  entries = [];
+  isDown = false;
+  jest.spyOn(globalThis, "fetch").mockImplementation(async (address) => {
+    if (isDown) throw new Error("no signal");
+    const path = String(address).replace(/^https:\/\/[^/]+/, "");
+    if (path === "/sign-in/code") return Response.json({ code: "one-time" });
+    if (path === "/lists") return Response.json({ lists, invitations: [] });
+    if (path === "/lists/us/entries") return Response.json({ entries, more: false, asOf: 9 });
+    const profile = { id: "alex", name: "Alex", photo: null, signIns: ["apple"] };
+    if (path === "/me") return Response.json(profile);
+    if (path === "/sign-in") return Response.json({ key: "secret-key", profile });
+    if (path === "/sign-out") return new Response(null, { status: 204 });
+    throw new Error("no signal");
+  });
+});
+afterEach(async () => {
+  await act(signOutAndClear);
+  jest.restoreAllMocks();
+});
+
+async function signedIn() {
+  jest.mocked(Apple.signInAsync).mockResolvedValue({ identityToken: "token" } as never);
+  await act(async () => void (await signIn("apple")));
+  await act(refreshLists);
+}
+const savedVisits = () => readRecords().visits;
+const savedWants = () => readRecords().wants;
+
+describe("a visit", () => {
+  const openNew = async () => {
+    saveVisit({ place: cafe, score: 6, visitedOn: "2020-01-01" });
+    const { id } = readRecords().places[0]!;
+    await open(`/log?placeId=${id}`);
+    await press("8");
+  };
+
+  it("offers no lists without an account", async () => {
+    await openNew();
+    expect(screen.queryByText("Put it in a list")).toBeNull();
+    expect(boxes()).toEqual([]);
+  });
+
+  it("offers nothing to someone without lists", async () => {
+    lists = [];
+    await signedIn();
+    await openNew();
+    expect(screen.queryByText("Put it in a list")).toBeNull();
+  });
+
+  it("ticks none, and says who sees what", async () => {
+    await signedIn();
+    await openNew();
+    expect(boxes()).toHaveLength(2);
+    // Someone who was only asked isn't in it yet.
+    expect(box(/^Us, With Sam$/)).not.toBeChecked();
+    expect(box(/^Flat whites, Only you$/)).not.toBeChecked();
+    expect(screen.getByText(/Never your note, the price or who was there/)).toBeOnTheScreen();
+    await press("Save visit");
+    expect(savedVisits().map(({ lists: ids }) => ids)).toEqual([[], []]);
+  });
+
+  it("goes in the lists that are ticked, without signal too", async () => {
+    await signedIn();
+    isDown = true;
+    await openNew();
+    await fireEvent.press(box(/^Us/));
+    await fireEvent.press(box(/^Flat whites/));
+    await fireEvent.press(box(/^Flat whites/));
+    expect(box(/^Us/)).toBeChecked();
+    await press("Save visit");
+    expect(savedVisits().map(({ lists: ids }) => ids)).toEqual([[], ["us"]]);
+  });
+
+  it("doesn't go in a list that went while the form was open", async () => {
+    await signedIn();
+    await openNew();
+    await fireEvent.press(box(/^Us/));
+    lists = [mine];
+    await act(refreshLists);
+    await press("Save visit");
+    expect(savedVisits().map(({ lists: ids }) => ids)).toEqual([[], []]);
+  });
+
+  it("starts an edit from what it is in, and leaves a list it can't show alone", async () => {
+    await signedIn();
+    saveVisit({ place: cafe, score: 6, lists: ["left-long-ago", "us"] });
+    await open(`/visit/${savedVisits()[0]!.id}`);
+    expect(await screen.findByRole("checkbox", { name: /^Us/ })).toBeChecked();
+    expect(boxes()).toHaveLength(2);
+    await fireEvent.press(box(/^Us/));
+    await fireEvent.press(box(/^Flat whites/));
+    await press("Save changes");
+    expect(savedVisits()[0]!.lists).toEqual(["left-long-ago", "mine"]);
+  });
+
+  it("keeps its lists when it is changed after the account signed the phone out", async () => {
+    saveVisit({ place: cafe, score: 6, lists: ["us"] });
+    await open(`/visit/${savedVisits()[0]!.id}`);
+    await press("6.5");
+    await press("Save changes");
+    expect(savedVisits()).toMatchObject([{ score: 6.5, lists: ["us"] }]);
+  });
+});
+
+describe("starting from a list", () => {
+  const byHand = async (name: string) => {
+    await press("Add a place by hand");
+    await fireEvent.changeText(screen.getByLabelText("Name of the place"), name);
+    await press("Bakery");
+  };
+
+  it("ticks that list and no other", async () => {
+    await signedIn();
+    await open("/log?listId=us");
+    await byHand("Test Bakery");
+    await press("Next");
+    expect(box(/^Us/)).toBeChecked();
+    expect(box(/^Flat whites/)).not.toBeChecked();
+    await press("8");
+    await press("Save visit");
+    expect(savedVisits()).toMatchObject([{ lists: ["us"] }]);
+  });
+
+  it("shares nothing in a list that it can't show", async () => {
+    await signedIn();
+    await open("/log?listId=not-yours");
+    await byHand("Test Bakery");
+    await press("Next");
+    await press("8");
+    await press("Save visit");
+    expect(savedVisits()).toMatchObject([{ lists: [] }]);
+  });
+
+  it("starts at the place of someone's visit, and takes nothing else from it", async () => {
+    entries = [visitOf("other", { name: "Test Pub", kind: "Pub or bar" }), visitOf("v", cafe)];
+    await signedIn();
+    await act(() => refreshListContent("us"));
+    await open("/log?listId=us&from=sam&entry=v");
+    expect(await screen.findByText("Coffee, 1 Example St")).toBeOnTheScreen();
+    expect(box(/^Us/)).toBeChecked();
+    expect(screen.getByRole("button", { name: "Pick a score to save" })).toBeDisabled();
+    await press("8");
+    await press("Save visit");
+    expect(readRecords().places).toMatchObject([cafe]);
+    expect(savedVisits()).toMatchObject([{ score: 8, dishes: [], photos: [], lists: ["us"] }]);
+  });
+
+  it("uses the place already in the diary, with its own name", async () => {
+    entries = [visitOf("v", { ...cafe, name: "Test Café and Bar" })];
+    await signedIn();
+    await act(() => refreshListContent("us"));
+    saveVisit({ place: cafe, score: 6, visitedOn: "2020-01-01" });
+    await open("/log?listId=us&from=sam&entry=v");
+    expect(await screen.findByText("Test Café")).toBeOnTheScreen();
+    await press("8");
+    await press("Save visit");
+    expect(readRecords().places).toMatchObject([{ name: "Test Café" }]);
+    expect(savedVisits().map(({ lists: ids }) => ids)).toEqual([[], ["us"]]);
+  });
+
+  it("finds a place to try by its name, whatever is in it", async () => {
+    const id = "name:50% off/café & bar";
+    const place = { name: "50% off/café & bar", kind: "Coffee" };
+    entries = [{ ...visitOf(id, place), kind: "want", body: { place } }];
+    await signedIn();
+    await act(() => refreshListContent("us"));
+    await open(`/log?listId=us&from=sam&entry=${encodeURIComponent(id)}`);
+    expect(await screen.findByText(place.name)).toBeOnTheScreen();
+  });
+
+  it("asks for the place when that visit isn't there any more", async () => {
+    await signedIn();
+    await open("/log?listId=us&from=sam&entry=gone");
+    expect(await screen.findByLabelText("Where did you go?")).toBeOnTheScreen();
+  });
+
+  it("puts a place to try in it", async () => {
+    await signedIn();
+    await open("/want?listId=us");
+    await byHand("Test Bakery");
+    expect(box(/^Us/)).toBeChecked();
+    expect(screen.getByText(/People in a list see the place\. Never your note/)).toBeOnTheScreen();
+    await press("Save place");
+    expect(savedWants()).toMatchObject([{ lists: ["us"] }]);
+  });
+
+  it("says how to share a place that is already on a list of yours", async () => {
+    await signedIn();
+    saveWant({ name: "Test Bakery", kind: "Bakery" });
+    await open("/want?listId=us");
+    await press("Add a place by hand");
+    await fireEvent.changeText(screen.getByLabelText("Name of the place"), "Test Bakery");
+    expect(screen.getByText(/Open it there to put it in a list/)).toBeOnTheScreen();
+  });
+});
+
+describe("a place to try", () => {
+  it("is in no list unless one is ticked", async () => {
+    await signedIn();
+    await open("/want");
+    expect(await screen.findByRole("checkbox", { name: /^Us/ })).not.toBeChecked();
+    await press("Add a place by hand");
+    await fireEvent.changeText(screen.getByLabelText("Name of the place"), "Test Bakery");
+    await press("Bakery");
+    await press("Save place");
+    expect(savedWants()).toMatchObject([{ lists: [] }]);
+  });
+
+  it("goes in and out of a list from its own page, and says when it didn't", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+    await signedIn();
+    saveWant(cafe);
+    await open(`/place/${readRecords().places[0]!.id}`);
+    expect(await screen.findByRole("checkbox", { name: /^Us/ })).not.toBeChecked();
+    await fireEvent.press(box(/^Us/));
+    expect(box(/^Us/)).toBeChecked();
+    expect(savedWants()).toMatchObject([{ lists: ["us"] }]);
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const broken = jest.spyOn(db, "withTransactionSync").mockImplementation(() => {
+      throw new Error("disk full");
+    });
+    await fireEvent.press(box(/^Us/));
+    broken.mockRestore();
+    expect(alert).toHaveBeenCalledWith("That didn’t work", expect.any(String));
+    expect(box(/^Us/)).toBeChecked();
+  });
+
+  it("isn't ticked any more once it is a visit", async () => {
+    await signedIn();
+    saveWant({ ...cafe, lists: ["us"] });
+    await open(`/log?placeId=${readRecords().places[0]!.id}`);
+    expect(await screen.findByRole("checkbox", { name: /^Us/ })).not.toBeChecked();
+    await press("8");
+    await press("Save visit");
+    expect(savedWants()).toEqual([]);
+    expect(savedVisits()).toMatchObject([{ lists: [] }]);
+  });
+});

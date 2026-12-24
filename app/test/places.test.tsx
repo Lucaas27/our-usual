@@ -6,6 +6,7 @@ import {
   dayName,
   gapName,
   peopleIn,
+  putWantInList,
   reloadPlaces,
   saveVisit,
   saveWant,
@@ -238,4 +239,66 @@ it.each([
   ["2026-03-30", "2023-03-30", "3 years earlier"],
 ])("from %s back to %s is %j", (later, earlier, gap) => {
   expect(gapName(later, earlier)).toBe(gap);
+});
+
+describe("lists", () => {
+  const place = { name: "Test Café", kind: "Coffee" as const };
+  const visit = async () => (await saved())[0]!.visits[0];
+  const unsent = () => db.getAllSync("SELECT id, kind FROM unsent");
+
+  it("puts a visit in no list unless it says so, and in each only once", async () => {
+    saveVisit({ place, score: 6, visitedOn: "2026-01-01", lists: ["us", "us", "lisbon"] });
+    saveVisit({ place, score: 6, visitedOn: "2026-01-02" });
+    expect((await saved())[0]!.visits.map(({ lists }) => lists)).toEqual([[], ["us", "lisbon"]]);
+  });
+
+  it("keeps a visit's lists through a change, except those ticked or unticked in it", async () => {
+    saveVisit({ place, score: 6, lists: ["us", "gone"] });
+    const { id } = await visit();
+    const change = { score: 7, removedPhotos: [], newPhotos: [] };
+    changeVisit(id, change);
+    expect((await visit()).lists).toEqual(["us", "gone"]);
+    changeVisit(id, { ...change, addedLists: ["lisbon"], removedLists: ["us"] });
+    expect((await visit()).lists).toEqual(["gone", "lisbon"]);
+  });
+
+  it("never names more lists than the account takes", async () => {
+    const many = Array.from({ length: 101 }, (_, index) => `list-${index}`);
+    saveVisit({ place, score: 6, lists: many });
+    expect((await visit()).lists).toEqual(many.slice(1));
+  });
+
+  it("doesn't share a visit where only the place to try was shared", async () => {
+    saveWant({ ...place, lists: ["us"] });
+    saveVisit({ place, score: 6 });
+    expect((await visit()).lists).toEqual([]);
+  });
+
+  it("puts a place to try in a list and out again, and tells the account", async () => {
+    saveWant({ ...place, note: "Buns", lists: ["us"] });
+    const { id } = (await wanted())[0]!;
+    db.execSync("DELETE FROM unsent");
+    putWantInList(id, "lisbon", true);
+    expect(await wanted()).toMatchObject([{ note: "Buns", lists: ["us", "lisbon"] }]);
+    expect(unsent()).toEqual([{ id: "name:test café", kind: "want" }]);
+    putWantInList(id, "us", false);
+    expect(await wanted()).toMatchObject([{ lists: ["lisbon"] }]);
+    expect(() => putWantInList("gone", "us", true)).toThrow("No longer");
+  });
+
+  it("changes neither the lists nor what is unsent when saving fails halfway", async () => {
+    saveWant({ ...place, lists: ["us"] });
+    const { id } = (await wanted())[0]!;
+    db.execSync("DELETE FROM unsent");
+    const run = db.runSync.bind(db);
+    const broken = jest.spyOn(db, "runSync").mockImplementation(((sql: string, values: never[]) => {
+      if (sql.startsWith("UPDATE wants")) throw new Error("disk full");
+      return run(sql, values);
+    }) as never);
+    expect(() => putWantInList(id, "lisbon", true)).toThrow("disk full");
+    broken.mockRestore();
+    reloadPlaces();
+    expect(await wanted()).toMatchObject([{ lists: ["us"] }]);
+    expect(unsent()).toEqual([]);
+  });
 });

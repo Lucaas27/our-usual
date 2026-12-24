@@ -16,6 +16,7 @@ import { dayName, type PlaceInfo, toPence, today, toPounds, type Visit } from ".
 import { onPicture, useTheme } from "../theme";
 import { Button } from "./button";
 import { DaySheet } from "./day-sheet";
+import { ListTicks, useListTicks } from "./list-ticks";
 import { Initial, PeopleSheet } from "./people-sheet";
 import { PhotoProblem, PhotoStrip, useDraftPhotos } from "./photo-picker";
 import { PictureButton, Saucers } from "./rim";
@@ -24,8 +25,11 @@ import { Text } from "./text";
 
 const maxDishes = 20;
 
-/** Everything typed and picked so far, for a new visit or one being changed. */
-export function useVisitDraft(visit?: Visit) {
+/**
+ * Everything typed and picked so far, for a new visit or one being changed. A list is ticked for
+ * someone only when they started from that list.
+ */
+export function useVisitDraft(visit?: Visit, { fromList }: { fromList?: string } = {}) {
   const [score, setScore] = useState(visit?.score);
   const [wouldGoBack, setWouldGoBack] = useState(visit?.wouldGoBack);
   const [dishes, setDishes] = useState(visit?.dishes ?? []);
@@ -39,6 +43,7 @@ export function useVisitDraft(visit?: Visit) {
   const [people, setPeople] = useState(visit?.people ?? []);
   const [note, setNote] = useState(visit?.note ?? "");
   const photos = useDraftPhotos(visit?.photos.map(photoUri));
+  const lists = useListTicks(visit?.lists, fromList);
 
   const pricePence = toPence(price);
   const badPrice = price.trim() !== "" && pricePence === undefined;
@@ -62,6 +67,7 @@ export function useVisitDraft(visit?: Visit) {
     note,
     setNote,
     photos,
+    lists,
     /** What to do before this can be saved. */
     missing:
       score === undefined
@@ -374,6 +380,7 @@ export function VisitForm({
               style={[styles.writing, { color: colours.ink }]}
             />
           </View>
+          <ListTicks of="visit" {...draft.lists} />
           {children}
         </View>
       </ScrollView>

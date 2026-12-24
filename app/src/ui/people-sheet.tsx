@@ -1,4 +1,3 @@
-import { Check } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { sameName, usePeople } from "../places";
@@ -6,6 +5,7 @@ import { useTheme } from "../theme";
 import { Button } from "./button";
 import { Sheet } from "./sheet";
 import { Text } from "./text";
+import { Tick } from "./tick";
 
 /** Say who else was there. Names come from earlier visits, or are typed. Never from Contacts. */
 export function PeopleSheet({
@@ -97,16 +97,7 @@ export function PeopleSheet({
                     : `${visits} visits together`}
               </Text>
             </View>
-            <View
-              style={[
-                styles.tick,
-                checked
-                  ? { backgroundColor: colours.accent, borderColor: colours.accent }
-                  : { borderColor: colours.muted },
-              ]}
-            >
-              {checked ? <Check size={17} color={colours.onAccent} strokeWidth={3} /> : null}
-            </View>
+            <Tick checked={checked} />
           </Pressable>
         );
       })}
@@ -146,12 +137,4 @@ const styles = StyleSheet.create({
     fontSize: 17,
   },
   person: { minHeight: 60, flexDirection: "row", alignItems: "center", gap: 14 },
-  tick: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
 });

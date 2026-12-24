@@ -9,7 +9,7 @@ import {
   signOut,
   whenAccountChanges,
 } from "./account";
-import { db } from "./db";
+import { db, fromLists } from "./db";
 import {
   accountHere,
   fetchPhotos,
@@ -134,6 +134,10 @@ function settleIn(personId: string) {
       if (!kept.has(id)) db.runSync("DELETE FROM unsent WHERE id = ?", [id]);
     }
     if (here) {
+      // Whoever was here before ticked these. The next person may be in the same lists, and would
+      // share things there without choosing to.
+      db.runSync("UPDATE visits SET lists = '[]'");
+      db.runSync("UPDATE wants SET lists = '[]'");
       // What was sent to the last account must be sent again to this one.
       db.runSync(
         "INSERT OR IGNORE INTO unsent (id, kind, changed_at) SELECT id, 'visit', changed_at FROM visits",
@@ -285,12 +289,16 @@ function applyWant({ id, changedAt, body }: Change): string[] | undefined {
         // So that the place is added again with the spelling that the key was made from.
         removeUnusedPlaces();
       }
-      db.runSync("INSERT INTO wants (place_id, note, created_at, changed_at) VALUES (?, ?, ?, ?)", [
-        placeFinder().findOrAdd(want.place),
-        want.note ?? null,
-        want.createdAt,
-        changedAt,
-      ]);
+      db.runSync(
+        "INSERT INTO wants (place_id, note, lists, created_at, changed_at) VALUES (?, ?, ?, ?, ?)",
+        [
+          placeFinder().findOrAdd(want.place),
+          want.note ?? null,
+          fromLists(want.lists),
+          want.createdAt,
+          changedAt,
+        ],
+      );
     }
   }
   removeUnusedPlaces();

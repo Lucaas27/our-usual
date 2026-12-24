@@ -5,6 +5,9 @@
 - The diary stays private and whole. A list holds only a choice of visits and places to try from its people's diaries. One visit can be in several lists.
 - Lists live on the server, and need an account. The phone keeps the last answer to show without signal.
 - Which lists a visit is in is saved with the visit itself, so it works without signal and reaches the server the same way as everything else.
+- Nothing is ticked for anyone, except the list they started from. A place to try that becomes a visit leaves its lists, because a visit shows far more than a place.
+- A visit keeps the ID of a list that the phone can't show, because it may only not have heard of that list yet. The server passes over lists the person isn't in.
+- Someone else signing in on a phone that still holds a diary takes its visits, but not which lists they were in.
 - Notes, prices and the names of who was there never leave the server for anyone but their owner. The server takes them out. The phone isn't trusted to hide them.
 - One rule in `server/src/lists.ts`, `mayOpen`, decides who can open a list. Everything that reads from a list must use it.
 - Someone who may not see a list gets the same answer as for one that doesn't exist.

@@ -1,4 +1,31 @@
+import type * as Outbox from "../src/outbox";
 import type * as Places from "../src/places";
+import type * as Records from "../src/records";
+
+type Values = (string | number | null)[];
+type NodeDatabase = {
+  exec: (sql: string) => void;
+  prepare: (sql: string) => {
+    run: (...values: Values) => void;
+    all: (...values: Values) => object[];
+  };
+};
+
+/** Makes the app open this database when it is loaded next. */
+function openWith(old: NodeDatabase) {
+  const sqlite = require("expo-sqlite");
+  const { openDatabaseSync } = sqlite;
+  jest.spyOn(sqlite, "openDatabaseSync").mockImplementation((...args) => {
+    const [name] = args as [string];
+    if (name !== "tastediary.db") return openDatabaseSync(name);
+    return {
+      execSync: (sql: string) => old.exec(sql),
+      runSync: (sql: string, values: Values = []) => old.prepare(sql).run(...values),
+      getAllSync: (sql: string, values: Values = []) => old.prepare(sql).all(...values),
+      withTransactionSync: (task: () => void) => task(),
+    };
+  });
+}
 
 it("keeps visits logged before the app knew real places", () => {
   const { DatabaseSync } = jest.requireActual("node:sqlite");
@@ -22,18 +49,7 @@ it("keeps visits logged before the app knew real places", () => {
     PRAGMA user_version = 3;`);
 
   jest.isolateModules(() => {
-    const sqlite = require("expo-sqlite");
-    const { openDatabaseSync } = sqlite;
-    jest.spyOn(sqlite, "openDatabaseSync").mockImplementation((...args) => {
-      const [name] = args as [string];
-      if (name !== "tastediary.db") return openDatabaseSync(name);
-      return {
-        execSync: (sql: string) => old.exec(sql),
-        runSync: (sql: string, values: never[] = []) => old.prepare(sql).run(...values),
-        getAllSync: (sql: string, values: never[] = []) => old.prepare(sql).all(...values),
-        withTransactionSync: (task: () => void) => task(),
-      };
-    });
+    openWith(old);
     const { saveVisit } = require("../src/places") as typeof Places;
     // Still the same place, by its name, because neither has an ID.
     saveVisit({ place: { name: "test café", kind: "Coffee" }, score: 9.2, dishes: ["Filter"] });
@@ -55,4 +71,112 @@ it("keeps visits logged before the app knew real places", () => {
     { score: 7, name: "Ramen and gyoza" },
     { score: 9.2, name: "Filter" },
   ]);
+});
+
+it("reads a diary saved before lists, with everything in none", () => {
+  const { DatabaseSync } = jest.requireActual("node:sqlite");
+  // The phone's database exactly as the version before left it.
+  const old = new DatabaseSync(":memory:");
+  old.exec(`
+    CREATE TABLE places (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      , overture_id TEXT, address TEXT, longitude REAL, latitude REAL CHECK ((latitude IS NULL) = (longitude IS NULL)));
+    CREATE TABLE visits (
+        id TEXT PRIMARY KEY NOT NULL,
+        place_id TEXT NOT NULL REFERENCES places (id),
+        visited_on TEXT NOT NULL,
+        score INTEGER NOT NULL CHECK (score BETWEEN 1 AND 10),
+        would_go_back INTEGER CHECK (would_go_back IN (0, 1)),
+        price_pence INTEGER CHECK (price_pence >= 0),
+        note TEXT,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      , in_copy INTEGER NOT NULL DEFAULT 0, changed_at INTEGER NOT NULL DEFAULT 0);
+    CREATE INDEX visits_by_place ON visits (place_id);
+    CREATE TABLE wants (
+        place_id TEXT PRIMARY KEY NOT NULL REFERENCES places (id),
+        note TEXT,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      , changed_at INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE photos (
+        file TEXT PRIMARY KEY NOT NULL,
+        visit_id TEXT NOT NULL REFERENCES visits (id) ON DELETE CASCADE,
+        position INTEGER NOT NULL
+      );
+    CREATE INDEX photos_by_visit ON photos (visit_id);
+    CREATE UNIQUE INDEX places_by_overture_id ON places (overture_id);
+    CREATE TABLE dishes (
+        visit_id TEXT NOT NULL REFERENCES visits (id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        PRIMARY KEY (visit_id, position)
+      );
+    CREATE TABLE companions (
+        visit_id TEXT NOT NULL REFERENCES visits (id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        PRIMARY KEY (visit_id, position)
+      );
+    CREATE TABLE last_copy (id INTEGER PRIMARY KEY CHECK (id = 1), saved_on TEXT NOT NULL);
+    CREATE TABLE settings (name TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
+    CREATE TABLE unsent (
+        id TEXT PRIMARY KEY NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('visit', 'want')),
+        changed_at INTEGER NOT NULL
+      );
+    CREATE TABLE photo_jobs (
+        file TEXT PRIMARY KEY NOT NULL,
+        job TEXT NOT NULL CHECK (job IN ('send', 'fetch'))
+      );
+    CREATE TABLE account_here (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        person_id TEXT NOT NULL,
+        seen INTEGER NOT NULL
+      );
+    INSERT INTO places (id, name, kind, overture_id) VALUES
+      ('a', 'Test Café', 'Coffee', 'made-up-1'), ('b', 'Test Pub', 'Pub or bar', NULL);
+    INSERT INTO visits (id, place_id, visited_on, score, would_go_back, price_pence, note,
+        created_at, changed_at)
+      VALUES ('v', 'a', '2026-01-02', 7.5, 1, 450, 'Nice', '2026-01-02 10:00:00', 5);
+    INSERT INTO dishes VALUES ('v', 0, 'Ramen');
+    INSERT INTO companions VALUES ('v', 0, 'Alex');
+    INSERT INTO photos VALUES ('p.jpg', 'v', 0);
+    INSERT INTO wants (place_id, note, created_at, changed_at)
+      VALUES ('b', 'Pies', '2026-01-03 10:00:00', 6);
+    INSERT INTO unsent VALUES ('v', 'visit', 5);
+    INSERT INTO account_here VALUES (1, 'sam', 7);
+    PRAGMA user_version = 8;`);
+
+  jest.isolateModules(() => {
+    openWith(old);
+    const { changeVisit } = require("../src/places") as typeof Places;
+    const { readRecords } = require("../src/records") as typeof Records;
+    const { accountHere, readStatus } = require("../src/outbox") as typeof Outbox;
+    const before = readRecords();
+    const visit = {
+      id: "v",
+      placeId: "a",
+      visitedOn: "2026-01-02",
+      score: 7.5,
+      wouldGoBack: true,
+      pricePence: 450,
+      note: "Nice",
+      dishes: ["Ramen"],
+      people: ["Alex"],
+      photos: ["p.jpg"],
+      lists: [],
+      createdAt: "2026-01-02 10:00:00",
+    };
+    expect(before.visits).toEqual([visit]);
+    expect(before.wants).toEqual([
+      { placeId: "b", note: "Pies", lists: [], createdAt: "2026-01-03 10:00:00" },
+    ]);
+    expect(readStatus().unsent).toBe(1);
+    // It asks for everything again, in case another phone has put some of it in lists.
+    expect(accountHere()).toEqual({ personId: "sam", seen: 0 });
+    changeVisit("v", { score: 8, removedPhotos: [], newPhotos: [], addedLists: ["us"] });
+    expect(readRecords().visits).toMatchObject([{ score: 8, lists: ["us"], photos: ["p.jpg"] }]);
+  });
 });

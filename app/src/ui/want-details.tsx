@@ -1,7 +1,8 @@
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { removeWant, type Want } from "../places";
+import { putWantInList, removeWant, type Want } from "../places";
 import { useTheme } from "../theme";
+import { ListTicks } from "./list-ticks";
 import { actionsHeight, PlaceActions } from "./place-actions";
 import { PictureTitle, RimWithSeat, Saucers, StatusBarOverPicture, usePastPicture } from "./rim";
 import { Text } from "./text";
@@ -23,6 +24,15 @@ export function WantDetails({ want, onRemoved }: { want: Want; onRemoved: () => 
       return;
     }
     onRemoved();
+  };
+
+  const tick = (listId: string, isOn: boolean) => {
+    try {
+      putWantInList(want.id, listId, isOn);
+    } catch (error) {
+      console.error(error);
+      Alert.alert("That didn’t work", "Nothing has changed, so try again.");
+    }
   };
 
   const confirm = () =>
@@ -55,6 +65,7 @@ export function WantDetails({ want, onRemoved }: { want: Want; onRemoved: () => 
             On your want to try list
           </Text>
           {want.note ? <Text style={{ textAlign: "center" }}>{want.note}</Text> : null}
+          <ListTicks of="want" ticked={want.lists} onTick={tick} />
           <Pressable accessibilityRole="button" onPress={confirm} style={styles.remove}>
             <Text weight={600} colour={colours.muted}>
               Remove from want to try

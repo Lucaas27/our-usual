@@ -1,4 +1,4 @@
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { X } from "lucide-react-native";
 import { useState } from "react";
 import { Platform, ScrollView, View } from "react-native";
@@ -7,10 +7,13 @@ import { saveWant } from "../places";
 import { useTheme } from "../theme";
 import { Button, RoundButton } from "../ui/button";
 import { Field } from "../ui/field";
+import { ListTicks, useListTicks } from "../ui/list-ticks";
 import { type PlaceChoice, PlacePicker, useChosenPlace } from "../ui/place-picker";
 import { Text } from "../ui/text";
 
 export default function AddWantScreen() {
+  const { listId } = useLocalSearchParams<{ listId?: string }>();
+  const lists = useListTicks([], listId);
   const [choice, setChoice] = useState<PlaceChoice>({ step: "search", text: "" });
   const [note, setNote] = useState("");
   const [failed, setFailed] = useState(false);
@@ -20,13 +23,15 @@ export default function AddWantScreen() {
   const insets = useSafeAreaInsets();
 
   const { saved, place, missing: missingPlace } = useChosenPlace(choice);
+  const elsewhere = (how: string) =>
+    lists.added.length > 0 ? ` ${how} there to put it in a list.` : "";
   // Once saved, the place is on the list, but that's no problem while the screen slides away.
   const already =
     done || !saved
       ? undefined
       : "visits" in saved
-        ? `You’ve already been to ${saved.name}. It’s in your Been list.`
-        : `${saved.name} is already on your want to try list.`;
+        ? `You’ve already been to ${saved.name}. It’s in your Been list.${elsewhere("Edit a visit")}`
+        : `${saved.name} is already on your want to try list.${elsewhere("Open it")}`;
   const missing = missingPlace ?? (already ? "Already on your list" : undefined);
 
   const close = () => (router.canGoBack() ? router.back() : router.replace("/"));
@@ -34,7 +39,7 @@ export default function AddWantScreen() {
   const save = () => {
     if (missing || !place || done) return;
     try {
-      saveWant({ ...place, note });
+      saveWant({ ...place, note, lists: lists.added });
     } catch (error) {
       console.error(error);
       setFailed(true);
@@ -76,6 +81,7 @@ export default function AddWantScreen() {
           multiline
           maxLength={1000}
         />
+        <ListTicks of="want" {...lists} />
       </ScrollView>
       <View style={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: insets.bottom + 8 }}>
         {failed ? (
