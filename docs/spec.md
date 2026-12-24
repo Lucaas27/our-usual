@@ -167,7 +167,13 @@ OpenStreetMap is used for the map only. Its place data would bring share-alike r
 
 **Later, if wanted:** Android testing, sign-in by email, home cooking, a yearly summary, importing from Google Maps, and App Store launch.
 
-**Before a public App Store launch:** Apple requires apps with shared user content to offer filtering, reporting, blocking and contact details. That's part of the launch work, not this version.
+### Staying safe
+
+Apple requires these of any app where people see each other's words. The owner asked for them on 24 December 2026.
+
+- **Blocking** works both ways. Neither sees the other's lists, visits, comments, reactions or profile. They leave each other's lists, with everything they added there. In someone else's list both stay, without seeing each other. Whoever is blocked isn't told. Unblocking puts nobody back into a list.
+- **Reporting** a comment, a visit or a person hides that comment or visit from whoever reported it, at once. `docs/safety.md` says how reports are looked at.
+- **The worst swear words lose a letter** in public lists, as in "shi*", and slurs lose nearly all of theirs. Nothing is turned down. Lists for chosen people, and names of places and dishes, stay as written.
 
 ## Done when
 

@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import { hashOf } from "./keys.ts";
 import { mayOpen } from "./lists.ts";
+import { mild } from "./mild-words.ts";
+import { areApart, isKeptAway, isReported } from "./safety.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
@@ -15,7 +17,8 @@ export const inList = `FROM list_entries AS entry
 	JOIN list_people AS author ON author.list_id = lists.id
 		AND author.person_id = entry.person_id AND author.joined_at IS NOT NULL
 	JOIN diary ON diary.person_id = entry.person_id AND diary.id = entry.entry_id
-	WHERE lists.id = ?2 AND ${mayOpen} AND entry.taken_out = 0 AND diary.body IS NOT NULL`;
+	WHERE lists.id = ?2 AND ${mayOpen} AND entry.taken_out = 0 AND diary.body IS NOT NULL
+		AND NOT ${isKeptAway}`;
 
 export const listEntries = new Hono<SignedIn>();
 listEntries.use(noStore);
@@ -30,20 +33,23 @@ type Row = {
 	comments: string;
 	reactions: string;
 	now: number;
+	audience: string;
 };
 
 /**
- * What was said about the entry in the outer query, oldest first. `which` can leave out some of what
- * is in `talk`.
+ * What was said about the entry in the outer query, oldest first, without what person ?1 reported or
+ * anything from someone they are apart from. `which` can leave out more of what is in `talk`.
  */
 export const saidAbout = (which = "") => `(SELECT json_group_array(json_object(
 		'id', id, 'personId', author_id, 'words', words, 'at', created_at) ORDER BY created_at, rowid)
 	FROM list_comments AS talk WHERE list_id = entry.list_id AND person_id = entry.person_id
-		AND entry_id = entry.entry_id ${which}) AS comments,
+		AND entry_id = entry.entry_id AND NOT ${areApart("?1", "talk.author_id")}
+		AND NOT ${isReported} ${which}) AS comments,
 	(SELECT json_group_array(json_object(
 		'personId', author_id, 'reaction', reaction, 'at', created_at) ORDER BY created_at, author_id)
 	FROM list_reactions AS talk WHERE list_id = entry.list_id AND person_id = entry.person_id
-		AND entry_id = entry.entry_id ${which}) AS reactions`;
+		AND entry_id = entry.entry_id AND NOT ${areApart("?1", "talk.author_id")}
+		${which}) AS reactions`;
 
 /** Everything said in any list, about any entry. */
 export const allTalk = `(SELECT list_id, person_id, entry_id, author_id, public FROM list_comments
@@ -53,16 +59,20 @@ export type Speaker = { id: string; name: string | null; photo: string | null };
 /** People who said something in a public list without being in it, for the phone to name. */
 export const guestsFrom = (rows: Array<Speaker>) =>
 	Promise.all(
-		rows.map(async ({ id, name, photo }) => ({ id, name, photo: photo && (await hashOf(photo)) })),
+		rows.map(async ({ id, name, photo }) => ({
+			id,
+			name: name && mild(name),
+			photo: photo && (await hashOf(photo)),
+		})),
 	);
 
 listEntries.get("/lists/:list/entries", async (c) => {
 	const [afterPerson = "", afterId = ""] = [c.req.query("person"), c.req.query("after")];
 	const bound = [c.get("personId"), c.req.param("list")];
 	const [list, entries, guests] = await c.env.DB.batch<Row & Speaker>([
-		c.env.DB.prepare(`SELECT unixepoch() AS now FROM lists WHERE id = ?2 AND ${mayOpen}`).bind(
-			...bound,
-		),
+		c.env.DB.prepare(
+			`SELECT unixepoch() AS now, audience FROM lists WHERE id = ?2 AND ${mayOpen}`,
+		).bind(...bound),
 		c.env.DB.prepare(
 			`SELECT diary.person_id, diary.id, diary.kind, entry.added_at, diary.body,
 				${saidAbout()} ${inList}
@@ -74,7 +84,8 @@ listEntries.get("/lists/:list/entries", async (c) => {
 			`SELECT people.id, people.name, iif(lists.audience = 'public', people.photo, NULL) AS photo
 			FROM lists JOIN people ON people.id IN (
 				SELECT author_id FROM ${allTalk} AS talk WHERE talk.list_id = lists.id)
-			WHERE lists.id = ?2 AND ${mayOpen} AND NOT EXISTS (SELECT 1 FROM list_people
+			WHERE lists.id = ?2 AND ${mayOpen} AND NOT ${areApart("?1", "people.id")}
+				AND NOT EXISTS (SELECT 1 FROM list_people
 				WHERE list_id = lists.id AND person_id = people.id AND joined_at IS NOT NULL)`,
 		).bind(...bound),
 	]);
@@ -83,14 +94,15 @@ listEntries.get("/lists/:list/entries", async (c) => {
 		return c.json({ error: "no_list" }, 404);
 	}
 	const rows = entries?.results ?? [];
+	const isPublic = list?.results[0]?.audience === "public";
 	return c.json({
 		entries: rows.map(({ person_id, id, kind, added_at, body, ...talk }) => ({
 			personId: person_id,
 			id,
 			kind,
 			addedAt: added_at,
-			body: forOthers(body),
-			comments: readRows(talk.comments),
+			body: forOthers(body, isPublic),
+			comments: isPublic ? mildComments(talk.comments) : readRows(talk.comments),
 			reactions: readRows(talk.reactions),
 		})),
 		guests: await guestsFrom(guests?.results ?? []),
@@ -101,11 +113,11 @@ listEntries.get("/lists/:list/entries", async (c) => {
 });
 
 /**
- * What the others in a list, or anyone in a public one, may see. It names what is shared, not what is hidden, so that anything
- * the app adds to a visit later stays private until someone decides otherwise. Never add a price or
- * who was there. A note goes only with a visit whose author said so.
+ * What the others in a list, or anyone in a public one, may see. It names what is shared, not what is
+ * hidden, so that anything the app adds to a visit later stays private until someone decides
+ * otherwise. Never add a price or who was there. A note goes only with a visit whose author said so.
  */
-export function forOthers(text: string) {
+export function forOthers(text: string, isPublic: boolean) {
 	const body: unknown = JSON.parse(text);
 	const { place, visitedOn, score, wouldGoBack, dishes, photos, note, noteShared }: Shared =
 		fieldsOf(body);
@@ -117,7 +129,8 @@ export function forOthers(text: string) {
 		wouldGoBack,
 		dishes,
 		photos,
-		note: noteShared === true ? note : undefined,
+		note:
+			noteShared !== true ? undefined : isPublic && typeof note === "string" ? mild(note) : note,
 	};
 }
 
@@ -167,6 +180,14 @@ listEntries.get("/lists/:list/people/:person/visits/:visit/photos/:photo", async
 export function readRows(text: string) {
 	const rows: unknown = JSON.parse(text);
 	return rows;
+}
+
+/** Comments that everyone can read, from our own query. */
+export function mildComments(text: string) {
+	const comments: unknown = JSON.parse(text, (key, value: unknown) =>
+		key === "words" && typeof value === "string" ? mild(value) : value,
+	);
+	return comments;
 }
 
 /** The list's owner takes something out of it. It stays in its author's diary. */

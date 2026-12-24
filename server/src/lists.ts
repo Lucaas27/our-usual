@@ -3,6 +3,7 @@ import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { notTooOften } from "./not-too-often.ts";
 import { hashOf, newKey } from "./keys.ts";
+import { areApart } from "./safety.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
@@ -35,7 +36,7 @@ const news = `(SELECT count(*) FROM list_people AS me JOIN (
 		UNION ALL SELECT list_id, author_id, created_at FROM list_comments
 		UNION ALL SELECT list_id, author_id, created_at FROM list_reactions
 	) AS added ON added.list_id = me.list_id
-	WHERE me.list_id = lists.id AND me.person_id = ?1 AND added.who <> ?1
+	WHERE me.list_id = lists.id AND me.person_id = ?1 AND added.who <> ?1 AND NOT ${areApart("?1", "added.who")}
 		AND added.at > coalesce(me.seen_at, me.joined_at))`;
 
 export const lists = new Hono<SignedIn>();
@@ -56,6 +57,7 @@ lists.get("/lists", async (c) => {
 			`SELECT list_id, people.id, people.name, people.photo, joined_at
 			FROM list_people JOIN lists ON lists.id = list_id JOIN people ON people.id = person_id
 			WHERE ${mayOpen} AND (joined_at IS NOT NULL OR lists.owner_id = ?1)
+				AND NOT ${areApart("?1", "people.id")}
 			ORDER BY joined_at IS NULL, joined_at, people.id`,
 		).bind(personId),
 		c.env.DB.prepare(
@@ -266,8 +268,10 @@ lists.post(
 	async (c) => {
 		const code = await hashOf(c.req.param("code"));
 		const personId = c.get("personId");
-		const id = await c.env.DB.prepare(`SELECT lists.id ${linkedList}`)
-			.bind(code)
+		const id = await c.env.DB.prepare(
+			`SELECT lists.id ${linkedList} AND NOT ${areApart("?2", "lists.owner_id")}`,
+		)
+			.bind(code, personId)
 			.first<string>("id");
 		if (!id) {
 			return noInvitation(c);
@@ -320,12 +324,13 @@ const ownList = (c: Context<SignedIn>, id: string) =>
 		.bind(id, c.get("personId"))
 		.first<{ audience: string }>();
 
-/** Whether both are in a list that the first can open. Only being asked isn't enough. */
+/** Whether both are in a list that the first can open, and neither blocked the other. Only being asked isn't enough. */
 async function know(db: D1Database, personId: string, other: string) {
 	const shared = await db
 		.prepare(
 			`SELECT 1 FROM lists JOIN list_people AS them ON them.list_id = lists.id
-			WHERE them.person_id = ?2 AND them.joined_at IS NOT NULL AND ${mayOpen} LIMIT 1`,
+			WHERE them.person_id = ?2 AND them.joined_at IS NOT NULL AND ${mayOpen}
+				AND NOT ${areApart("?1", "?2")} LIMIT 1`,
 		)
 		.bind(personId, other)
 		.first();

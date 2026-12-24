@@ -1,7 +1,17 @@
 import { Hono } from "hono";
 import { hashOf } from "./keys.ts";
-import { allTalk, forOthers, guestsFrom, photoKeyOf, readRows, saidAbout } from "./list-entries.ts";
+import {
+	allTalk,
+	forOthers,
+	guestsFrom,
+	mildComments,
+	photoKeyOf,
+	readRows,
+	saidAbout,
+} from "./list-entries.ts";
 import type { Speaker } from "./list-entries.ts";
+import { mild } from "./mild-words.ts";
+import { areApart, isKeptAway } from "./safety.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
@@ -16,25 +26,27 @@ const widestKm = 25;
 const kmInADegree = 111.32;
 const longestKind = 50;
 
-/** Whether the person in `who` is shown to everyone in the public list in `lists`. */
+/** Whether the person in `who` is shown to person ?1 in the public list in `lists`. */
 const isShown = `lists.audience = 'public' AND who.joined_at IS NOT NULL
-	AND (who.person_id = lists.owner_id OR who.shown = 1)`;
+	AND (who.person_id = lists.owner_id OR who.shown = 1)
+	AND NOT ${areApart("?1", "who.person_id")} AND NOT ${areApart("?1", "lists.owner_id")}`;
 
 /**
- * The visits that anyone may see. Everything here that reads from a list must use this, as
- * everything for the people in one uses `mayOpen`.
+ * The visits that anyone may see, for person ?1. Everything here that reads from a list must use
+ * this, as everything for the people in one uses `mayOpen`.
  */
 export const shownVisits = `FROM lists
 	JOIN list_people AS who ON who.list_id = lists.id
 	JOIN list_entries AS entry ON entry.list_id = lists.id AND entry.person_id = who.person_id
 	JOIN diary ON diary.person_id = entry.person_id AND diary.id = entry.entry_id
-	WHERE ${isShown} AND entry.taken_out = 0 AND diary.kind = 'visit' AND diary.body IS NOT NULL`;
+	WHERE ${isShown} AND entry.taken_out = 0 AND diary.kind = 'visit' AND diary.body IS NOT NULL
+		AND NOT ${isKeptAway}`;
 
 /**
  * Whether person ?1 may see what is in `talk`: it was said in public, and not by someone in the list
  * who stays hidden. Everyone sees their own.
  */
-const isHeard = `talk.public = 1 AND (talk.author_id = ?1 OR NOT EXISTS (
+const isHeard = `talk.public = 1 AND NOT ${areApart("?1", "talk.author_id")} AND (talk.author_id = ?1 OR NOT EXISTS (
 	SELECT 1 FROM list_people AS speaker JOIN lists AS theirs ON theirs.id = speaker.list_id
 	WHERE speaker.list_id = talk.list_id AND speaker.person_id = talk.author_id
 		AND speaker.joined_at IS NOT NULL AND speaker.shown IS NOT 1
@@ -79,9 +91,9 @@ const foundLists = (matching: string, photosFirst = "") => `WITH found AS (
 const foundFrom = (rows: Array<FoundRow>) => ({
 	lists: rows.slice(0, mostLists).map(({ id, name, owner_id, owner, places, photos }) => ({
 		id,
-		name,
+		name: mild(name),
 		ownerId: owner_id,
-		owner,
+		owner: owner && mild(owner),
 		places,
 		photos: readRows(photos),
 	})),
@@ -100,12 +112,12 @@ publicLists.get("/public/lists", async (c) => {
 	}
 	const { results } = await c.env.DB.prepare(
 		foundLists(
-			`AND diary.body ->> '$.place.position.latitude' BETWEEN ?1 AND ?2
-			AND diary.body ->> '$.place.position.longitude' BETWEEN ?3 AND ?4
-			AND (?5 IS NULL OR diary.body ->> '$.place.kind' = ?5)`,
+			`AND diary.body ->> '$.place.position.latitude' BETWEEN ?2 AND ?3
+			AND diary.body ->> '$.place.position.longitude' BETWEEN ?4 AND ?5
+			AND (?6 IS NULL OR diary.body ->> '$.place.kind' = ?6)`,
 		),
 	)
-		.bind(near.south, near.north, near.west, near.east, kind)
+		.bind(c.get("personId"), near.south, near.north, near.west, near.east, kind)
 		.all<FoundRow>();
 	return c.json(foundFrom(results));
 });
@@ -115,25 +127,25 @@ publicLists.get("/public/lists", async (c) => {
  * they are in stay out of it, even those that whoever asks is in too, because the app knows those.
  */
 publicLists.get("/public/people/:person", async (c) => {
-	const id = c.req.param("person");
+	const [me, id] = [c.get("personId"), c.req.param("person")];
 	const isTheirs = `SELECT lists.id FROM lists JOIN list_people AS who ON who.list_id = lists.id
-		WHERE ${isShown} AND who.person_id = ?1`;
+		WHERE ${isShown} AND who.person_id = ?2`;
 	const person = await c.env.DB.prepare(
-		`SELECT name, photo FROM people WHERE id = ?1 AND EXISTS (${isTheirs})`,
+		`SELECT name, photo FROM people WHERE id = ?2 AND EXISTS (${isTheirs})`,
 	)
-		.bind(id)
+		.bind(me, id)
 		.first<{ name: string | null; photo: string | null }>();
 	if (!person) {
 		return c.json({ error: "no_person" }, 404);
 	}
 	const { results } = await c.env.DB.prepare(
-		foundLists(`AND lists.id IN (${isTheirs})`, "person_id <> ?1,"),
+		foundLists(`AND lists.id IN (${isTheirs})`, "person_id <> ?2,"),
 	)
-		.bind(id)
+		.bind(me, id)
 		.all<FoundRow>();
 	return c.json({
 		id,
-		name: person.name,
+		name: person.name && mild(person.name),
 		photo: person.photo && (await hashOf(person.photo)),
 		...foundFrom(results),
 	});
@@ -150,9 +162,9 @@ publicLists.get("/public/lists/:list", async (c) => {
 		c.env.DB.prepare(
 			`SELECT lists.name AS list, lists.owner_id, people.id, people.name, people.photo, unixepoch() AS now
 			FROM lists JOIN list_people AS who ON who.list_id = lists.id
-			JOIN people ON people.id = who.person_id WHERE ${isShown} AND lists.id = ?
+			JOIN people ON people.id = who.person_id WHERE ${isShown} AND lists.id = ?2
 			ORDER BY people.id <> lists.owner_id, who.joined_at, people.id`,
-		).bind(id),
+		).bind(me, id),
 		c.env.DB.prepare(
 			`SELECT diary.person_id, diary.id, entry.added_at, diary.body, ${saidAbout(`AND ${isHeard}`)}
 			${shownVisits} AND lists.id = ?2 AND (entry.person_id, entry.entry_id) > (?3, ?4)
@@ -172,12 +184,12 @@ publicLists.get("/public/lists/:list", async (c) => {
 	const rows = visits?.results ?? [];
 	return c.json({
 		id,
-		name: first.list,
+		name: mild(String(first.list)),
 		ownerId: first.owner_id,
 		people: await Promise.all(
 			(people?.results ?? []).map(async (row) => ({
 				id: row.id,
-				name: row.name,
+				name: row.name && mild(row.name),
 				photo: typeof row.photo === "string" ? await hashOf(row.photo) : null,
 				joined: true,
 			})),
@@ -187,8 +199,8 @@ publicLists.get("/public/lists/:list", async (c) => {
 			id: row.id,
 			kind: "visit",
 			addedAt: row.added_at,
-			body: forOthers(String(row.body)),
-			comments: readRows(String(row.comments)),
+			body: forOthers(String(row.body), true),
+			comments: mildComments(String(row.comments)),
 			reactions: readRows(String(row.reactions)),
 		})),
 		guests: await guestsFrom(guests?.results ?? []),
@@ -212,10 +224,10 @@ publicLists.get("/public/lists/:list/people/:person/photo", async (c) => {
 publicLists.get("/public/lists/:list/people/:person/visits/:visit/photos/:photo", async (c) => {
 	const { list, person, visit, photo } = c.req.param();
 	const found = await c.env.DB.prepare(
-		`SELECT 1 ${shownVisits} AND lists.id = ?1 AND diary.person_id = ?2 AND diary.id = ?3
-			AND EXISTS (SELECT 1 FROM json_each(diary.body, '$.photos') WHERE value = ?4)`,
+		`SELECT 1 ${shownVisits} AND lists.id = ?2 AND diary.person_id = ?3 AND diary.id = ?4
+			AND EXISTS (SELECT 1 FROM json_each(diary.body, '$.photos') WHERE value = ?5)`,
 	)
-		.bind(list, person, visit, photo)
+		.bind(c.get("personId"), list, person, visit, photo)
 		.first();
 	const file = found && (await c.env.PHOTOS.get(photoKeyOf(person, visit, photo)));
 	return file ? c.body(file.body, 200, jpeg) : c.json(noPhoto, 404);
