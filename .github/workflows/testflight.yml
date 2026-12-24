@@ -97,6 +97,15 @@ jobs:
         run: |
           codesign --force --sign - --entitlements ios/TasteDiary/TasteDiary.entitlements \
             "$RUNNER_TEMP/TasteDiary.xcarchive/Products/Applications/TasteDiary.app"
+      - name: Check that it uses the live server
+        # Nobody's diary may ever go to the test server, which can be emptied at any time.
+        run: |
+          code="$RUNNER_TEMP/TasteDiary.xcarchive/Products/Applications/TasteDiary.app/main.jsbundle"
+          grep -aqF "https://tastediary.lucasggomees.workers.dev" "$code"
+          if grep -aqF "tastediary-staging" "$code"; then
+            echo "::error::This build would use the test server"
+            exit 1
+          fi
       - name: Pack
         # As one file, because an artifact loses links and permissions.
         run: |
