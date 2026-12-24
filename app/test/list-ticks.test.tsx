@@ -202,6 +202,61 @@ describe("a visit", () => {
   });
 });
 
+describe("with many lists", () => {
+  const many = (count: number) =>
+    Array.from({ length: count }, (_, index) =>
+      list(`l${index}`, `List ${String.fromCharCode(65 + index)}`),
+    );
+  const names = () => boxes().map((one) => one.props.accessibilityLabel.split(",")[0]);
+  const openForm = async () => {
+    await signedIn();
+    saveVisit({ place: cafe, score: 6, visitedOn: "2020-01-01", lists: ["l6"] });
+    saveVisit({ place: cafe, score: 6, visitedOn: "2020-02-01", lists: ["l4"] });
+    await open("/log?listId=l5");
+    await press("Add a place by hand");
+    await fireEvent.changeText(screen.getByLabelText("Name of the place"), "Test Bakery");
+    await press("Bakery");
+    await press("Next");
+  };
+
+  it("shows them all up to five", async () => {
+    lists = many(5);
+    await openForm();
+    expect(boxes()).toHaveLength(5);
+    expect(screen.queryByRole("button", { name: /^All \d+ lists$/ })).toBeNull();
+  });
+
+  it("shows the ticked one and those used last, and keeps a row that is unticked", async () => {
+    lists = many(8);
+    await openForm();
+    expect(names()).toEqual(["List F", "List E", "List G"]);
+    await fireEvent.press(box(/^List F/));
+    expect(names()).toEqual(["List F", "List E", "List G"]);
+    expect(box(/^List F/)).not.toBeChecked();
+  });
+
+  it("finds any of them in a sheet, and then shows what was ticked there", async () => {
+    lists = [...many(8), list("work", "Lunch near work", { people: [member("priya", "Priya")] })];
+    await openForm();
+    await press("All 9 lists");
+    for (const title of ["Ticked", "Used lately", "All lists"]) {
+      expect(screen.getByRole("header", { name: title })).toBeOnTheScreen();
+    }
+    const find = (text: string) => fireEvent.changeText(screen.getByLabelText("Find a list"), text);
+    await find("nothing like it");
+    expect(screen.getByText("No list or person called “nothing like it”.")).toBeOnTheScreen();
+    await find("priya");
+    await fireEvent.press(box(/^Lunch near work/));
+    await find("list h");
+    await fireEvent.press(box(/^List H/));
+    await press("Done");
+    expect(names().sort()).toEqual(["List F", "List H", "Lunch near work"]);
+    await press("8");
+    await press("Save visit");
+    expect(savedVisits().at(-1)!.lists).toEqual(["l5", "work", "l7"]);
+  });
+});
+
 describe("starting from a list", () => {
   const byHand = async (name: string) => {
     await press("Add a place by hand");

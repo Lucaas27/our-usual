@@ -112,6 +112,33 @@ describe("your lists", () => {
     expect(button("Best")).toBeSelected();
   });
 
+  it("has a search and a choice of whose once there are more than ten", async () => {
+    const sam = member("sam", "Sam");
+    lists = Array.from({ length: 10 }, (_, index) => listOf(`l${index}`, `List ${index}`));
+    saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 8, lists: ["l3"] });
+    await signedIn();
+    await open("/lists");
+    expect(await screen.findByRole("button", { name: /^List 3/ })).toBeOnTheScreen();
+    expect(screen.queryByLabelText("Find a list")).toBeNull();
+    lists.push(listOf("us", "Lunches", { ownerId: "sam", people: [alex, sam], news: 2 }));
+    await act(refreshLists);
+    const names = () =>
+      screen
+        .getAllByRole("button", { name: /^(List|Lunches)/ })
+        .map((one) => one.props.accessibilityLabel.split(",")[0]);
+    expect(names().slice(0, 3)).toEqual(["Lunches", "List 3", "List 0"]);
+    await press("Yours");
+    expect(names()).not.toContain("Lunches");
+    await press("Shared with you");
+    expect(names()).toEqual(["Lunches"]);
+    await fireEvent.changeText(screen.getByLabelText("Find a list"), "list 3");
+    expect(screen.getByText("No list or person called “list 3”.")).toBeOnTheScreen();
+    await press("All");
+    expect(names()).toEqual(["List 3"]);
+    await fireEvent.changeText(screen.getByLabelText("Find a list"), "sam");
+    expect(names()).toEqual(["Lunches"]);
+  });
+
   it("says in the menu when a list has something new, without opening the lists", async () => {
     lists = [listOf("us", "Us", { people: [alex, member("sam", "Sam")], news: 2 })];
     await signedIn();

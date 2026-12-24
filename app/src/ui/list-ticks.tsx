@@ -1,9 +1,14 @@
+import { ChevronRight } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Switch, View } from "react-native";
 import { AccountProblem, useProfile } from "../account";
+import { byUse, findsList } from "../list-order";
 import { refreshLists, type SharedList, useLists } from "../lists";
-import { listed } from "../places";
+import { listed, useEntries } from "../places";
 import { useTheme } from "../theme";
+import { Button } from "./button";
+import { SearchBox } from "./search-bar";
+import { Sheet } from "./sheet";
 import { Text } from "./text";
 import { Tick } from "./tick";
 
@@ -35,6 +40,9 @@ const whatOthersSee = {
   want: "People in a list see the place. Never your note.",
 };
 
+/** Up to this many are all shown. */
+const fewLists = 5;
+
 /** Offers this person's lists. Shows nothing to someone who has none. */
 export function ListTicks({
   of,
@@ -59,6 +67,15 @@ export function ListTicks({
       if (!(error instanceof AccountProblem)) console.error(error);
     });
   }, [me]);
+  // The ones that were ticked when this opened, or when the sheet closed. A row never moves, or goes,
+  // because someone taps it.
+  const [lead, setLead] = useState(ticked);
+  const [isChoosing, setIsChoosing] = useState(false);
+  const recent = byUse(lists, useEntries()).lists;
+  const first = recent.filter(({ id }) => lead.includes(id));
+  const others = recent.filter(({ id }) => !lead.includes(id));
+  const shown =
+    lists.length <= fewLists ? lists : [...first, ...others].slice(0, Math.max(3, first.length));
   if (lists.length === 0) return null;
   return (
     <View style={{ gap: 6, marginTop: 14 }}>
@@ -69,31 +86,33 @@ export function ListTicks({
         {whatOthersSee[of]}
       </Text>
       <View>
-        {lists.map((list) => {
-          const checked = ticked.includes(list.id);
-          const who = whoSees(list, me);
-          return (
-            <Pressable
-              key={list.id}
-              accessibilityRole="checkbox"
-              accessibilityLabel={`${list.name}, ${who}`}
-              accessibilityState={{ checked }}
-              onPress={() => onTick(list.id, !checked)}
-              style={styles.list}
-            >
-              <View style={{ flex: 1, gap: 1 }}>
-                <Text weight={600} size={17}>
-                  {list.name}
-                </Text>
-                <Text size={14} colour={colours.muted}>
-                  {who}
-                </Text>
-              </View>
-              <Tick checked={checked} />
-            </Pressable>
-          );
-        })}
+        {shown.map((list) => (
+          <ListTick key={list.id} list={list} ticked={ticked} onTick={onTick} />
+        ))}
+        {shown.length < lists.length ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setIsChoosing(true)}
+            style={styles.list}
+          >
+            <Text weight={600} size={17} colour={colours.accent} style={{ flex: 1 }}>
+              {`All ${lists.length} lists`}
+            </Text>
+            <ChevronRight size={20} color={colours.accent} />
+          </Pressable>
+        ) : null}
       </View>
+      {isChoosing ? (
+        <ListSheet
+          lists={lists}
+          ticked={ticked}
+          onTick={onTick}
+          onClose={() => {
+            setLead(ticked);
+            setIsChoosing(false);
+          }}
+        />
+      ) : null}
       {note && lists.some(({ id }) => ticked.includes(id)) ? (
         <View style={styles.list}>
           <View style={{ flex: 1, gap: 1 }}>
@@ -123,6 +142,101 @@ export function ListTicks({
   );
 }
 
+function ListTick({
+  list,
+  ticked,
+  onTick,
+}: {
+  list: SharedList;
+  ticked: string[];
+  onTick: (listId: string, isOn: boolean) => void;
+}) {
+  const { colours } = useTheme();
+  const checked = ticked.includes(list.id);
+  const who = whoSees(list, useProfile()?.id);
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityLabel={`${list.name}, ${who}`}
+      accessibilityState={{ checked }}
+      onPress={() => onTick(list.id, !checked)}
+      style={styles.list}
+    >
+      <View style={{ flex: 1, gap: 1 }}>
+        <Text weight={600} size={17}>
+          {list.name}
+        </Text>
+        <Text size={14} colour={colours.muted}>
+          {who}
+        </Text>
+      </View>
+      <Tick checked={checked} />
+    </Pressable>
+  );
+}
+
+/** Every list, for someone with too many to show in a form. */
+function ListSheet({
+  lists,
+  ticked,
+  onTick,
+  onClose,
+}: {
+  lists: SharedList[];
+  ticked: string[];
+  onTick: (listId: string, isOn: boolean) => void;
+  onClose: () => void;
+}) {
+  const { colours } = useTheme();
+  const me = useProfile()?.id;
+  const [text, setText] = useState("");
+  // As it opened, so that no row moves away from under a finger.
+  const [before] = useState(ticked);
+  const entries = useEntries();
+  const { lists: recent, isUsed } = byUse(lists, entries);
+  const others = recent.filter(({ id }) => !before.includes(id));
+  const lately = others.filter(isUsed).slice(0, 3);
+  const groups = text.trim()
+    ? [{ title: undefined, lists: recent.filter((list) => findsList(text, list, me)) }]
+    : [
+        { title: "Ticked", lists: recent.filter(({ id }) => before.includes(id)) },
+        { title: "Used lately", lists: lately },
+        {
+          title: "All lists",
+          lists: others
+            .filter((list) => !lately.includes(list))
+            .sort((a, b) => a.name.localeCompare(b.name, "en-GB")),
+        },
+      ];
+  const rows = groups.filter((group) => group.lists.length > 0);
+  return (
+    <Sheet
+      title="Which lists?"
+      onClose={onClose}
+      footer={<Button label="Done" onPress={onClose} style={{ borderRadius: 18 }} />}
+    >
+      <SearchBox label="Find a list" placeholder="Find a list" value={text} onChange={setText} />
+      {rows.map((group) => (
+        <View key={group.title ?? "found"}>
+          {group.title ? (
+            <Text accessibilityRole="header" size={15} colour={colours.muted} style={styles.title}>
+              {group.title}
+            </Text>
+          ) : null}
+          {group.lists.map((list) => (
+            <ListTick key={list.id} list={list} ticked={ticked} onTick={onTick} />
+          ))}
+        </View>
+      ))}
+      {rows.length === 0 ? (
+        <Text accessibilityLiveRegion="polite" colour={colours.muted}>
+          {`No list or person called “${text.trim()}”.`}
+        </Text>
+      ) : null}
+    </Sheet>
+  );
+}
+
 /** Whether what this person puts in it can be seen by anyone at all. */
 const showsToEveryone = ({ audience, ownerId, shown }: SharedList, me: string | undefined) =>
   audience === "public" && (ownerId === me || shown === true);
@@ -137,5 +251,6 @@ function whoSees(list: SharedList, me: string | undefined) {
 }
 
 const styles = StyleSheet.create({
+  title: { paddingTop: 8, paddingBottom: 2 },
   list: { minHeight: 60, paddingVertical: 8, flexDirection: "row", alignItems: "center", gap: 14 },
 });

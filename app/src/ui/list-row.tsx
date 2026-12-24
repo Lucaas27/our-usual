@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { Globe, Lock, type LucideIcon, Users } from "lucide-react-native";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import { useProfile } from "../account";
 import {
@@ -27,7 +27,8 @@ export function ListRow({
   const content = useListContent(list.id);
   const icon = audienceIcons[list.audience] ?? Users;
   // Only once this phone has opened the list does it know what is in there.
-  const places = content && countOf(placesIn(content), "place");
+  const count = useMemo(() => content && placesIn(content), [content]);
+  const places = count !== undefined && countOf(count, "place");
   return (
     <Row
       name={list.name}
