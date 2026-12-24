@@ -35,7 +35,12 @@ const light: Colours = {
 };
 
 /** On photos and on the blue that stands in for one, in dark and light alike. */
-export const onPicture = { blue: "#3B4CC0", ink: "#FFFFFF", button: "rgba(15, 18, 28, 0.5)" };
+export const onPicture = {
+  blue: "#3B4CC0",
+  ink: "#FFFFFF",
+  button: "rgba(15, 18, 28, 0.5)",
+  dark: "#0F121C",
+};
 
 export type Look = "dark" | "light";
 

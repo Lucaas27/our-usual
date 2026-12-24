@@ -26,10 +26,9 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - **Search**, at the top right, finds visits and places to try by place, kind, dish, person or note. It ignores capitals and accents, and runs on the phone.
 - Sort by score, nearest or most recent. Filter by kind, "good for" and "would go back".
 - **Kinds:** coffee, restaurant, pub or bar, bakery or dessert, and takeaway or street food. The app fills this in when it can, and you can change it.
-- A List / Month / Map switch stays at the bottom. The map shows score pins, and a different pin for "want to try". Under it is the chosen place, with its last visit and whether you'd go back. That answer comes from the last visit only, and is hidden if it has none.
+- The menu at the bottom has Diary, My lists, Public and Profile. An amber dot on My lists means something new there. In its middle, a **+** logs a visit from any of the four.
+- A List / Month / Map switch sits at the top left of the diary. The map shows score pins, and a different pin for "want to try". Under it is the chosen place, with its last visit and whether you'd go back. That answer comes from the last visit only, and is hidden if it has none.
 - **Other places on the map:** the map opens where you are, if you allow location. Close up, it also shows the real places around, with their names. Tap one to log a visit there or save it to try.
-- One clear **Log a visit** button, always within thumb reach.
-- If you have more than one list, tap the list's name at the top to switch.
 
 ### 2. Log a visit
 
@@ -73,7 +72,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - **Opening the link:** they see who invited them and to which list, sign in if they haven't, then join or say no. Without the app, the link opens a web page that says how to get it.
 - **People you know:** anyone you share a list with now can be invited to another with one tap. The invitation waits in their lists until they accept it or say no.
 - The app never reads your contacts, and nobody can look you up.
-- **Public lists** are found by town and kind of place, on a page reached from "Your lists". They also show on your profile. Anyone signed in can look, save a place to try, comment and react. Only the owner and the people they invite can add visits.
+- **Public lists** are found by town and kind of place, on their own page in the menu. They also show on your profile. Anyone signed in can look, save a place to try, comment and react. Only the owner and the people they invite can add visits.
 - **Going public is each person's own choice.** The owner is asked first, and told how many shared notes anyone could then read. Everyone else in the list stays hidden, with their visits, name and photo, until they say yes. They can change their mind, and are asked again if the list is made public a second time. Someone invited to a list that is already public is told before they join that everyone will see what they add, so they aren't asked again.
 - Everyone sees the comments and reactions on a public list, with the name and photo of whoever left them. What was said while the list was private stays between the people in it. So do places to try.
 - One person who isn't in the list can leave up to 20 comments on a visit.

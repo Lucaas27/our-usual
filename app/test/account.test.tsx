@@ -60,7 +60,7 @@ async function openProfile() {
   expect(screen.getByRole("header", { name: "Welcome back, Sam" })).toBeOnTheScreen();
   await press("Open my diary");
   expect(screen).toHavePathname("/");
-  await press("Your profile");
+  await fireEvent.press(screen.getByRole("tab", { name: "Your profile" }));
 }
 
 async function openSettings() {

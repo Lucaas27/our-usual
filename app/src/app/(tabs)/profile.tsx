@@ -1,24 +1,24 @@
 import { useRouter } from "expo-router";
-import { ChevronLeft, SlidersHorizontal, UserRound } from "lucide-react-native";
+import { SlidersHorizontal, UserRound } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { profilePhotoUri, useProfile } from "../account";
-import type { Group } from "../list-places";
-import { peopleYouKnow } from "../lists";
-import { countOf, photosOf, usePlaces, useTotals } from "../places";
-import { onPicture, useTheme } from "../theme";
-import { Button } from "../ui/button";
-import { Face } from "../ui/face";
-import { Favourites } from "../ui/favourites";
-import { useFreshLists } from "../ui/fresh-lists";
-import { ListCard } from "../ui/list-card";
-import { MemberFace } from "../ui/member-face";
-import { Photo } from "../ui/photo";
-import { TextButton } from "../ui/place-search";
-import { ProfileTop, useProfileHeight } from "../ui/profile-top";
-import { PictureButton, StatusBarOverPicture, usePastPicture } from "../ui/rim";
-import { Text } from "../ui/text";
+import { profilePhotoUri, useProfile } from "../../account";
+import type { Group } from "../../list-places";
+import { peopleYouKnow } from "../../lists";
+import { countOf, photosOf, usePlaces, useTotals } from "../../places";
+import { onPicture, useTheme } from "../../theme";
+import { Button } from "../../ui/button";
+import { Face } from "../../ui/face";
+import { Favourites } from "../../ui/favourites";
+import { useFreshLists } from "../../ui/fresh-lists";
+import { ListCard } from "../../ui/list-card";
+import { MemberFace } from "../../ui/member-face";
+import { Photo } from "../../ui/photo";
+import { TextButton } from "../../ui/place-search";
+import { ProfileTop, useProfileHeight } from "../../ui/profile-top";
+import { PictureButton, StatusBarOverPicture, usePastPicture } from "../../ui/rim";
+import { Text } from "../../ui/text";
 
 /** The person holding the phone: their favourites, their lists and who they share them with. */
 export default function ProfileScreen() {
@@ -38,7 +38,7 @@ export default function ProfileScreen() {
         contentInsetAdjustmentBehavior="never"
         onScroll={onScroll}
         scrollEventThrottle={32}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+        contentContainerStyle={{ paddingBottom: 32 }}
       >
         <ProfileTop
           name={profile ? (profile.name ?? "Your profile") : "You’re not signed in"}
@@ -74,14 +74,6 @@ export default function ProfileScreen() {
           {profile ? <Lists me={profile.id} /> : null}
         </View>
       </ScrollView>
-      <View style={{ position: "absolute", left: 16, top: insets.top + 4 }}>
-        <PictureButton
-          label="Back"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
-        >
-          <ChevronLeft size={22} color={onPicture.ink} />
-        </PictureButton>
-      </View>
       <View style={{ position: "absolute", right: 16, top: insets.top + 4 }}>
         <PictureButton label="Settings" onPress={() => router.push("/settings")}>
           <SlidersHorizontal size={21} color={onPicture.ink} />
@@ -106,7 +98,7 @@ function Lists({ me }: { me: string }) {
           <TextButton
             label="See all"
             accessibilityLabel="See all your lists"
-            onPress={() => router.push("/lists")}
+            onPress={() => router.navigate("/lists")}
           />
         }
       >

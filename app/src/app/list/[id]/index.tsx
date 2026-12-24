@@ -178,7 +178,7 @@ export default function SharedListScreen() {
                     numberOfLines={1}
                     style={{ flexShrink: 1 }}
                   >
-                    {list?.name ?? "Your lists"}
+                    {list?.name ?? "My lists"}
                   </Text>
                   <ChevronDown size={18} color={onPicture.ink} />
                 </Pressable>

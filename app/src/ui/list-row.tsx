@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { BookOpen, Globe, Lock, type LucideIcon, MapPin, Users } from "lucide-react-native";
+import { Globe, Lock, type LucideIcon, Users } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import { useProfile } from "../account";
@@ -10,27 +10,9 @@ import {
   type SharedList,
   useListContent,
 } from "../lists";
-import { countOf, listed, samePlace, useEntries, useTotals } from "../places";
+import { countOf, listed, samePlace } from "../places";
 import { useTheme } from "../theme";
-import { Photo } from "./photo";
 import { Text } from "./text";
-
-/** The whole diary, at the top of the lists. */
-export function DiaryRow({ onPress }: { onPress: () => void }) {
-  const { places } = useTotals();
-  const photo = useEntries().flatMap(({ visit }) => visit.photos)[0];
-  return (
-    <Row
-      name="My diary"
-      icon={Lock}
-      text={`Only you, ${countOf(places, "place")}`}
-      picture={
-        photo ? <Photo name={photo} style={styles.picture} /> : <NoPicture icon={BookOpen} />
-      }
-      onPress={onPress}
-    />
-  );
-}
 
 export function ListRow({
   list,
@@ -91,20 +73,6 @@ export function whoSeesIt(list: SharedList, me: string | undefined) {
 }
 const ownerOf = ({ people, ownerId }: SharedList) =>
   people.find(({ id }) => id === ownerId)?.name ?? "Someone";
-
-/** The way to everyone's public lists, below a person's own. */
-export function PublicListsRow() {
-  const router = useRouter();
-  return (
-    <Row
-      name="Public lists"
-      icon={Globe}
-      text="Find lists by town and kind of place"
-      picture={<NoPicture icon={MapPin} />}
-      onPress={() => router.push("/public")}
-    />
-  );
-}
 
 /** "With Sam", or for someone else's list, "Priya and 4 others". */
 export function whoIsIn({ people, ownerId }: SharedList, me: string | undefined) {

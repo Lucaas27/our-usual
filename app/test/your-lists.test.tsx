@@ -88,6 +88,7 @@ afterEach(async () => {
 const signedIn = () => act(async () => void (await signIn("apple")));
 const open = (initialUrl: string) => renderRouter("./src/app", { initialUrl });
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const tab = (name: string) => screen.getByRole("tab", { name });
 const press = (name: string | RegExp) => fireEvent.press(button(name));
 const sent = (method: string, path: string) =>
   asked.filter((one) => one.method === method && one.path === path);
@@ -99,12 +100,31 @@ async function agree(words: RegExp) {
 }
 
 describe("your lists", () => {
-  it("opens from the title of the diary, and goes back to it", async () => {
+  it("is one tap from the diary, which stays as it was", async () => {
+    saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 8 });
     await open("/");
-    await press("My diary");
+    await press("Best");
+    await fireEvent.press(tab("My lists"));
     expect(screen).toHavePathname("/lists");
-    await press(/^My diary, Only you/);
+    expect(tab("My lists")).toBeSelected();
+    await fireEvent.press(tab("Diary"));
     expect(screen).toHavePathname("/");
+    expect(button("Best")).toBeSelected();
+  });
+
+  it("says in the menu when a list has something new, without opening the lists", async () => {
+    lists = [listOf("us", "Us", { people: [alex, member("sam", "Sam")], news: 2 })];
+    await signedIn();
+    await open("/");
+    expect(await screen.findByRole("tab", { name: "My lists, something new" })).toBeOnTheScreen();
+  });
+
+  it("logs a visit from any page under the menu, and comes back to it", async () => {
+    await open("/lists");
+    await press("Log a visit");
+    expect(screen).toHavePathname("/log");
+    await press("Close");
+    expect(screen).toHavePathname("/lists");
   });
 
   it("explains that lists need an account, and comes back after signing in", async () => {
@@ -164,7 +184,6 @@ describe("your lists", () => {
     await act(() => refreshListContent("us"));
     await open("/lists");
     expect(button("Us, With Sam, 2 places")).toBeOnTheScreen();
-    expect(button("My diary, Only you, 1 place")).toBeOnTheScreen();
   });
 
   it("keeps the last answer without signal, says so, and tries again", async () => {

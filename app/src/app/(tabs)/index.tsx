@@ -1,13 +1,5 @@
 import { Link, useRouter } from "expo-router";
-import {
-  CalendarDays,
-  ChevronDown,
-  List,
-  Map as MapIcon,
-  Plus,
-  Search,
-  UserRound,
-} from "lucide-react-native";
+import { CalendarDays, List, Map as MapIcon, Plus, Search } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, SectionList, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -25,39 +17,33 @@ import {
   useWants,
   visitLine,
   type Want,
-} from "../places";
-import { onPicture, useTheme } from "../theme";
-import { DiaryMap } from "../ui/diary-map";
-import { Button, RoundButton } from "../ui/button";
-import { EntryRow } from "../ui/entry-row";
-import { KindPicture } from "../ui/kind-picture";
-import { readAccount } from "../account";
-import { readSetting, saveSetting } from "../settings";
-import { MonthView } from "../ui/month-view";
-import { Photo } from "../ui/photo";
-import { placeLine, PlaceRow } from "../ui/place-row";
+} from "../../places";
+import { onPicture, useTheme } from "../../theme";
+import { DiaryMap } from "../../ui/diary-map";
+import { Button, RoundButton } from "../../ui/button";
+import { EntryRow } from "../../ui/entry-row";
+import { KindPicture } from "../../ui/kind-picture";
+import { readAccount } from "../../account";
+import { readSetting, saveSetting } from "../../settings";
+import { MonthView } from "../../ui/month-view";
+import { Photo } from "../../ui/photo";
+import { placeLine, PlaceRow } from "../../ui/place-row";
 import {
-  Fade,
   PictureButton,
   PictureTitle,
   RimWithSeat,
   Saucers,
   StatusBarOverPicture,
   usePastPicture,
-} from "../ui/rim";
-import { ScoreCup } from "../ui/score-cup";
-import { Text } from "../ui/text";
-import { WantMark } from "../ui/want-mark";
-import { WantRow } from "../ui/want-row";
+} from "../../ui/rim";
+import { ScoreCup } from "../../ui/score-cup";
+import { Text } from "../../ui/text";
+import { WantMark } from "../../ui/want-mark";
+import { WantRow } from "../../ui/want-row";
 
 type Layout = "list" | "month" | "map";
 type Tab = "been" | "try";
 type Order = "latest" | "best";
-
-const corner = [
-  { label: "Search", icon: Search, href: "/search" },
-  { label: "Your profile", icon: UserRound, href: "/profile" },
-] as const;
 
 export default function DiaryScreen() {
   const [view, setView] = useState<Layout>("list");
@@ -66,6 +52,9 @@ export default function DiaryScreen() {
   const { colours } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const height = insets.top + 276;
+  const { isPast, onScroll, backToTop } = usePastPicture(height);
+  const isOverPicture = view === "list" && !isPast;
 
   // Offered once. After that it waits in the profile.
   useEffect(() => {
@@ -74,32 +63,44 @@ export default function DiaryScreen() {
     router.push("/sign-in");
   }, [router]);
 
+  const search = () => router.push("/search");
   return (
     <View style={{ flex: 1, backgroundColor: colours.background }}>
       {view === "list" ? (
-        <Diary tab={tab} onTab={setTab} order={order} onOrder={setOrder} />
+        <Diary
+          tab={tab}
+          onTab={setTab}
+          order={order}
+          onOrder={setOrder}
+          height={height}
+          isPast={isPast}
+          onScroll={onScroll}
+        />
       ) : view === "month" ? (
         <MonthView />
       ) : (
         <DiaryMap />
       )}
-      <View style={[styles.corner, { top: insets.top + 4 }]}>
-        {corner.map(({ label, icon: Icon, href }) =>
-          view === "month" ? (
-            <RoundButton key={href} label={label} icon={Icon} onPress={() => router.push(href)} />
-          ) : (
-            <PictureButton key={href} label={label} onPress={() => router.push(href)}>
-              <Icon size={22} color={onPicture.ink} />
-            </PictureButton>
-          ),
+      <View pointerEvents="box-none" style={[styles.top, { top: insets.top + 4 }]}>
+        {/* Places to try have no day, so they have no month either. */}
+        <ViewSwitch
+          view={view}
+          views={tab === "try" ? ["list", "map"] : ["list", "month", "map"]}
+          isOverPicture={isOverPicture}
+          onChange={(next) => {
+            if (next === view) return;
+            setView(next);
+            backToTop();
+          }}
+        />
+        {isOverPicture ? (
+          <PictureButton label="Search" onPress={search}>
+            <Search size={22} color={onPicture.ink} />
+          </PictureButton>
+        ) : (
+          <RoundButton label="Search" icon={Search} onPress={search} />
         )}
       </View>
-      {/* Places to try have no day, so they have no month either. */}
-      <BottomBar
-        view={view}
-        views={tab === "try" ? ["list", "map"] : ["list", "month", "map"]}
-        onChange={setView}
-      />
     </View>
   );
 }
@@ -135,20 +136,22 @@ function Diary({
   onTab,
   order,
   onOrder,
+  height,
+  isPast,
+  onScroll,
 }: {
   tab: Tab;
   onTab: (tab: Tab) => void;
   order: Order;
   onOrder: (order: Order) => void;
-}) {
+  height: number;
+} & Pick<ReturnType<typeof usePastPicture>, "isPast" | "onScroll">) {
   const { colours } = useTheme();
   const insets = useSafeAreaInsets();
   const places = usePlaces();
   const entries = useEntries();
   const wants = useWants();
   const router = useRouter();
-  const height = insets.top + 276;
-  const { isPast, onScroll } = usePastPicture(height);
   const isTry = tab === "try";
   const isLatest = order === "latest";
   const [latest] = entries;
@@ -176,7 +179,7 @@ function Diary({
         stickySectionHeadersEnabled={false}
         contentInsetAdjustmentBehavior="never"
         onScroll={onScroll}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}
+        contentContainerStyle={{ paddingBottom: 32 }}
         renderSectionHeader={({ section }) =>
           section.title ? (
             <View style={styles.month}>
@@ -244,17 +247,6 @@ function Diary({
                 />
               }
             >
-              <Pressable
-                accessibilityRole="button"
-                accessibilityHint="Opens your lists"
-                onPress={() => router.push("/lists")}
-                style={[styles.switcher, { top: insets.top + 4 }]}
-              >
-                <Text weight={600} size={17} colour={onPicture.ink}>
-                  My diary
-                </Text>
-                <ChevronDown size={18} color={onPicture.ink} strokeWidth={2.5} />
-              </Pressable>
               {isTry ? (
                 <View pointerEvents="box-none" style={[styles.next, isBigText && styles.stacked]}>
                   <PictureTitle
@@ -424,59 +416,40 @@ const layouts = {
   map: { label: "Map", icon: MapIcon },
 };
 
-function BottomBar({
+function ViewSwitch({
   view,
   views,
+  isOverPicture,
   onChange,
 }: {
   view: Layout;
   views: Layout[];
+  isOverPicture: boolean;
   onChange: (view: Layout) => void;
 }) {
   const { colours } = useTheme();
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
+  const [back, icon, chosenBack, chosenIcon] = isOverPicture
+    ? [onPicture.button, onPicture.ink, onPicture.ink, onPicture.dark]
+    : [colours.card, colours.muted, colours.ink, colours.background];
   return (
-    <View
-      pointerEvents="box-none"
-      style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom - 6, 16) }]}
-    >
-      <Fade />
-      <View style={[styles.switch, { backgroundColor: colours.card }]}>
-        {views.map((option) => {
-          const { label, icon: Icon } = layouts[option];
-          const selected = view === option;
-          return (
-            <Pressable
-              key={option}
-              accessibilityRole="button"
-              accessibilityLabel={label}
-              accessibilityState={{ selected }}
-              onPress={() => onChange(option)}
-              style={[styles.layout, selected && { backgroundColor: colours.ink }]}
-            >
-              <Icon
-                size={21}
-                color={selected ? colours.background : colours.muted}
-                strokeWidth={2.5}
-              />
-              {/* Only the open one has room for its name. */}
-              {selected ? (
-                <Text weight={600} colour={colours.background} maxFontSizeMultiplier={1.1}>
-                  {label}
-                </Text>
-              ) : null}
-            </Pressable>
-          );
-        })}
-      </View>
-      <Button
-        label="Log a visit"
-        icon={Plus}
-        maxFontSizeMultiplier={1.1}
-        onPress={() => router.push("/log")}
-        style={{ borderRadius: 18, paddingHorizontal: 16 }}
-      />
+    <View style={[styles.switch, { backgroundColor: back }]}>
+      {views.map((option) => {
+        const { label, icon: Icon } = layouts[option];
+        const selected = view === option;
+        return (
+          <Pressable
+            key={option}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityState={{ selected }}
+            hitSlop={{ top: 6, bottom: 6 }}
+            onPress={() => onChange(option)}
+            style={[styles.layout, selected && { backgroundColor: chosenBack }]}
+          >
+            <Icon size={20} color={selected ? chosenIcon : icon} strokeWidth={2.3} />
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -484,40 +457,23 @@ function BottomBar({
 const styles = StyleSheet.create({
   next: { flex: 1, flexDirection: "row", alignItems: "flex-end", paddingRight: 20 },
   stacked: { flexDirection: "column", alignItems: "flex-start" },
-  // Above the picture's own button, which fills all of it.
-  switcher: {
+  top: {
     position: "absolute",
-    zIndex: 1,
-    left: 20,
-    minHeight: 44,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-  },
-  corner: { position: "absolute", right: 16, flexDirection: "row", gap: 8 },
-  clock: { position: "absolute", left: 0, right: 0, top: 0 },
-  empty: { textAlign: "center", paddingHorizontal: 20 },
-  underline: { height: 3, borderRadius: 2, marginTop: 6 },
-  bottomBar: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingTop: 56,
-    paddingHorizontal: 16,
+    left: 16,
+    right: 16,
     flexDirection: "row",
     justifyContent: "space-between",
   },
-  switch: { padding: 4, borderRadius: 18, flexDirection: "row" },
+  clock: { position: "absolute", left: 0, right: 0, top: 0 },
+  empty: { textAlign: "center", paddingHorizontal: 20 },
+  underline: { height: 3, borderRadius: 2, marginTop: 6 },
+  switch: { padding: 4, borderRadius: 22, flexDirection: "row" },
   layout: {
-    minWidth: 46,
-    height: 48,
-    paddingHorizontal: 11,
-    borderRadius: 14,
-    flexDirection: "row",
+    width: 46,
+    height: 36,
+    borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
-    gap: 7,
   },
   order: { minHeight: 44, paddingHorizontal: 14, borderRadius: 12, justifyContent: "center" },
   month: {

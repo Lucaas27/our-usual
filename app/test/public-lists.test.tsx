@@ -128,7 +128,7 @@ describe("browsing", () => {
     const coffee = `${manchester}&kind=Pub%20or%20bar`;
     answers[`GET ${coffee}`] = () => Response.json({ lists: [], more: false });
     await open("/lists");
-    await press(/^Public lists/);
+    await fireEvent.press(screen.getByRole("tab", { name: "Public lists" }));
     expect(screen).toHavePathname("/public");
     expect(asked.some(({ path }) => path.startsWith("/public"))).toBe(false);
     await press("Choose a town");
@@ -140,8 +140,8 @@ describe("browsing", () => {
     expect(
       await screen.findByText(/^No public lists here yet for pubs and bars/),
     ).toBeOnTheScreen();
-    await act(() => router.back());
-    await press(/^Public lists/);
+    await fireEvent.press(screen.getByRole("tab", { name: "Diary" }));
+    await fireEvent.press(screen.getByRole("tab", { name: "Public lists" }));
     expect(await button("Manchester, change town")).toBeOnTheScreen();
   });
 

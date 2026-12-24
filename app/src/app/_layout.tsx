@@ -17,7 +17,7 @@ import { startSync } from "../sync";
 import { ThemeProvider, useTheme } from "../theme";
 
 // A link straight to another screen still gets the list behind it.
-export const unstable_settings = { anchor: "index" };
+export const unstable_settings = { anchor: "(tabs)" };
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -31,11 +31,10 @@ function Screens() {
         contentStyle: { backgroundColor: colours.background },
       }}
     >
-      <Stack.Screen name="index" />
+      <Stack.Screen name="(tabs)" />
       <Stack.Screen name="place/[id]" />
       <Stack.Screen name="list/[id]/index" />
       <Stack.Screen name="list/[id]/place/[key]" />
-      <Stack.Screen name="profile" />
       <Stack.Screen name="settings" />
       <Stack.Screen name="welcome" options={{ animation: "fade" }} />
       <Stack.Screen name="sign-in" options={{ presentation: "modal" }} />
@@ -44,8 +43,6 @@ function Screens() {
       <Stack.Screen name="log" options={{ presentation: "modal" }} />
       <Stack.Screen name="visit/[id]" options={{ presentation: "modal" }} />
       <Stack.Screen name="want" options={{ presentation: "modal" }} />
-      <Stack.Screen name="lists" />
-      <Stack.Screen name="public/index" />
       <Stack.Screen name="public/[id]/index" />
       <Stack.Screen name="public/[id]/place/[key]" />
       <Stack.Screen name="person/[id]" />
