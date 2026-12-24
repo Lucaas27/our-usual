@@ -66,7 +66,8 @@ People who enjoy eating and drinking out and want their own record, not stranger
 | People I choose | People you invited, up to 10 | The same people |
 | Public | Anyone, in the app or on a simple web page | You and the people you invited |
 
-- **Inviting someone new:** send them a link. They join with their own account, and the link works once.
+- **Inviting someone new:** the app makes a link, and you send it with WhatsApp, Messages or anything else on your phone. It works for one person, once.
+- **Opening the link:** they see who invited them and to which list, sign in if they haven't, then join or say no. Without the app, the link opens a web page that says how to get it.
 - **People you know:** anyone you share a list with now can be invited to another with one tap. The invitation waits in their lists until they accept it or say no.
 - The app never reads your contacts, and nobody can look you up.
 - A public list has a web address to share, and shows on your profile. There is no search for lists.
