@@ -34,6 +34,43 @@ publicLists.use("/public/*", noStore, signedIn);
 const noList = { error: "no_list" };
 const noPhoto = { error: "no_photo" };
 
+type FoundRow = {
+	id: string;
+	name: string;
+	owner_id: string;
+	owner: string | null;
+	places: number;
+	photos: string;
+};
+
+/** Public lists by the visits that match, those with the most places first. */
+const foundLists = (matching: string, photosFirst = "") => `WITH found AS (
+		SELECT lists.id AS list_id, entry.person_id, entry.entry_id, entry.added_at,
+			coalesce(diary.body ->> '$.place.overtureId', lower(trim(diary.body ->> '$.place.name'))) AS place,
+			diary.body ->> '$.photos[0]' AS photo
+		${shownVisits} ${matching}
+	)
+	SELECT lists.id, lists.name, lists.owner_id, owner.name AS owner,
+		count(DISTINCT found.place) AS places,
+		(SELECT json_group_array(json_object('personId', person_id, 'id', entry_id, 'photo', photo))
+			FROM (SELECT * FROM found AS shot WHERE shot.list_id = lists.id AND photo IS NOT NULL
+				ORDER BY ${photosFirst} added_at DESC, entry_id LIMIT ${mostPhotos})) AS photos
+	FROM found JOIN lists ON lists.id = found.list_id JOIN people AS owner ON owner.id = lists.owner_id
+	GROUP BY lists.id ORDER BY places DESC, max(found.added_at) DESC, lists.id
+	LIMIT ${mostLists + 1}`;
+
+const foundFrom = (rows: Array<FoundRow>) => ({
+	lists: rows.slice(0, mostLists).map(({ id, name, owner_id, owner, places, photos }) => ({
+		id,
+		name,
+		ownerId: owner_id,
+		owner,
+		places,
+		photos: readRows(photos),
+	})),
+	more: rows.length > mostLists,
+});
+
 /**
  * Public lists with places around a town, those with the most first. The phone names the kinds, so a
  * kind that nobody uses finds nothing.
@@ -45,43 +82,43 @@ publicLists.get("/public/lists", async (c) => {
 		return c.json({ error: "invalid_search" }, 400);
 	}
 	const { results } = await c.env.DB.prepare(
-		`WITH found AS (
-			SELECT lists.id AS list_id, entry.person_id, entry.entry_id, entry.added_at,
-				coalesce(diary.body ->> '$.place.overtureId', lower(trim(diary.body ->> '$.place.name'))) AS place,
-				diary.body ->> '$.photos[0]' AS photo
-			${shownVisits}
-				AND diary.body ->> '$.place.position.latitude' BETWEEN ?1 AND ?2
-				AND diary.body ->> '$.place.position.longitude' BETWEEN ?3 AND ?4
-				AND (?5 IS NULL OR diary.body ->> '$.place.kind' = ?5)
-		)
-		SELECT lists.id, lists.name, lists.owner_id, owner.name AS owner,
-			count(DISTINCT found.place) AS places,
-			(SELECT json_group_array(json_object('personId', person_id, 'id', entry_id, 'photo', photo))
-				FROM (SELECT * FROM found AS shot WHERE shot.list_id = lists.id AND photo IS NOT NULL
-					ORDER BY added_at DESC, entry_id LIMIT ${mostPhotos})) AS photos
-		FROM found JOIN lists ON lists.id = found.list_id JOIN people AS owner ON owner.id = lists.owner_id
-		GROUP BY lists.id ORDER BY places DESC, max(found.added_at) DESC, lists.id
-		LIMIT ${mostLists + 1}`,
+		foundLists(
+			`AND diary.body ->> '$.place.position.latitude' BETWEEN ?1 AND ?2
+			AND diary.body ->> '$.place.position.longitude' BETWEEN ?3 AND ?4
+			AND (?5 IS NULL OR diary.body ->> '$.place.kind' = ?5)`,
+		),
 	)
 		.bind(near.south, near.north, near.west, near.east, kind)
-		.all<{
-			id: string;
-			name: string;
-			owner_id: string;
-			owner: string | null;
-			places: number;
-			photos: string;
-		}>();
+		.all<FoundRow>();
+	return c.json(foundFrom(results));
+});
+
+/**
+ * Someone who shows themselves in a public list, and all the public lists where they do. The others
+ * they are in stay out of it, even those that whoever asks is in too, because the app knows those.
+ */
+publicLists.get("/public/people/:person", async (c) => {
+	const id = c.req.param("person");
+	const isTheirs = `SELECT lists.id FROM lists JOIN list_people AS who ON who.list_id = lists.id
+		WHERE ${isShown} AND who.person_id = ?1`;
+	const person = await c.env.DB.prepare(
+		`SELECT name, photo FROM people WHERE id = ?1 AND EXISTS (${isTheirs})`,
+	)
+		.bind(id)
+		.first<{ name: string | null; photo: string | null }>();
+	if (!person) {
+		return c.json({ error: "no_person" }, 404);
+	}
+	const { results } = await c.env.DB.prepare(
+		foundLists(`AND lists.id IN (${isTheirs})`, "person_id <> ?1,"),
+	)
+		.bind(id)
+		.all<FoundRow>();
 	return c.json({
-		lists: results.slice(0, mostLists).map(({ id, name, owner_id, owner, places, photos }) => ({
-			id,
-			name,
-			ownerId: owner_id,
-			owner,
-			places,
-			photos: readRows(photos),
-		})),
-		more: results.length > mostLists,
+		id,
+		name: person.name,
+		photo: person.photo && (await hashOf(person.photo)),
+		...foundFrom(results),
 	});
 });
 

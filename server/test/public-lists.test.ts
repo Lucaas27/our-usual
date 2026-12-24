@@ -57,6 +57,7 @@ const browse = async (who: Person, { latitude, longitude }: Town, more = "") => 
 };
 const look = async (who: Person, list: string) =>
 	(await who.call("GET", `/public/lists/${list}`)).json<Open>();
+const profile = (who: Person, other: Person) => who.call("GET", `/public/people/${other.id}`);
 const change = (who: Person, list: string, audience: string) =>
 	who.status("PUT", `/lists/${list}`, { name: "Us", audience });
 
@@ -235,4 +236,33 @@ it("says that a list is public before someone joins", async () => {
 	});
 	expect(await alex.status("PUT", `/lists/${list}/people/${sam.id}`)).toBe(204);
 	expect((await sam.read()).invitations).toMatchObject([{ id: list, audience: "public" }]);
+});
+
+it("shows someone's public lists only where they agreed to be shown", async () => {
+	const { alex, sam, eve, list, town } = await shared("public");
+	const secret = await sam.make("Secret", "people");
+	await send(sam, visit("hidden", secret, town));
+	const found = await profile(eve, alex);
+	expect(await found.json()).toMatchObject({
+		id: alex.id,
+		name: "Alex",
+		more: false,
+		lists: [{ id: list, name: "Us", places: 1, photos: [{ personId: alex.id, id: "a" }] }],
+	});
+
+	// Sam hasn't agreed, so to a stranger there is nobody there. Nor is there for a friend.
+	expect((await profile(eve, sam)).status).toBe(404);
+	expect((await profile(alex, sam)).status).toBe(404);
+	expect((await profile(eve, eve)).status).toBe(404);
+	expect((await request("GET", `/public/people/${alex.id}`)).status).toBe(401);
+
+	expect(await sam.status("PUT", `/lists/${list}/shown`, { shown: true })).toBe(204);
+	const theirs = await (await profile(eve, sam)).json<Found>();
+	expect(theirs.lists).toMatchObject([{ id: list, owner: "Alex", places: 2 }]);
+	// Their own photos come first.
+	expect(theirs.lists[0]?.photos.map(({ personId }) => personId)).toEqual([sam.id, alex.id]);
+
+	await change(alex, list, "people");
+	expect((await profile(eve, alex)).status).toBe(404);
+	expect((await profile(eve, sam)).status).toBe(404);
 });
