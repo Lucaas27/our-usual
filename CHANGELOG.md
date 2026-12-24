@@ -1,5 +1,11 @@
 # What's new in TasteDiary
 
+## 1.19.0 (2026-12-24)
+
+### New
+
+- Find the right list quickly when you have many
+
 ## 1.18.0 (2026-12-24)
 
 ### New
