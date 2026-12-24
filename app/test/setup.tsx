@@ -28,6 +28,13 @@ globalThis.fetch = async () => {
   throw new Error("no signal");
 };
 
+// The router's stand-in for this animation library lacks a part that gestures look for. The app
+// doesn't use it, and gestures work without it.
+jest.mock(
+  "react-native-gesture-handler/lib/module/handlers/gestures/reanimatedWrapper",
+  () => ({}),
+);
+
 // Until a test says otherwise, the phone hasn't asked about location yet.
 jest.mock("expo-location", () => ({
   Accuracy: { Balanced: 3 },
