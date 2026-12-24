@@ -24,6 +24,7 @@ export function SettingsPage({
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="never"
+      keyboardShouldPersistTaps="handled"
       style={{ flex: 1, backgroundColor: colours.background }}
       contentContainerStyle={[
         styles.body,
