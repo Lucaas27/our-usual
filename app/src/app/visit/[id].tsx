@@ -50,6 +50,8 @@ function EditVisit({ place, visit, onClose }: { place: Place; visit: Visit; onCl
         score: draft.score,
         removedPhotos: visit.photos.filter((name) => !photos.includes(photoUri(name))),
         newPhotos: photos.filter((uri) => !before.includes(uri)),
+        addedLists: draft.lists.added,
+        removedLists: draft.lists.removed,
       });
     } catch (error) {
       console.error(error);

@@ -499,3 +499,118 @@ it("signs out at once, without waiting for the server", async () => {
   await leaving;
   expect(server.asked.at(-1)).toBe("POST /sign-out");
 });
+
+describe("lists", () => {
+  const listsOf = (phone: Phone) => visits(phone).map(({ lists }) => lists);
+  const wantLists = (phone: Phone) => phone.readRecords().wants.map(({ lists }) => lists);
+  const put = (phone: Phone, listId: string, isIn: boolean) =>
+    phone.putWantInList(phone.readRecords().wants[0]!.placeId, listId, isIn);
+
+  it("sends which lists things are in, and brings them back on a new phone", async () => {
+    const phone = newPhone("sam");
+    server.isDown = true;
+    phone.saveVisit({ place: cafe, score: 5, lists: ["us", "lisbon"] });
+    phone.saveWant({ ...pub, lists: ["us"] });
+    await phone.sync();
+    expect(phone.readStatus().unsent).toBe(2);
+    server.isDown = false;
+    await phone.sync();
+    expect([...server.rows.values()].map(({ body }) => body.lists)).toEqual([
+      ["us", "lisbon"],
+      ["us"],
+    ]);
+    const fresh = newPhone("sam");
+    await fresh.sync();
+    expect(listsOf(fresh)).toEqual([["us", "lisbon"]]);
+    expect(wantLists(fresh)).toEqual([["us"]]);
+  });
+
+  it("passes on what was ticked and unticked, for a place to try as well", async () => {
+    const [one, two] = [newPhone("sam"), newPhone("sam")];
+    one.saveVisit({ place: cafe, score: 5, lists: ["us"] });
+    one.saveWant({ ...pub, note: "Pies", lists: ["us"] });
+    await one.sync();
+    await two.sync();
+    const edit = { score: 5, removedPhotos: [], newPhotos: [] };
+    two.changeVisit(visits(two)[0]!.id, { ...edit, addedLists: ["lisbon"], removedLists: ["us"] });
+    // Later than the change before, even on a phone with a slow clock.
+    jest.spyOn(Date, "now").mockReturnValue(1000);
+    put(two, "us", false);
+    await two.sync();
+    await one.sync();
+    expect(listsOf(one)).toEqual([["lisbon"]]);
+    expect(wantLists(one)).toEqual([[]]);
+    expect(one.readRecords().wants[0]!.note).toBe("Pies");
+    expect([...server.rows.values()].map(({ body }) => body.lists)).toEqual([["lisbon"], []]);
+  });
+
+  it("doesn't put a visit back in a list that another phone took it out of", async () => {
+    const [one, two] = [newPhone("sam"), newPhone("sam")];
+    one.saveVisit({ place: cafe, score: 5, lists: ["us"] });
+    await one.sync();
+    await two.sync();
+    const { id } = visits(one)[0]!;
+    // The visit is open on one, with "us" still ticked, while two unticks it.
+    const edit = { score: 5, removedPhotos: [], newPhotos: [] };
+    two.changeVisit(id, { ...edit, removedLists: ["us"] });
+    await two.sync();
+    await one.sync();
+    one.changeVisit(id, { ...edit, score: 9, addedLists: [], removedLists: [] });
+    await one.sync();
+    await two.sync();
+    expect(visits(two)).toMatchObject([{ score: 9, lists: [] }]);
+  });
+
+  it("reads what a phone from before lists saved, as being in none", async () => {
+    const old = newPhone("sam");
+    old.saveVisit({ place: cafe, score: 5, lists: ["us"] });
+    old.saveWant({ ...pub, lists: ["us"] });
+    await old.sync();
+    for (const { body } of server.rows.values()) delete body.lists;
+    const phone = newPhone("sam");
+    await phone.sync();
+    expect(visits(phone)).toMatchObject([{ score: 5, lists: [] }]);
+    expect(phone.readRecords().wants).toMatchObject([{ lists: [] }]);
+  });
+
+  it("gets the lists that it passed over before it knew about them", async () => {
+    const [one, two] = [newPhone("sam"), newPhone("sam")];
+    one.saveVisit({ place: cafe, score: 5, lists: ["us"], photos: [one.take("one")] });
+    one.saveWant({ ...pub, lists: ["us"] });
+    await one.sync();
+    await two.sync();
+    // As the version before left it, then as the last database step makes it.
+    two.db.execSync("UPDATE visits SET lists = '[]'; UPDATE wants SET lists = '[]';");
+    two.saveVisit({ place: { name: "Test Deli", kind: "Takeaway" }, score: 4 });
+    two.db.execSync("UPDATE account_here SET seen = 0");
+    await two.sync();
+    await one.sync();
+    expect(diary(two)).toEqual(diary(one));
+    expect(diary(two)).toHaveLength(2);
+    expect(visits(two).find(({ score }) => score === 5)!.lists).toEqual(["us"]);
+    expect(wantLists(two)).toEqual([["us"]]);
+    const [name] = visits(two).flatMap(({ photos }) => photos);
+    expect(two.see(name!, two.photoUri(name!))).toBe("one");
+    expect(two.isAllSaved()).toBe(true);
+  });
+
+  it("keeps a visit's lists when its place is already here under another ID", async () => {
+    const [one, two] = [newPhone("sam"), newPhone("sam")];
+    one.saveVisit({ place: cafe, score: 5, lists: ["us"] });
+    two.saveVisit({ place: cafe, score: 7, lists: ["lisbon"] });
+    for (const phone of [one, two, one]) await phone.sync();
+    for (const phone of [one, two]) {
+      expect(phone.readRecords().places).toHaveLength(1);
+      expect(listsOf(phone).sort()).toEqual([["lisbon"], ["us"]]);
+    }
+  });
+
+  it("shares nothing of the last person's for the next one on the same phone", async () => {
+    const phone = newPhone("priya");
+    phone.saveVisit({ place: cafe, score: 5, lists: ["us"] });
+    phone.saveWant({ ...pub, lists: ["us"] });
+    phone.setAccountHere({ personId: "sam", seen: 7 });
+    await phone.sync();
+    expect([...server.rows.values()].map(({ body }) => body.lists)).toEqual([[], []]);
+  });
+});

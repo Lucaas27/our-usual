@@ -3,6 +3,7 @@ import { X } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { readListContent } from "../lists";
 import { saveVisit } from "../places";
 import { useTheme } from "../theme";
 import { Button, RoundButton } from "../ui/button";
@@ -12,14 +13,30 @@ import { TextButton } from "../ui/place-search";
 import { Text } from "../ui/text";
 import { useVisitDraft, VisitForm } from "../ui/visit-form";
 
+type Start = {
+  /** A place on this phone. */
+  placeId?: string;
+  /** Ticks this list. */
+  listId?: string;
+  /** With `listId`, starts at the place of something in it: who put it there, and its ID. */
+  from?: string;
+  entry?: string;
+};
+
+function firstChoice({ placeId, listId, from, entry }: Start): PlaceChoice {
+  if (placeId) return { step: "saved", id: placeId };
+  const entries = (listId && readListContent(listId)?.entries) || [];
+  const place = entries.find(({ id, personId }) => id === entry && personId === from)?.place;
+  // Someone who already has this place gets another visit to their own. See `useChosenPlace`.
+  return place ? { step: "found", place } : { step: "search", text: "" };
+}
+
 export default function LogVisitScreen() {
-  const { placeId } = useLocalSearchParams<{ placeId?: string }>();
-  const [choice, setChoice] = useState<PlaceChoice>(
-    placeId ? { step: "saved", id: placeId } : { step: "search", text: "" },
-  );
+  const start = useLocalSearchParams<Start>();
+  const [choice, setChoice] = useState(() => firstChoice(start));
   const chosen = useChosenPlace(choice);
   // Kept here, so that changing the place loses nothing else.
-  const draft = useVisitDraft();
+  const draft = useVisitDraft(undefined, { fromList: start.listId });
   const [failed, setFailed] = useState(false);
   const [changingKind, setChangingKind] = useState(false);
   const router = useRouter();
@@ -36,6 +53,7 @@ export default function LogVisitScreen() {
         place: choice.step === "saved" ? { id: choice.id } : chosen.place,
         score: draft.score,
         photos: draft.photos.photos,
+        lists: draft.lists.added,
       });
     } catch (error) {
       console.error(error);

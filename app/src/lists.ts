@@ -187,9 +187,10 @@ export async function joinByLink(code: string) {
   return id;
 }
 
+export const readListContent = (listId: string) => recall<ListContent>(contentPath(listId));
 /** What is in a list, as this phone last heard. Undefined if it never has. */
 export const useListContent = (listId: string) =>
-  useSyncExternalStore(subscribe, () => recall<ListContent>(contentPath(listId)));
+  useSyncExternalStore(subscribe, () => readListContent(listId));
 
 export async function refreshListContent(listId: string) {
   const entries: SharedEntry[] = [];

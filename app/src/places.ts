@@ -1,6 +1,13 @@
 import { useMemo, useSyncExternalStore } from "react";
-import { db } from "./db";
-import { noteChange, refreshStatus, sendPhotos, takeOffWants, wantKey } from "./outbox";
+import { db, fromLists, toLists } from "./db";
+import {
+  noteChange,
+  readWantRows,
+  refreshStatus,
+  sendPhotos,
+  takeOffWants,
+  wantKey,
+} from "./outbox";
 import { maxPhotos, deletePhoto, keepPhotos, photoUri } from "./photos";
 import type { Position } from "./squares";
 
@@ -22,6 +29,8 @@ export type Visit = {
   note?: string;
   /** File names, in the order they were added. */
   photos: string[];
+  /** The IDs of the lists it is in, even any that this person can no longer open. */
+  lists: string[];
 };
 
 /** What is kept about a place itself, so it stays even if the place leaves the public data. */
@@ -51,9 +60,9 @@ export type Place = OnList & {
 export type Entry = { visit: Visit; place: Place };
 
 /** Somewhere you want to try. A place is either this or a `Place` with visits, never both. */
-export type Want = OnList & { note?: string };
+export type Want = OnList & { note?: string; lists: string[] };
 
-type VisitDetails = Omit<Visit, "id" | "visitedOn" | "photos" | "dishes" | "people"> & {
+type VisitDetails = Omit<Visit, "id" | "visitedOn" | "photos" | "dishes" | "people" | "lists"> & {
   /** Today, unless it says otherwise. */
   visitedOn?: string;
   dishes?: string[];
@@ -65,6 +74,8 @@ export type NewVisit = VisitDetails & {
   place: PlaceInfo | { id: string };
   /** Where the prepared photos are now. They are copied, not moved. */
   photos?: string[];
+  /** Only lists that someone ticked for this visit. It is in none unless it says so. */
+  lists?: string[];
 };
 
 export type ChangedVisit = VisitDetails & {
@@ -72,6 +83,9 @@ export type ChangedVisit = VisitDetails & {
   removedPhotos: string[];
   /** Where newly prepared photos are now. */
   newPhotos: string[];
+  /** Only the lists ticked and unticked just now. It stays in, or out of, all the others. */
+  addedLists?: string[];
+  removedLists?: string[];
 };
 
 type PlaceColumns = {
@@ -107,6 +121,7 @@ type Row = PlaceColumns & {
   would_go_back: number | null;
   price_pence: number | null;
   note: string | null;
+  lists: string;
 };
 
 type Extras = Pick<Visit, "dishes" | "people" | "photos">;
@@ -118,6 +133,7 @@ const toVisit = (row: Row, extras: Extras): Visit => ({
   wouldGoBack: row.would_go_back === null ? undefined : row.would_go_back === 1,
   pricePence: row.price_pence ?? undefined,
   note: row.note ?? undefined,
+  lists: toLists(row.lists),
   ...extras,
 });
 
@@ -173,12 +189,16 @@ function readPlaces(): { places: Place[]; entries: Entry[] } {
 /** Newest first. */
 const readWants = (): Want[] =>
   db
-    .getAllSync<PlaceColumns & { note: string | null }>(
-      `SELECT wants.place_id, wants.note, ${placeColumns}
+    .getAllSync<PlaceColumns & { note: string | null; lists: string }>(
+      `SELECT wants.place_id, wants.note, wants.lists, ${placeColumns}
        FROM wants JOIN places ON places.id = wants.place_id
        ORDER BY wants.created_at DESC, wants.rowid DESC`,
     )
-    .map((row) => ({ ...toOnList(row), note: row.note ?? undefined }));
+    .map((row) => ({
+      ...toOnList(row),
+      note: row.note ?? undefined,
+      lists: toLists(row.lists),
+    }));
 
 let places: Place[] = [];
 let entries: Entry[] = [];
@@ -297,17 +317,38 @@ const addPlace = (id: string, { name, kind, overtureId, address, position }: Pla
   );
 
 /** Saves on this phone. Refuses a place that's already in either tab. */
-export function saveWant({ note, ...place }: PlaceInfo & { note?: string }) {
+export function saveWant({
+  note,
+  lists,
+  ...place
+}: PlaceInfo & { note?: string; lists?: string[] }) {
   if ([...places, ...wants].some((other) => samePlace(other, place))) {
     throw new Error("Already on the list");
   }
   const id = newId();
   db.withTransactionSync(() => {
     addPlace(id, place);
-    db.runSync("INSERT INTO wants (place_id, note, changed_at) VALUES (?, ?, ?)", [
+    db.runSync("INSERT INTO wants (place_id, note, lists, changed_at) VALUES (?, ?, ?, ?)", [
       id,
       note?.trim() || null,
+      fromLists(lists),
       noteChange("want", wantKey({ ...place, name: place.name.trim() })),
+    ]);
+  });
+  reloadPlaces();
+}
+
+/** Puts a place to try in a list, or takes it out, and changes nothing else about it. */
+export function putWantInList(id: string, listId: string, isIn: boolean) {
+  const want = wants.find((candidate) => candidate.id === id);
+  const row = readWantRows().find(({ place_id }) => place_id === id);
+  if (!want || !row) throw new Error("No longer on the list");
+  const others = want.lists.filter((other) => other !== listId);
+  db.withTransactionSync(() => {
+    db.runSync("UPDATE wants SET lists = ?, changed_at = ? WHERE place_id = ?", [
+      fromLists(isIn ? [...others, listId] : others),
+      noteChange("want", row.key, { after: row.changed_at }),
+      id,
     ]);
   });
   reloadPlaces();
@@ -323,7 +364,8 @@ export function removeWant(id: string) {
 
 /**
  * Saves on this phone, with its photos or not at all. A place already on the list gets another
- * visit, and comes off "Want to try".
+ * visit, and comes off "Want to try". The lists it was in as a place to try aren't passed on: a
+ * visit shows far more, such as a score and photos, and nobody has ticked a list for that yet.
  */
 export function saveVisit(visit: NewVisit) {
   keepPhotos(visit.photos ?? [], (files) => insertVisit(visit, files));
@@ -354,14 +396,17 @@ export function changeVisit(id: string, visit: ChangedVisit) {
   const kept = before.photos.filter((name) => !visit.removedPhotos.includes(name));
   // Another phone may have added some too, and the account takes no visit with more than this.
   const newPhotos = visit.newPhotos.slice(0, maxPhotos - kept.length);
+  const lists = before.lists
+    .filter((list) => !visit.removedLists?.includes(list))
+    .concat(visit.addedLists ?? []);
   keepPhotos(newPhotos, (files) =>
     db.withTransactionSync(() => {
       db.runSync(
         `UPDATE visits
          SET visited_on = ?, score = ?, would_go_back = ?, price_pence = ?, note = ?,
-           changed_at = ?
+           lists = ?, changed_at = ?
          WHERE id = ?`,
-        [...visitValues(visit), noteChange("visit", id), id],
+        [...visitValues(visit), fromLists(lists), noteChange("visit", id), id],
       );
       for (const table of ["dishes", "companions", "photos"]) {
         db.runSync(`DELETE FROM ${table} WHERE visit_id = ?`, [id]);
@@ -421,9 +466,16 @@ function insertVisit(visit: NewVisit, files: string[]) {
     }
     takeOffWants(placeId);
     db.runSync(
-      `INSERT INTO visits (id, place_id, visited_on, score, would_go_back, price_pence, note, changed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [visitId, placeId, ...visitValues(visit), noteChange("visit", visitId)],
+      `INSERT INTO visits (id, place_id, visited_on, score, would_go_back, price_pence, note, lists,
+          changed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        visitId,
+        placeId,
+        ...visitValues(visit),
+        fromLists(visit.lists),
+        noteChange("visit", visitId),
+      ],
     );
     insertExtras(visitId, visit, files);
     sendPhotos(files);

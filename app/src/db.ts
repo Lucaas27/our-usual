@@ -93,7 +93,17 @@ const migrations = [
   `CREATE TABLE answers (path TEXT PRIMARY KEY NOT NULL, body TEXT NOT NULL);
   ALTER TABLE visits ADD COLUMN lists TEXT NOT NULL DEFAULT '[]';
   ALTER TABLE wants ADD COLUMN lists TEXT NOT NULL DEFAULT '[]';`,
+  // Before the step above, this phone passed over the lists of anything another phone had put in one.
+  // Asking for everything once more brings them, or the next change here would take them away.
+  `UPDATE account_here SET seen = 0;`,
 ];
+
+/** The server takes no visit or place to try that names more. */
+export const mostLists = 100;
+/** Which lists something is in, as its row holds them. */
+export const fromLists = (lists: string[] = []) =>
+  JSON.stringify([...new Set(lists)].slice(-mostLists));
+export const toLists = (column: string) => JSON.parse(column) as string[];
 
 db.execSync("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
 const [current] = db.getAllSync<{ user_version: number }>("PRAGMA user_version");
