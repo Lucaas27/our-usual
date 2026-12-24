@@ -1,5 +1,15 @@
 # What's new in TasteDiary
 
+## 1.9.0 (2026-12-24)
+
+### New
+
+- Open photos in shared lists full screen, and log another visit from a place
+
+### Fixed
+
+- A shared list shows every place you have been, with a clear button to edit it
+
 ## 1.8.0 (2026-12-24)
 
 ### New
