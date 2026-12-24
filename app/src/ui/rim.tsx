@@ -42,9 +42,23 @@ type RimProps = {
 };
 
 /** A picture that ends in a saucer's rim. */
-export function Rim({ height, picture, shaded = false, colour, children }: RimProps) {
+export function Rim({
+  height,
+  picture,
+  shaded = false,
+  colour,
+  children,
+  width: ownWidth,
+  background,
+}: RimProps & {
+  /** For one that isn't as wide as the screen. */
+  width?: number;
+  /** For one that isn't on the screen's own colour. */
+  background?: string;
+}) {
   const { colours } = useTheme();
-  const { width } = useWindowDimensions();
+  const screen = useWindowDimensions();
+  const width = ownWidth ?? screen.width;
   const { arc, bottom } = saucer(width, height);
   return (
     <View style={{ height: bottom + 2 }}>
@@ -61,7 +75,7 @@ export function Rim({ height, picture, shaded = false, colour, children }: RimPr
           </LinearGradient>
         </Defs>
         {shaded ? <Rect width={width} height={bottom} fill="url(#shade)" /> : null}
-        <Path d={`${arc}V${bottom + 2}H0Z`} fill={colours.background} />
+        <Path d={`${arc}V${bottom + 2}H0Z`} fill={background ?? colours.background} />
         <Path d={arc} stroke={colour ?? colours.accent} strokeWidth={3} fill="none" />
       </Svg>
       <View style={{ height }} pointerEvents="box-none">

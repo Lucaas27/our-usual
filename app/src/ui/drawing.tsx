@@ -21,6 +21,7 @@ const still = Object.fromEntries(
 export function Drawing({ kind, style }: { kind: Kind; style: StyleProp<ViewStyle> }) {
   return (
     <View
+      testID={`still drawing of ${kind}`}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       style={[{ overflow: "hidden", backgroundColor: drawings[kind].ground }, style]}
