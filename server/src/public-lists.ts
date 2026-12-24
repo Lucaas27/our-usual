@@ -1,0 +1,184 @@
+import { Hono } from "hono";
+import { hashOf } from "./keys.ts";
+import { forOthers, photoKeyOf } from "./list-entries.ts";
+import { noStore, signedIn } from "./signed-in.ts";
+import type { SignedIn } from "./signed-in.ts";
+
+// Public lists, for people who aren't in them. They only look, and see less than those who are in:
+// no comments, reactions or places to try, and nothing from anyone who hasn't agreed to be shown.
+
+const mostLists = 50;
+const mostPhotos = 4;
+const page = 200;
+const widestKm = 25;
+const kmInADegree = 111.32;
+const longestKind = 50;
+
+/** Whether the person in `who` is shown to everyone in the public list in `lists`. */
+const isShown = `lists.audience = 'public' AND who.joined_at IS NOT NULL
+	AND (who.person_id = lists.owner_id OR who.shown = 1)`;
+
+/**
+ * The visits that anyone may see. Everything here that reads from a list must use this, as
+ * everything for the people in one uses `mayOpen`.
+ */
+const shownVisits = `FROM lists
+	JOIN list_people AS who ON who.list_id = lists.id
+	JOIN list_entries AS entry ON entry.list_id = lists.id AND entry.person_id = who.person_id
+	JOIN diary ON diary.person_id = entry.person_id AND diary.id = entry.entry_id
+	WHERE ${isShown} AND entry.taken_out = 0 AND diary.kind = 'visit' AND diary.body IS NOT NULL`;
+
+export const publicLists = new Hono<SignedIn>();
+publicLists.use("/public/*", noStore, signedIn);
+
+const noList = { error: "no_list" };
+const noPhoto = { error: "no_photo" };
+
+/**
+ * Public lists with places around a town, those with the most first. The phone names the kinds, so a
+ * kind that nobody uses finds nothing.
+ */
+publicLists.get("/public/lists", async (c) => {
+	const near = nearFrom(c.req.query());
+	const kind = c.req.query("kind") ?? null;
+	if (!near || (kind?.length ?? 0) > longestKind) {
+		return c.json({ error: "invalid_search" }, 400);
+	}
+	const { results } = await c.env.DB.prepare(
+		`WITH found AS (
+			SELECT lists.id AS list_id, entry.person_id, entry.entry_id, entry.added_at,
+				coalesce(diary.body ->> '$.place.overtureId', lower(trim(diary.body ->> '$.place.name'))) AS place,
+				diary.body ->> '$.photos[0]' AS photo
+			${shownVisits}
+				AND diary.body ->> '$.place.position.latitude' BETWEEN ?1 AND ?2
+				AND diary.body ->> '$.place.position.longitude' BETWEEN ?3 AND ?4
+				AND (?5 IS NULL OR diary.body ->> '$.place.kind' = ?5)
+		)
+		SELECT lists.id, lists.name, lists.owner_id, owner.name AS owner,
+			count(DISTINCT found.place) AS places,
+			(SELECT json_group_array(json_object('personId', person_id, 'id', entry_id, 'photo', photo))
+				FROM (SELECT * FROM found AS shot WHERE shot.list_id = lists.id AND photo IS NOT NULL
+					ORDER BY added_at DESC, entry_id LIMIT ${mostPhotos})) AS photos
+		FROM found JOIN lists ON lists.id = found.list_id JOIN people AS owner ON owner.id = lists.owner_id
+		GROUP BY lists.id ORDER BY places DESC, max(found.added_at) DESC, lists.id
+		LIMIT ${mostLists + 1}`,
+	)
+		.bind(near.south, near.north, near.west, near.east, kind)
+		.all<{
+			id: string;
+			name: string;
+			owner_id: string;
+			owner: string | null;
+			places: number;
+			photos: string;
+		}>();
+	return c.json({
+		lists: results.slice(0, mostLists).map(({ id, name, owner_id, owner, places, photos }) => ({
+			id,
+			name,
+			ownerId: owner_id,
+			owner,
+			places,
+			photos: readRows(photos),
+		})),
+		more: results.length > mostLists,
+	});
+});
+
+/** One public list, with the people in it who agreed to be shown and their visits. */
+publicLists.get("/public/lists/:list", async (c) => {
+	const id = c.req.param("list");
+	const [afterPerson = "", afterId = ""] = [c.req.query("person"), c.req.query("after")];
+	const [people, visits] = await c.env.DB.batch<Record<string, string | number | null>>([
+		c.env.DB.prepare(
+			`SELECT lists.name AS list, lists.owner_id, people.id, people.name, people.photo, unixepoch() AS now
+			FROM lists JOIN list_people AS who ON who.list_id = lists.id
+			JOIN people ON people.id = who.person_id WHERE ${isShown} AND lists.id = ?
+			ORDER BY people.id <> lists.owner_id, who.joined_at, people.id`,
+		).bind(id),
+		c.env.DB.prepare(
+			`SELECT diary.person_id, diary.id, entry.added_at, diary.body ${shownVisits}
+				AND lists.id = ?1 AND (entry.person_id, entry.entry_id) > (?2, ?3)
+			ORDER BY entry.person_id, entry.entry_id LIMIT ${page}`,
+		).bind(id, afterPerson, afterId),
+	]);
+	// The owner is always shown, so nobody means that there is no such public list.
+	const first = people?.results[0];
+	if (!first) {
+		return c.json(noList, 404);
+	}
+	const rows = visits?.results ?? [];
+	return c.json({
+		id,
+		name: first.list,
+		ownerId: first.owner_id,
+		people: await Promise.all(
+			(people?.results ?? []).map(async (row) => ({
+				id: row.id,
+				name: row.name,
+				photo: typeof row.photo === "string" ? await hashOf(row.photo) : null,
+				joined: true,
+			})),
+		),
+		entries: rows.map((row) => ({
+			personId: row.person_id,
+			id: row.id,
+			kind: "visit",
+			addedAt: row.added_at,
+			body: forOthers(String(row.body)),
+			comments: [],
+			reactions: [],
+		})),
+		more: rows.length === page,
+		asOf: first.now,
+	});
+});
+
+publicLists.get("/public/lists/:list/people/:person/photo", async (c) => {
+	const photo = await c.env.DB.prepare(
+		`SELECT people.photo FROM lists JOIN list_people AS who ON who.list_id = lists.id
+		JOIN people ON people.id = who.person_id WHERE ${isShown} AND lists.id = ? AND people.id = ?`,
+	)
+		.bind(c.req.param("list"), c.req.param("person"))
+		.first<string>("photo");
+	const file = photo && (await c.env.PHOTOS.get(photo));
+	return file ? c.body(file.body, 200, jpeg) : c.json(noPhoto, 404);
+});
+
+publicLists.get("/public/lists/:list/people/:person/visits/:visit/photos/:photo", async (c) => {
+	const { list, person, visit, photo } = c.req.param();
+	const found = await c.env.DB.prepare(
+		`SELECT 1 ${shownVisits} AND lists.id = ?1 AND diary.person_id = ?2 AND diary.id = ?3
+			AND EXISTS (SELECT 1 FROM json_each(diary.body, '$.photos') WHERE value = ?4)`,
+	)
+		.bind(list, person, visit, photo)
+		.first();
+	const file = found && (await c.env.PHOTOS.get(photoKeyOf(person, visit, photo)));
+	return file ? c.body(file.body, 200, jpeg) : c.json(noPhoto, 404);
+});
+
+const jpeg = { "Content-Type": "image/jpeg", "X-Content-Type-Options": "nosniff" };
+
+/** The square around a town. Never logged or kept, because someone may be looking near home. */
+function nearFrom({ latitude, longitude, km }: Record<string, string | undefined>) {
+	const [lat, lon, reach] = [latitude, longitude, km].map((text) =>
+		text ? Number(text) : Number.NaN,
+	);
+	if (
+		lat === undefined ||
+		lon === undefined ||
+		reach === undefined ||
+		!(Math.abs(lat) <= 85 && Math.abs(lon) <= 180 && reach > 0 && reach <= widestKm)
+	) {
+		return undefined;
+	}
+	const tall = reach / kmInADegree;
+	const wide = tall / Math.cos((lat * Math.PI) / 180);
+	return { south: lat - tall, north: lat + tall, west: lon - wide, east: lon + wide };
+}
+
+/** Rows that our own query put into JSON. */
+function readRows(text: string) {
+	const rows: unknown = JSON.parse(text);
+	return rows;
+}

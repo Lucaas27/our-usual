@@ -1,0 +1,238 @@
+import { env } from "cloudflare:workers";
+import { expect, it } from "vite-plus/test";
+import { join, person, request } from "./people.ts";
+import type { Person } from "./people.ts";
+
+type Found = {
+	lists: Array<{
+		id: string;
+		name: string;
+		ownerId: string;
+		owner: string;
+		places: number;
+		photos: Array<{ personId: string; id: string; photo: string }>;
+	}>;
+	more: boolean;
+};
+type Open = {
+	people: Array<{ id: string; name: string }>;
+	entries: Array<{ personId: string; id: string; body: { note?: string } }>;
+};
+
+// Each test has a town of its own, because they share one database.
+let towns = 0;
+const newTown = () => ({ latitude: 50 + (towns += 1) / 2, longitude: -2 });
+type Town = ReturnType<typeof newTown>;
+
+const visit = (
+	id: string,
+	list: string,
+	position: Town,
+	more: object = {},
+	place: object = {},
+) => ({
+	id,
+	kind: "visit",
+	changedAt: 1,
+	body: {
+		place: { name: `Place ${id}`, kind: "Coffee", overtureId: id, position, ...place },
+		visitedOn: "2026-12-20",
+		score: 9.4,
+		dishes: [],
+		photos: [`${id}.jpg`],
+		people: ["Jo"],
+		pricePence: 1850,
+		note: "Tell nobody",
+		lists: [list],
+		...more,
+	},
+});
+const send = async (who: Person, ...changes: Array<unknown>) =>
+	expect(await who.status("POST", "/diary/changes", { changes })).toBe(204);
+const browse = async (who: Person, { latitude, longitude }: Town, more = "") => {
+	const path = `/public/lists?latitude=${latitude}&longitude=${longitude}&km=5${more}`;
+	const response = await who.call("GET", path);
+	expect(response.status).toBe(200);
+	return response.json<Found>();
+};
+const look = async (who: Person, list: string) =>
+	(await who.call("GET", `/public/lists/${list}`)).json<Open>();
+const change = (who: Person, list: string, audience: string) =>
+	who.status("PUT", `/lists/${list}`, { name: "Us", audience });
+
+async function shared(audience: string) {
+	const [alex, sam, eve] = [await person("Alex"), await person("Sam"), await person("Eve")];
+	const list = await alex.make("Us", audience);
+	await join(sam, await alex.link(list));
+	const town = newTown();
+	await send(alex, visit("a", list, town));
+	await send(sam, visit("s", list, town));
+	return { alex, sam, eve, list, town };
+}
+
+it("finds public lists by town and kind, those with the most places first", async () => {
+	const [alex, eve, town] = [await person("Alex"), await person("Eve"), newTown()];
+	const [few, many] = [await alex.make("Few", "public"), await alex.make("Many", "public")];
+	const far = { ...town, latitude: town.latitude + 0.2 };
+	await send(
+		alex,
+		visit("one", few, town),
+		visit("far", few, far),
+		visit("two", many, town),
+		visit("again", many, town, {}, { overtureId: "two" }),
+		visit("pub", many, town, { photos: [] }, { kind: "Pub or bar" }),
+		visit("nowhere", many, town, {}, { position: undefined }),
+	);
+	const { lists, more } = await browse(eve, town);
+	expect(more).toBe(false);
+	expect(lists).toMatchObject([
+		{ id: many, name: "Many", owner: "Alex", ownerId: alex.id, places: 2 },
+		{ id: few, name: "Few", places: 1, photos: [{ personId: alex.id, id: "one" }] },
+	]);
+	expect(lists[0]?.photos.map(({ id }) => id).toSorted()).toEqual(["again", "two"]);
+	expect((await browse(eve, town, "&kind=Pub%20or%20bar")).lists).toMatchObject([
+		{ id: many, places: 1 },
+	]);
+	expect((await browse(eve, town, "&kind=Bakery")).lists).toEqual([]);
+	expect((await browse(eve, far)).lists.map(({ id }) => id)).toEqual([few]);
+});
+
+it("turns down a search that makes no sense, and anyone signed out", async () => {
+	const eve = await person("Eve");
+	const good = "latitude=53&longitude=-2&km=5";
+	for (const query of [
+		"",
+		"latitude=53&longitude=-2",
+		"latitude=x&longitude=-2&km=5",
+		"latitude=90&longitude=-2&km=5",
+		"latitude=53&longitude=-2&km=500",
+		"latitude=53&longitude=-2&km=0",
+		`${good}&kind=${"x".repeat(51)}`,
+	]) {
+		expect(await eve.status("GET", `/public/lists?${query}`)).toBe(400);
+	}
+	for (const path of [`?${good}`, "/x", "/x/people/y/photo", "/x/people/y/visits/z/photos/p.jpg"]) {
+		expect((await request("GET", `/public/lists${path}`)).status).toBe(401);
+	}
+});
+
+it("shows nothing of a list that isn't public, and stops as soon as it's made private", async () => {
+	const { alex, sam, eve, list, town } = await shared("people");
+	const photo = `/public/lists/${list}/people/${alex.id}/visits/a/photos/a.jpg`;
+	const face = `/public/lists/${list}/people/${alex.id}/photo`;
+	await env.PHOTOS.put(`people/${alex.id}/visits/a/a.jpg`, "photo");
+	await env.PHOTOS.put(`face-${alex.id}`, "face");
+	await env.DB.prepare("UPDATE people SET photo = ? WHERE id = ?")
+		.bind(`face-${alex.id}`, alex.id)
+		.run();
+	const expectAll = async (status: number) => {
+		for (const path of [`/public/lists/${list}`, photo, face]) {
+			expect(await eve.status("GET", path)).toBe(status);
+		}
+		expect((await browse(eve, town)).lists).toHaveLength(status === 200 ? 1 : 0);
+	};
+	await expectAll(404);
+	expect(await change(sam, list, "public")).toBe(404);
+	await expectAll(404);
+	expect(await change(alex, list, "public")).toBe(204);
+	await expectAll(200);
+	// Looking doesn't let anyone in.
+	expect((await eve.read()).lists).toEqual([]);
+	expect(await eve.status("GET", `/lists/${list}/entries`)).toBe(404);
+	const comment = `/lists/${list}/people/${alex.id}/entries/a/comments/c`;
+	expect(await eve.status("PUT", comment, { words: "Hi" })).toBe(404);
+	expect(await change(alex, list, "me")).toBe(204);
+	await expectAll(404);
+});
+
+it("hides everyone else in a public list until they agree, and asks again next time", async () => {
+	const { alex, sam, eve, list, town } = await shared("people");
+	const answer = (who: Person, shown: unknown) =>
+		who.status("PUT", `/lists/${list}/shown`, { shown });
+	const samsPhoto = `/public/lists/${list}/people/${sam.id}/visits/s/photos/s.jpg`;
+	const samsFace = `/public/lists/${list}/people/${sam.id}/photo`;
+	await env.PHOTOS.put(`people/${sam.id}/visits/s/s.jpg`, "photo");
+	await env.PHOTOS.put(`face-${sam.id}`, "face");
+	await env.DB.prepare("UPDATE people SET photo = ? WHERE id = ?")
+		.bind(`face-${sam.id}`, sam.id)
+		.run();
+	const expectSam = async (isShown: boolean) => {
+		const { people, entries } = await look(eve, list);
+		const [found] = (await browse(eve, town)).lists;
+		expect(people.map(({ name }) => name)).toEqual(isShown ? ["Alex", "Sam"] : ["Alex"]);
+		expect(entries.map(({ id }) => id).toSorted()).toEqual(isShown ? ["a", "s"] : ["a"]);
+		expect(found).toMatchObject({ places: isShown ? 2 : 1 });
+		expect(JSON.stringify([people, entries, found]).includes(sam.id)).toBe(isShown);
+		expect(await eve.status("GET", samsPhoto)).toBe(isShown ? 200 : 404);
+		expect(await eve.status("GET", samsFace)).toBe(isShown ? 200 : 404);
+	};
+	// There is nothing to answer yet.
+	expect(await answer(sam, true)).toBe(404);
+	await change(alex, list, "public");
+	expect((await sam.read()).lists).toMatchObject([{ audience: "public", shown: null }]);
+	await expectSam(false);
+	for (const [who, shown, status] of [
+		[alex, true, 404],
+		[eve, true, 404],
+		[sam, "yes", 400],
+	] as const) {
+		expect(await answer(who, shown)).toBe(status);
+	}
+	await expectSam(false);
+	expect(await answer(sam, true)).toBe(204);
+	expect((await sam.read()).lists).toMatchObject([{ shown: true }]);
+	await expectSam(true);
+	expect(await answer(sam, false)).toBe(204);
+	await expectSam(false);
+
+	await answer(sam, true);
+	// A new name asks nobody again.
+	await change(alex, list, "public");
+	await expectSam(true);
+	await change(alex, list, "people");
+	await change(alex, list, "public");
+	expect((await sam.read()).lists).toMatchObject([{ shown: null }]);
+	await expectSam(false);
+
+	await answer(sam, true);
+	await sam.status("DELETE", `/lists/${list}/people/${sam.id}`);
+	await expectSam(false);
+});
+
+it("never shows prices, who was there, a private note, comments or places to try", async () => {
+	const { alex, sam, eve, list, town } = await shared("public");
+	const place = { name: "Secret plan", kind: "Pub or bar", position: town };
+	await send(alex, visit("b", list, town, { note: "Sit by the window", noteShared: true }), {
+		id: "name:secret",
+		kind: "want",
+		changedAt: 1,
+		body: { place, lists: [list] },
+	});
+	const path = `/lists/${list}/people/${alex.id}/entries/a`;
+	expect(await sam.status("PUT", `${path}/comments/c1`, { words: "Between us" })).toBe(204);
+	expect(await sam.status("PUT", `${path}/reactions/yum`)).toBe(204);
+	const response = await eve.call("GET", `/public/lists/${list}`);
+	const text = await response.clone().text();
+	for (const secret of ["Jo", "1850", "Tell nobody", "Secret plan", "Between us", "yum", sam.id]) {
+		expect(text).not.toContain(secret);
+	}
+	const { entries } = await response.json<Open>();
+	expect(entries.map(({ body }) => body.note)).toEqual([undefined, "Sit by the window"]);
+	expect((await browse(eve, town, "&kind=Pub%20or%20bar")).lists).toEqual([]);
+	// Taken out by its owner, a visit is gone for everyone.
+	expect(await alex.status("DELETE", `/lists/${list}/people/${alex.id}/entries/b`)).toBe(204);
+	expect((await look(eve, list)).entries.map(({ id }) => id)).toEqual(["a"]);
+});
+
+it("says that a list is public before someone joins", async () => {
+	const [alex, sam] = [await person("Alex"), await person("Sam")];
+	const first = await alex.make("First");
+	await join(sam, await alex.link(first));
+	const list = await alex.make("Open", "public");
+	const code = await alex.link(list);
+	expect(await (await request("GET", `/invitations/${code}`)).json()).toMatchObject({
+		audience: "public",
+	});
+	expect(await alex.status("PUT", `/lists/${list}/people/${sam.id}`)).toBe(204);
+	expect((await sam.read()).invitations).toMatchObject([{ id: list, audience: "public" }]);
+});

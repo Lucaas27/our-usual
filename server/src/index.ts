@@ -6,6 +6,7 @@ import { listEntries } from "./list-entries.ts";
 import { listTalk } from "./list-talk.ts";
 import { lists } from "./lists.ts";
 import { places } from "./places.ts";
+import { publicLists } from "./public-lists.ts";
 
 const app = new Hono<{ Bindings: Cloudflare.Env }>();
 
@@ -22,6 +23,7 @@ app.route("/", accounts);
 app.route("/", lists);
 app.route("/", listEntries);
 app.route("/", listTalk);
+app.route("/", publicLists);
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 

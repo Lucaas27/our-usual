@@ -34,12 +34,6 @@ it("makes one list when a phone asks twice, and changes it after that", async ()
 	expect(await alex.status("PUT", "/lists/not-an-id", { name: "Us", audience: "me" })).toBe(404);
 });
 
-it("doesn't offer public lists yet", async () => {
-	const alex = await person("Alex");
-	const body = { name: "Us", audience: "public" };
-	expect(await alex.status("PUT", `/lists/${crypto.randomUUID()}`, body)).toBe(400);
-});
-
 it("lets one person in with a link, once", async () => {
 	const [alex, sam, tom] = [await person("Alex"), await person("Sam"), await person("Tom")];
 	const list = await alex.make();
@@ -47,6 +41,7 @@ it("lets one person in with a link, once", async () => {
 	// Before signing in, someone can see who is asking.
 	expect(await (await request("GET", `/invitations/${code}`)).json()).toEqual({
 		name: "Us",
+		audience: "people",
 		from: "Alex",
 	});
 	expect(await join(sam, code)).toBe(200);
@@ -134,7 +129,9 @@ it("invites people you know, who can say yes or no", async () => {
 		expect(await alex.status("PUT", `/lists/${second}/people/${id}`)).toBe(204);
 	}
 	const asked = await sam.read();
-	expect(asked.invitations).toEqual([{ id: second, name: "Lisbon, May", from: "Alex" }]);
+	expect(asked.invitations).toEqual([
+		{ id: second, name: "Lisbon, May", audience: "people", from: "Alex" },
+	]);
 	expect(asked.lists.map(({ id }) => id)).toEqual([first]);
 
 	expect(await sam.status("POST", `/lists/${second}/join`)).toBe(204);
