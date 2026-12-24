@@ -7,7 +7,8 @@ export type Provider = "apple" | "google";
 export type Proof = { provider: Provider; token: string; name?: string };
 
 // A public name for the app, not a secret.
-export const googleClientId = "GOOGLE_CLIENT_ID_PENDING";
+export const googleClientId =
+  "618847436398-9gsq0nv8ugo4chehnjc90dnrsmendjv0.apps.googleusercontent.com";
 const googleScheme = googleClientId.split(".").reverse().join(".");
 
 const google = {
