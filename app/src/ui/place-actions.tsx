@@ -7,10 +7,21 @@ import { useTheme } from "../theme";
 import { Button } from "./button";
 import { Fade } from "./rim";
 
-/** With a position, Apple Maps puts a pin there with this name. Without one, it searches. */
-function mapsLink({ name, position }: PlaceInfo) {
-  const spot = position ? `&ll=${position.latitude},${position.longitude}` : "";
-  return `https://maps.apple.com/?q=${encodeURIComponent(name)}${spot}`;
+/** Google Maps if it's on the phone, and Apple Maps if not. */
+async function openInMaps({ name, address, position }: PlaceInfo) {
+  const spot = position && `${position.latitude},${position.longitude}`;
+  // The phone answers only for the apps named in `app.json`.
+  const hasGoogle = await Linking.canOpenURL("comgooglemaps://").catch(() => false);
+  if (hasGoogle) {
+    // The address tells branches of a chain apart. The position only says where to look.
+    const query = encodeURIComponent([name, address].filter(Boolean).join(", "));
+    const near = spot ? `&center=${spot}&zoom=17` : "";
+    await Linking.openURL(`comgooglemaps://?q=${query}${near}`);
+    return;
+  }
+  // With a position, Apple Maps puts a pin there with this name. Without one, it searches.
+  const pin = spot ? `&ll=${spot}` : "";
+  await Linking.openURL(`https://maps.apple.com/?q=${encodeURIComponent(name)}${pin}`);
 }
 
 /** How much room a page needs to leave for the buttons at the bottom. */
@@ -46,7 +57,7 @@ export function PlaceActions({ place }: { place: PlaceInfo & { id: string } }) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Find on map"
-        onPress={() => void Linking.openURL(mapsLink(place))}
+        onPress={() => void openInMaps(place)}
         style={({ pressed }) => ({
           width: 56,
           minHeight: 56,

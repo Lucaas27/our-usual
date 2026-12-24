@@ -42,7 +42,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 
 ### 3. Place page
 
-- Photos, score, address, small map and a button for directions.
+- Photos, score, address, small map and a button that opens Google Maps, or Apple Maps on a phone without it.
 - Your first and last visit, and what you ordered most.
 - Every visit, newest first, on a timeline with the time between them: what you had, who with, price, note and photos.
 - In a shared list of two, both scores are shown side by side: "You 9, Sam 6". With three or more, the second one is the group's average. It includes your score, and each person counts once. A small badge on each says whose it is, because colour alone doesn't: the person's photo or initial, or a people icon for the average. Screen readers say it in words. This page also shows everyone's own score.
