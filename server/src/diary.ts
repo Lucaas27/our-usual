@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { fileInLists, photoKeyOf } from "./list-entries.ts";
 import { isJpeg, noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
@@ -10,8 +11,8 @@ const largestPhoto = 5 * 1024 * 1024;
 const page = 200;
 
 type Kind = "visit" | "want";
-/** The phone writes this. The server reads only the names of the photos. */
-type Body = { photos?: Array<string> };
+/** The phone writes this. The server reads only the names of the photos, and which lists it is in. */
+type Body = { photos?: Array<string>; lists?: Array<string> };
 /** One visit or place to try. A body of null means it was deleted. */
 type Change = { id: string; kind: Kind; changedAt: number; body: Body | null };
 type Row = { id: string; kind: Kind; body: string | null; changed_at: number; seq: number };
@@ -36,7 +37,14 @@ diary.post(
 		}
 		const personId = c.get("personId");
 		const before = await photosIn(c.env.DB, personId, changes);
-		await c.env.DB.batch(changes.map((change) => keep(c.env.DB, personId, change)));
+		await c.env.DB.batch([
+			...changes.map((change) => keep(c.env.DB, personId, change)),
+			...fileInLists(
+				c.env.DB,
+				personId,
+				changes.map(({ id }) => id),
+			),
+		]);
 		const after = await photosIn(c.env.DB, personId, changes);
 		const gone = [...before].filter((key) => !after.has(key));
 		if (gone.length > 0) {
@@ -131,15 +139,12 @@ const keep = (db: D1Database, personId: string, { id, kind, changedAt, body }: C
 		)
 		.bind(personId, id, kind, body === null ? null : JSON.stringify(body), changedAt);
 
-const keyOf = (personId: string, visitId: string, photo: string) =>
-	`people/${personId}/visits/${visitId}/${photo}`;
-
 /** Where a photo is kept, but only if it belongs to one of this person's visits. */
 async function photoKey(c: Context<SignedIn>) {
 	const personId = c.get("personId");
 	const id = c.req.param("visit") ?? "";
 	const photo = c.req.param("photo") ?? "";
-	const key = keyOf(personId, id, photo);
+	const key = photoKeyOf(personId, id, photo);
 	const visit = { id, kind: "visit", changedAt: 0, body: null } as const;
 	return (await photosIn(c.env.DB, personId, [visit])).has(key) ? key : undefined;
 }
@@ -155,7 +160,7 @@ async function photosIn(db: D1Database, personId: string, changes: Array<Change>
 		)
 		.bind(personId, JSON.stringify(ids))
 		.all<{ id: string; photo: string }>();
-	return new Set(results.map(({ id, photo }) => keyOf(personId, id, photo)));
+	return new Set(results.map(({ id, photo }) => photoKeyOf(personId, id, photo)));
 }
 
 async function deletePhotos(bucket: R2Bucket, keys: Array<string>) {
@@ -198,6 +203,7 @@ function isChange(value: unknown): value is Change {
 		(body === null ||
 			(isObject(body) &&
 				JSON.stringify(body).length <= largestBody &&
+				(!("lists" in body) || isListOfLists(body.lists)) &&
 				(kind === "want" || ("photos" in body && isPhotoList(body.photos)))))
 	);
 }
@@ -206,3 +212,9 @@ const isPhotoList = (value: unknown) =>
 	Array.isArray(value) &&
 	value.length <= 6 &&
 	value.every((name) => typeof name === "string" && /^[\w-]{1,100}\.jpe?g$/i.test(name));
+
+/** A phone from before lists sends none. */
+const isListOfLists = (value: unknown) =>
+	Array.isArray(value) &&
+	value.length <= 100 &&
+	value.every((id) => typeof id === "string" && id.length <= 100);

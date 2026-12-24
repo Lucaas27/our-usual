@@ -1,68 +1,9 @@
 import { env } from "cloudflare:workers";
 import { expect, it } from "vite-plus/test";
-import app from "../src/index.ts";
-import { hashOf, newKey } from "../src/keys.ts";
+import { hashOf } from "../src/keys.ts";
+import { join, person, request } from "./people.ts";
+import type { List, Person } from "./people.ts";
 
-type List = {
-	id: string;
-	name: string;
-	audience: string;
-	ownerId: string;
-	people: Array<{ id: string; name: string | null; photo: string | null; joined: boolean }>;
-};
-type Answer = {
-	lists: Array<List>;
-	invitations: Array<{ id: string; name: string; from: string }>;
-};
-
-let calls = 0;
-const request = (method: string, path: string, key?: string, body?: unknown) =>
-	app.request(
-		path,
-		{
-			method,
-			headers: {
-				"CF-Connecting-IP": `lists-${(calls += 1)}`,
-				...(key && { Authorization: `Bearer ${key}` }),
-			},
-			body: body === undefined ? undefined : JSON.stringify(body),
-		},
-		env,
-	);
-
-/** Someone who is already signed in. */
-async function person(name: string) {
-	const id = crypto.randomUUID();
-	const key = newKey();
-	await env.DB.batch([
-		env.DB.prepare("INSERT INTO people (id, name) VALUES (?, ?)").bind(id, name),
-		env.DB.prepare("INSERT INTO sessions (key_hash, person_id) VALUES (?, ?)").bind(
-			await hashOf(key),
-			id,
-		),
-	]);
-	const call = (method: string, path: string, body?: unknown) => request(method, path, key, body);
-	const status = async (method: string, path: string, body?: unknown) =>
-		(await call(method, path, body)).status;
-	return {
-		id,
-		call,
-		status,
-		read: async () => (await call("GET", "/lists")).json<Answer>(),
-		make: async (listName = "Us", audience = "people") => {
-			const list = crypto.randomUUID();
-			expect(await status("PUT", `/lists/${list}`, { name: listName, audience })).toBe(204);
-			return list;
-		},
-		link: async (list: string) => {
-			const response = await call("POST", `/lists/${list}/links`);
-			expect(response.status).toBe(200);
-			return (await response.json<{ code: string }>()).code;
-		},
-	};
-}
-type Person = Awaited<ReturnType<typeof person>>;
-const join = (who: Person, code: string) => who.status("POST", `/invitations/${code}/join`);
 const names = (list?: List) => list?.people.map(({ name }) => name).toSorted();
 
 it("keeps a new list to its owner", async () => {
