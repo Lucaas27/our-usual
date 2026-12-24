@@ -36,7 +36,7 @@ const textOf = (node: any): string =>
 
 it("finds a meal by place, dish, person, note or kind, however it's typed", async () => {
   await renderRouter("./src/app", { initialUrl: "/" });
-  await fireEvent.press(await screen.findByRole("button", { name: "Search" }));
+  await fireEvent.press(await screen.findByRole("button", { name: "Search your diary" }));
   expect(await screen.findByText(/^Find a meal/)).toBeOnTheScreen();
   expect(await type("cafe")).toEqual(["Test Café"]);
   expect(await type("BRULEE")).toEqual(["Test Café"]);

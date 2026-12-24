@@ -59,16 +59,22 @@ export function Credits({ onClose }: { onClose: () => void }) {
         />
       </Section>
 
-      <Section title="Towns">
-        <Text>Towns from GeoNames, geonames.org.</Text>
+      <Section title="Towns and postcodes">
+        <Text>Towns and postcodes from GeoNames, geonames.org.</Text>
+        <Text>Contains OS data © Crown Copyright and database rights 2026.</Text>
+        <Text>Contains Royal Mail data © Royal Mail copyright and database right 2026.</Text>
         <Text>
-          TasteDiary changed this data: it kept only UK towns and shortened the names of their
-          counties.
+          TasteDiary changed this data: it kept only UK towns, areas and postcodes, rounded where
+          they are, and shortened the names of their counties.
         </Text>
         <CreditLink label="GeoNames" url="https://www.geonames.org/" />
         <CreditLink
           label="Creative Commons Attribution 4.0 licence"
           url="https://creativecommons.org/licenses/by/4.0/"
+        />
+        <CreditLink
+          label="Open Government Licence 3.0, for OS data"
+          url="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
         />
       </Section>
 

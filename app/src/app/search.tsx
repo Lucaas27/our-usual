@@ -1,9 +1,8 @@
 import { Link, useRouter } from "expo-router";
-import { Search, X } from "lucide-react-native";
 import { type ReactNode, useMemo, useState } from "react";
-import { Pressable, SectionList, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, SectionList, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { markMatches, noteAround, searchDiary } from "../diary-search";
+import { noteAround, searchDiary } from "../diary-search";
 import {
   addressToTellApart,
   capital,
@@ -17,8 +16,10 @@ import {
 } from "../places";
 import { useTheme } from "../theme";
 import { EntryPicture } from "../ui/entry-row";
+import { Marked } from "../ui/marked";
 import { StatusBarOverPicture } from "../ui/rim";
 import { ScoreCup } from "../ui/score-cup";
+import { SearchBar } from "../ui/search-bar";
 import { Text } from "../ui/text";
 import { WantMark } from "../ui/want-mark";
 
@@ -26,7 +27,7 @@ type Found = { type: "entry"; entry: Entry } | { type: "want"; want: Want };
 
 export default function SearchScreen() {
   const [typed, setTyped] = useState("");
-  const { colours, isDark } = useTheme();
+  const { colours } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const entries = useEntries();
@@ -44,44 +45,13 @@ export default function SearchScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colours.background, paddingTop: insets.top + 4 }}>
       <StatusBarOverPicture isPast />
-      <View style={styles.top}>
-        <View style={[styles.box, { backgroundColor: colours.card }]}>
-          <Search size={20} color={colours.muted} />
-          <TextInput
-            accessibilityLabel="Search your diary"
-            placeholder="Place, dish, person or note"
-            placeholderTextColor={colours.muted}
-            selectionColor={colours.accent}
-            keyboardAppearance={isDark ? "dark" : "light"}
-            maxFontSizeMultiplier={1.3}
-            autoFocus
-            autoCorrect={false}
-            returnKeyType="search"
-            value={typed}
-            onChangeText={setTyped}
-            style={[styles.input, { color: colours.ink }]}
-          />
-          {typed ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Clear"
-              hitSlop={12}
-              onPress={() => setTyped("")}
-            >
-              <X size={20} color={colours.muted} />
-            </Pressable>
-          ) : null}
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          hitSlop={10}
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
-        >
-          <Text weight={600} size={17} colour={colours.accent} maxFontSizeMultiplier={1.3}>
-            Cancel
-          </Text>
-        </Pressable>
-      </View>
+      <SearchBar
+        label="Search your diary"
+        placeholder="Place, dish, person or note"
+        value={typed}
+        onChange={setTyped}
+        onCancel={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+      />
       {sections.length === 0 ? (
         <Text accessibilityLiveRegion="polite" colour={colours.muted} style={styles.empty}>
           {typed.trim() === ""
@@ -186,47 +156,8 @@ function Row({
   );
 }
 
-/** The text, with what was typed picked out in colour and weight. */
-function Marked({ text, typed }: { text: string; typed: string }) {
-  const { colours } = useTheme();
-  return markMatches(text, typed).map((part, index) =>
-    part.matches ? (
-      <Text
-        // The parts are only ever drawn again in the same order.
-        key={index}
-        weight={600}
-        colour={colours.accent}
-        style={styles.marked}
-      >
-        {part.text}
-      </Text>
-    ) : (
-      part.text
-    ),
-  );
-}
-
 const styles = StyleSheet.create({
-  top: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingBottom: 8,
-  },
-  box: {
-    flex: 1,
-    minHeight: 48,
-    borderRadius: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 14,
-  },
-  input: { flex: 1, paddingVertical: 12, fontFamily: "Onest_400Regular", fontSize: 17 },
   title: { paddingTop: 14, paddingBottom: 14 },
   row: { flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 20 },
   empty: { textAlign: "center", paddingTop: 48, paddingHorizontal: 20, lineHeight: 23 },
-  // Undefined sizes let it take the size of the text around it.
-  marked: { fontSize: undefined, letterSpacing: undefined },
 });

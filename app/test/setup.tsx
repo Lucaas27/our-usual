@@ -203,3 +203,16 @@ jest.mock("expo-auth-session", () => ({
 
 // Signing in is offered the first time the app opens. The tests about that take this away.
 jest.requireActual("../src/settings").saveSetting("sign-in-offered", "yes");
+
+// The real postcodes, which the app reads from its own files.
+jest.mock("../assets/postcodes.bin", () => 1, { virtual: true });
+jest.mock("expo-asset", () => ({
+  ...jest.requireActual("expo-asset"),
+  Asset: {
+    ...jest.requireActual("expo-asset").Asset,
+    fromModule: () => ({
+      downloadAsync: async () => undefined,
+      localUri: `file://${jest.requireActual("node:path").resolve("assets/postcodes.bin")}`,
+    }),
+  },
+}));

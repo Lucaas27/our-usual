@@ -1,5 +1,6 @@
 import { readSetting, saveSetting } from "./settings";
-import { finder, searchable } from "./uk-places";
+import type { Position } from "./squares";
+import { finder, metresBetween, searchable } from "./uk-places";
 
 // The UK's towns, for browsing public lists. `place-data/src/towns.ts` makes the file.
 
@@ -29,19 +30,35 @@ function towns() {
   return all;
 }
 
+/** How well each town matches, from above 0 to 1, with the biggest first. */
+export function matchTowns(text: string) {
+  const match = finder(text);
+  return towns()
+    .map(({ town, words }) => ({ town, score: match(words) }))
+    .filter(({ score }) => score > 0);
+}
+
 /** Those whose names start with the words come before those that only contain them. */
 export function findTowns(text: string, limit = 12) {
-  const townsOf = (listed: Listed[]) => listed.slice(0, limit).map(({ town }) => town);
-  if (text.trim() === "") return townsOf(towns());
-  const match = finder(text);
-  const starts: Listed[] = [];
-  const others: Listed[] = [];
-  for (const one of towns()) {
-    const score = match(one.words);
-    if (score >= 0.9) starts.push(one);
-    else if (score > 0) others.push(one);
+  if (text.trim() === "") {
+    return towns()
+      .slice(0, limit)
+      .map(({ town }) => town);
   }
-  return townsOf([...starts, ...others]);
+  const matches = matchTowns(text);
+  const starts = matches.filter(({ score }) => score >= 0.9);
+  const others = matches.filter(({ score }) => score < 0.9);
+  return [...starts, ...others].slice(0, limit).map(({ town }) => town);
+}
+
+/** The town whose middle is the closest. */
+export function nearestTown(position: Position) {
+  let best: { town: Town; metres: number } | undefined;
+  for (const { town } of towns()) {
+    const metres = metresBetween(position, town);
+    if (!best || metres < best.metres) best = { town, metres };
+  }
+  return best!.town;
 }
 
 const nameInFull = ({ name, county }: Town) => `${name}, ${county}`;
