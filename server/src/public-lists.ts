@@ -20,6 +20,8 @@ import type { SignedIn } from "./signed-in.ts";
 // nothing from anyone in it who hasn't agreed to be shown.
 
 const mostLists = 50;
+/** Of one person in a town, so that nobody can fill the page alone. */
+const mostOfOne = 3;
 const mostPhotos = 4;
 const page = 200;
 const widestKm = 25;
@@ -75,19 +77,24 @@ type FoundRow = {
 };
 
 /** Public lists by the visits that match, those with the most places first. */
-const foundLists = (matching: string, photosFirst = "") => `WITH found AS (
+const foundLists = (
+	matching: string,
+	{ photosFirst = "", ofOne = mostLists + 1 } = {},
+) => `WITH found AS (
 		SELECT lists.id AS list_id, entry.person_id, entry.entry_id, entry.added_at,
 			coalesce(diary.body ->> '$.place.overtureId', lower(trim(diary.body ->> '$.place.name'))) AS place,
 			diary.body ->> '$.photos[0]' AS photo
 		${shownVisits} ${matching}
 	)
-	SELECT lists.id, lists.name, lists.owner_id, owner.name AS owner,
+	SELECT * FROM (SELECT lists.id, lists.name, lists.owner_id, owner.name AS owner,
+		max(found.added_at) AS latest, row_number() OVER (PARTITION BY lists.owner_id
+			ORDER BY count(DISTINCT found.place) DESC, max(found.added_at) DESC, lists.id) AS nth,
 		count(DISTINCT found.place) AS places,
 		(SELECT json_group_array(json_object('personId', person_id, 'id', entry_id, 'photo', photo))
 			FROM (SELECT * FROM found AS shot WHERE shot.list_id = lists.id AND photo IS NOT NULL
 				ORDER BY ${photosFirst} added_at DESC, entry_id LIMIT ${mostPhotos})) AS photos
 	FROM found JOIN lists ON lists.id = found.list_id JOIN people AS owner ON owner.id = lists.owner_id
-	GROUP BY lists.id ORDER BY places DESC, max(found.added_at) DESC, lists.id
+	GROUP BY lists.id) WHERE nth <= ${ofOne} ORDER BY places DESC, latest DESC, id
 	LIMIT ${mostLists + 1}`;
 
 const foundFrom = (rows: Array<FoundRow>) => ({
@@ -117,6 +124,7 @@ publicLists.get("/public/lists", async (c) => {
 			`AND diary.body ->> '$.place.position.latitude' BETWEEN ?2 AND ?3
 			AND diary.body ->> '$.place.position.longitude' BETWEEN ?4 AND ?5
 			AND (?6 IS NULL OR diary.body ->> '$.place.kind' = ?6)`,
+			{ ofOne: mostOfOne },
 		),
 	)
 		.bind(c.get("personId"), near.south, near.north, near.west, near.east, kind)
@@ -141,7 +149,7 @@ publicLists.get("/public/people/:person", async (c) => {
 		return c.json({ error: "no_person" }, 404);
 	}
 	const { results } = await c.env.DB.prepare(
-		foundLists(`AND lists.id IN (${isTheirs})`, "person_id <> ?2,"),
+		foundLists(`AND lists.id IN (${isTheirs})`, { photosFirst: "person_id <> ?2," }),
 	)
 		.bind(me, id)
 		.all<FoundRow>();

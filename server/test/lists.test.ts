@@ -213,3 +213,70 @@ it("deletes a list for everyone, and with its owner's account", async () => {
 	expect(await alex.status("POST", "/me/delete", {})).toBe(204);
 	expect(await sam.read()).toEqual({ lists: [], invitations: [] });
 });
+
+/** Lists put straight into the database, because making this many would meet the other limit. */
+const fill = (owner: Person, count: number, member?: Person) =>
+	env.DB.batch(
+		Array.from({ length: count }, () => crypto.randomUUID()).flatMap((id) => [
+			env.DB.prepare(
+				"INSERT INTO lists (id, owner_id, name, audience) VALUES (?, ?, 'Us', 'people')",
+			).bind(id, owner.id),
+			env.DB.prepare(
+				"INSERT INTO list_people (list_id, person_id, joined_at) VALUES (?, ?, unixepoch())",
+			).bind(id, (member ?? owner).id),
+		]),
+	);
+const errorOf = async (response: Response) => (await response.json<{ error: string }>()).error;
+
+it("says so when someone has as many lists as they can make, and still lets them change one", async () => {
+	const alex = await person("Alex");
+	const list = await alex.make();
+	await fill(alex, 99);
+	const more = await alex.call("PUT", `/lists/${crypto.randomUUID()}`, {
+		name: "Us",
+		audience: "me",
+	});
+	expect([more.status, await errorOf(more)]).toEqual([409, "too_many_lists"]);
+	expect(await alex.status("PUT", `/lists/${list}`, { name: "Ours", audience: "me" })).toBe(204);
+});
+
+it("lets nobody into more than 200 lists, and keeps the link for later", async () => {
+	const [alex, sam] = [await person("Alex"), await person("Sam")];
+	const [first, second] = [await alex.make(), await alex.make()];
+	expect(await join(sam, await alex.link(first))).toBe(200);
+	await fill(await person("Tom"), 199, sam);
+	const code = await alex.link(second);
+	const full = await sam.call("POST", `/invitations/${code}/join`);
+	expect([full.status, await errorOf(full)]).toEqual([409, "too_many_lists"]);
+	expect(await alex.status("PUT", `/lists/${second}/people/${sam.id}`)).toBe(204);
+	expect(await sam.status("POST", `/lists/${second}/join`)).toBe(409);
+	expect(
+		await sam.status("PUT", `/lists/${crypto.randomUUID()}`, { name: "Us", audience: "me" }),
+	).toBe(409);
+	expect(await sam.status("DELETE", `/lists/${first}/people/${sam.id}`)).toBe(204);
+	expect(await join(sam, code)).toBe(200);
+});
+
+it("keeps at most 20 unused links for a list", async () => {
+	const alex = await person("Alex");
+	const list = await alex.make();
+	for (let n = 0; n < 20; n += 1) {
+		await alex.link(list);
+	}
+	const more = await alex.call("POST", `/lists/${list}/links`);
+	expect([more.status, await errorOf(more)]).toEqual([409, "too_many_links"]);
+	await env.DB.prepare("UPDATE list_links SET expires_at = 1 WHERE list_id = ?").bind(list).run();
+	await alex.link(list);
+});
+
+it("slows down one person who changes too much, but not their reading or anyone else", async () => {
+	const [alex, sam] = [await person("Alex"), await person("Sam")];
+	const list = await alex.make();
+	const path = `/lists/${list}/people/${alex.id}/entries/none/reactions/yum`;
+	const answers = await Promise.all(Array.from({ length: 70 }, () => alex.status("PUT", path)));
+	expect(answers).toContain(404);
+	expect(answers).toContain(429);
+	expect((await alex.read()).lists).toHaveLength(1);
+	expect(await alex.status("PUT", `/lists/${list}/seen`, { at: 1 })).toBe(204);
+	await sam.make();
+});

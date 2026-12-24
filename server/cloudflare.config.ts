@@ -38,6 +38,10 @@ export default defineConfig(({ mode }) => {
 					namespace: isTest ? "2002" : "2001",
 					simple: { limit: 30, period: 60 },
 				}),
+				CHANGE_LIMIT: bindings.rateLimit({
+					namespace: isTest ? "2004" : "2003",
+					simple: { limit: 60, period: 60 },
+				}),
 			},
 		},
 	};

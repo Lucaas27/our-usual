@@ -11,3 +11,16 @@ export const notTooOften: MiddlewareHandler<SignedIn> = async (c, next) => {
 	}
 	return next();
 };
+
+/**
+ * For what other people see: one person may only change so much in a minute. It is far more than
+ * anyone does by hand. Reading doesn't count, nor does saying what they have seen, because the phone
+ * does that by itself.
+ */
+export const notTooMuch: MiddlewareHandler<SignedIn> = async (c, next) => {
+	if (c.req.method === "GET" || /^\/lists\/[^/]+\/seen$/.test(c.req.path)) {
+		return next();
+	}
+	const { success } = await c.env.CHANGE_LIMIT.limit({ key: c.get("personId") });
+	return success ? next() : c.json({ error: "too_many_tries" }, 429);
+};
