@@ -1,6 +1,5 @@
 import type * as FileSystem from "expo-file-system";
 import type * as SecureStore from "expo-secure-store";
-import { strFromU8, strToU8 } from "fflate";
 import type * as Account from "../src/account";
 import type * as Database from "../src/db";
 import type * as Outbox from "../src/outbox";
@@ -119,7 +118,7 @@ function newPhone(person?: string) {
       ...(require("../src/sync") as typeof Sync),
       take: (text: string) => {
         const file = new File(Paths.cache, `${text}.jpg`);
-        void file.write(strToU8(text));
+        void file.write(new TextEncoder().encode(text));
         return file.uri;
       },
       see: (name: string, uri: string) => {
@@ -200,7 +199,9 @@ it("keeps logging without signal, and sends it when there is some", async () => 
   server.isDown = false;
   await phone.sync();
   expect(phone.readStatus()).toMatchObject({ state: "quiet", unsent: 0, photosToSend: 0 });
-  expect([...server.photos.values()].map((photo) => strFromU8(photo))).toEqual(["one"]);
+  expect([...server.photos.values()].map((photo) => new TextDecoder().decode(photo))).toEqual([
+    "one",
+  ]);
 });
 
 it("sends visits logged before anyone signed in", async () => {

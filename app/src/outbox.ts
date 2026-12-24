@@ -60,14 +60,14 @@ export const wantKey = ({ name, overtureId }: { name: string; overtureId?: strin
  * Notes that something is new, changed or about to be deleted, and gives the time to save with it.
  * Always later than the change before, even if this phone's clock is slow.
  */
-export function noteChange(kind: Kind, id: string, { at = Date.now(), after = 0 } = {}) {
+export function noteChange(kind: Kind, id: string, { after = 0 } = {}) {
   const [known] = db.getAllSync<{ at: number }>(
     `SELECT max(changed_at) AS at FROM
        (SELECT changed_at FROM unsent WHERE id = ?1
         UNION ALL SELECT changed_at FROM visits WHERE id = ?1)`,
     [id],
   );
-  const changedAt = Math.max(at, (known?.at ?? 0) + 1, after + 1);
+  const changedAt = Math.max(Date.now(), (known?.at ?? 0) + 1, after + 1);
   db.runSync("INSERT OR REPLACE INTO unsent (id, kind, changed_at) VALUES (?, ?, ?)", [
     id,
     kind,
@@ -77,13 +77,12 @@ export function noteChange(kind: Kind, id: string, { at = Date.now(), after = 0 
   return changedAt;
 }
 
-/** Somewhere you've been, or no longer want to go. Says whether it was there to take off. */
+/** Somewhere you've been, or no longer want to go. */
 export function takeOffWants(placeId: string) {
   const [want] = readWantRows().filter(({ place_id }) => place_id === placeId);
-  if (!want) return false;
+  if (!want) return;
   noteChange("want", want.key, { after: want.changed_at });
   db.runSync("DELETE FROM wants WHERE place_id = ?", [placeId]);
-  return true;
 }
 
 export const readWantRows = () =>
@@ -96,12 +95,6 @@ export const readWantRows = () =>
       ...row,
       key: wantKey({ name: row.name, overtureId: row.overture_id ?? undefined }),
     }));
-
-/** When a row was made, for the database's own times and for those in old saved copies. */
-export const timeOf = (createdAt: string) => {
-  const time = Date.parse(`${createdAt.replace(" ", "T")}Z`);
-  return Number.isNaN(time) || time < 0 ? 0 : time;
-};
 
 type PhotoJob = "send" | "fetch";
 
@@ -131,8 +124,6 @@ type AccountHere = { personId: string; seen: number };
 /** Whose diary this phone holds, and how much of the account it has seen. */
 export const accountHere = (): AccountHere | undefined =>
   db.getAllSync<AccountHere>("SELECT person_id AS personId, seen FROM account_here")[0];
-
-export const hasAccountHere = () => accountHere() !== undefined;
 
 export const setAccountHere = ({ personId, seen }: AccountHere) =>
   db.runSync("INSERT OR REPLACE INTO account_here (id, person_id, seen) VALUES (1, ?, ?)", [

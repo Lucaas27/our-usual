@@ -25,7 +25,7 @@ Each is its own npm project, and so is `release/`, which works out the app's ver
 
 | What | Where | If it's lost |
 |---|---|---|
-| Places, visits and "want to try" | `tastediary.db`, in SQLite | Comes back from the account, or from a saved copy |
+| Places, visits and "want to try" | `tastediary.db`, in SQLite | Comes back from the account. Without one, it's gone. |
 | Photos | Files in the app's `photos` folder. The database holds their names. | Comes back the same way |
 | Your session key, name and how you sign in | The phone's keychain | Sign in again |
 | The photo of you | A file in the app's `profile` folder | Downloaded again |
@@ -67,19 +67,9 @@ The lists are in `app/src/outbox.ts`, the sending is in `app/src/sync.ts`, and t
 
 `APPLE_PRIVATE_KEY` is the only one the server has. It is the Sign in with Apple key, used only in `server/src/apple.ts`. Set it by hand on both `tastediary-staging` and `tastediary` with `npx cf workers secrets bulk-edit --worker NAME --file FILE`, and delete the file afterwards.
 
-## Saving and restoring a copy
-
-Offered only on a phone that has no account.
-
-1. "Save a copy" writes everything into one zip, `tastediary.json` and the photos, then opens the share sheet. The zip is deleted the next time the app starts.
-2. "Restore from a copy" checks the whole list, then adds the visits and places to try that are missing, all in one step.
-
-The code is in `app/src/backup.ts`, and `app/src/zip.ts` reads and writes the file a photo at a time.
-
 ## Privacy
 
 - With an account, notes and the names of who was there are stored on the server too. Only that person can read them.
-- A saved copy holds notes and people's names. It goes only where its owner sends it.
 - The app reads your location only while a screen needs it, and never saves it.
 - The server is asked for a square about 3 km across, never your exact position. It keeps no log of which one.
 - The map comes from OpenFreeMap, which can see which area of the map you look at.

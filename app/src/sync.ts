@@ -254,7 +254,7 @@ function applyVisit({ id, changedAt, body }: Change): string[] | undefined {
     const placeId = placeFinder().findOrAdd(visit.place);
     // The same as logging a visit: somewhere you've been is no longer somewhere to try.
     takeOffWants(placeId);
-    insertRecord(visit, placeId, { changedAt, inCopy: false });
+    insertRecord(visit, placeId, changedAt);
     fetchPhotos(
       visit.photos.filter((name) => !before.includes(name) && !new File(photoUri(name)).exists),
     );
@@ -379,15 +379,7 @@ export async function deleteEverything() {
 function clearDiary() {
   clearTimeout(timer);
   db.withTransactionSync(() => {
-    for (const table of [
-      "visits",
-      "wants",
-      "places",
-      "unsent",
-      "photo_jobs",
-      "account_here",
-      "last_copy",
-    ]) {
+    for (const table of ["visits", "wants", "places", "unsent", "photo_jobs", "account_here"]) {
       db.runSync(`DELETE FROM ${table}`);
     }
   });

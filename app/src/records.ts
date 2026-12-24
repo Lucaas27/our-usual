@@ -2,8 +2,7 @@ import { db } from "./db";
 import { maxPhotos } from "./photos";
 import { type Kind, kinds, samePlace } from "./places";
 
-// How places and visits are written outside this phone's database: in saved copies, and in
-// accounts. Both live for years, so never change what these fields mean. Only add to them.
+// How places and visits are written outside this phone's database, in accounts. Those live for years, so never change what these fields mean. Only add to them.
 export type SavedPlace = {
   id: string;
   name: string;
@@ -27,7 +26,7 @@ export type SavedVisit = {
   createdAt: string;
 };
 export type SavedWant = { placeId: string; note?: string; createdAt: string };
-/** Everything on this phone, as it is written in a saved copy and in an account. */
+/** Everything on this phone, as it is written in an account. */
 export function readRecords() {
   const inOrder = (table: string, column: string) => {
     const found = new Map<string, string[]>();
@@ -147,17 +146,16 @@ export function placeFinder() {
   return { find, findOrAdd };
 }
 
-/** Writes a visit and everything in it. `inCopy` says whether a saved copy already has it. */
+/** Writes a visit and everything in it. */
 export function insertRecord(
   visit: Omit<SavedVisit, "placeId">,
   placeId: string,
-  { changedAt, inCopy }: { changedAt: number; inCopy: boolean },
+  changedAt: number,
 ) {
   db.runSync(
     `INSERT INTO visits
-       (id, place_id, visited_on, score, would_go_back, price_pence, note, created_at, in_copy,
-        changed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, place_id, visited_on, score, would_go_back, price_pence, note, created_at, changed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       visit.id,
       placeId,
@@ -167,7 +165,6 @@ export function insertRecord(
       visit.pricePence ?? null,
       visit.note ?? null,
       visit.createdAt,
-      Number(inCopy),
       changedAt,
     ],
   );
