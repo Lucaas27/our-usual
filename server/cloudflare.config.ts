@@ -26,7 +26,9 @@ export default defineConfig(({ mode }) => {
 				PLACES: bindings.r2({ name: "places" }),
 				// Who a sign-in must be for. Both are public names, not secrets.
 				APPLE_CLIENT_ID: bindings.text("com.tastediary.app"),
-				GOOGLE_CLIENT_ID: bindings.text("GOOGLE_CLIENT_ID_PENDING"),
+				GOOGLE_CLIENT_ID: bindings.text(
+					"618847436398-9gsq0nv8ugo4chehnjc90dnrsmendjv0.apps.googleusercontent.com",
+				),
 				SIGN_IN_LIMIT: bindings.rateLimit({
 					namespace: isTest ? "2002" : "2001",
 					simple: { limit: 30, period: 60 },
