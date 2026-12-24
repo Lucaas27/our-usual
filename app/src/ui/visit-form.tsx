@@ -29,7 +29,8 @@ import { onPicture, useTheme } from "../theme";
 import { AboveKeyboard } from "./above-keyboard";
 import { Button } from "./button";
 import { DaySheet } from "./day-sheet";
-import { DishChip, DishSheet, maxDishes } from "./dish-sheet";
+import { DishChip } from "./dish-chip";
+import { DishSheet, maxDishes } from "./dish-sheet";
 import { KindPicture } from "./kind-picture";
 import { KindPill } from "./kind-pill";
 import { KindSheet } from "./kind-sheet";
@@ -467,6 +468,10 @@ export function VisitForm({
         <DishSheet
           dishes={draft.dishes}
           onDishes={draft.setDishes}
+          // A price that is already there is what was really paid.
+          onTotal={(pence) => {
+            if (draft.price.trim() === "") draft.setPrice(toPounds(pence));
+          }}
           ideas={ideas}
           onClose={() => setOpen(undefined)}
         />
