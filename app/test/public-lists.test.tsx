@@ -180,7 +180,7 @@ describe("someone else's public list", () => {
     );
     const face = screen.getByTestId("member-photo", { includeHiddenElements: true });
     expect(face.props.source.uri).toMatch(/\/public\/lists\/flat\/people\/sam\/photo\?v=v1$/);
-    expect(screen.queryByText(/Comment|Edit|Add to/)).toBeNull();
+    expect(screen.queryByText(/Edit|Add to|Log a visit/)).toBeNull();
     await press("Want to try Corner Cup");
     expect(await screen.findByText("On your want to try list")).toBeOnTheScreen();
     // The note is Sam's, and stays theirs.
@@ -201,6 +201,63 @@ describe("someone else's public list", () => {
     expect(await screen.findByText("You’ve been")).toBeOnTheScreen();
     expect(screen.getByText("On your want to try list")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: /^Want to try/ })).toBeNull();
+  });
+
+  it("lets this person comment, react and take it back, but not add a visit", async () => {
+    const eve = { id: "eve", name: "Eve", photo: "v2" };
+    let comments = [{ id: "c1", personId: "eve", words: "Try the bun", at: 6 }];
+    let reactions: object[] = [];
+    answers["GET /public/lists/flat"] = () =>
+      Response.json(
+        publicOne({
+          entries: [{ ...entry("sam", "s1", "Corner Cup"), comments, reactions }],
+          guests: [eve, { id: "alex", name: "Alex", photo: null }],
+        }),
+      );
+    await open("/public/flat");
+    await press("1 comment on Corner Cup");
+    expect(await screen.findByText("Try the bun")).toBeOnTheScreen();
+    expect(screen).toHavePathname("/public/flat/place/place:id Corner Cup");
+    expect(screen.getByLabelText(/^Eve, .*Try the bun/)).toBeOnTheScreen();
+    const faces = screen.getAllByTestId("member-photo", { includeHiddenElements: true });
+    expect(faces.map(({ props }) => props.source.uri)).toContainEqual(
+      expect.stringMatching(/\/public\/lists\/flat\/people\/eve\/photo\?v=v2$/),
+    );
+    // Only the owner and those they invite can add a visit, and only whoever wrote a comment, or
+    // the owner, can delete it.
+    expect(screen.queryByRole("button", { name: /been|Log a visit|score|Delete|Take/ })).toBeNull();
+
+    const path = "/lists/flat/people/sam/entries/s1";
+    answers[`PUT ${path}/reactions/yum`] = () => {
+      reactions = [{ personId: "alex", reaction: "yum", at: 7 }];
+      return done();
+    };
+    await press("Yum");
+    expect(await button("Yum, 1 from you")).toBeOnTheScreen();
+
+    jest.mocked(globalThis.fetch).mockClear();
+    const respond = jest.mocked(globalThis.fetch).getMockImplementation()!;
+    jest.mocked(globalThis.fetch).mockImplementation(async (address, options) => {
+      const id = /comments\/([\w-]+)$/.exec(String(address))?.[1];
+      if (options?.method === "PUT" && id) {
+        const { words } = JSON.parse(String(options.body));
+        comments = [...comments, { id, personId: "alex", words, at: 8 }];
+        return done();
+      }
+      if (options?.method === "DELETE" && id) {
+        comments = comments.filter((one) => one.id !== id);
+        return done();
+      }
+      return respond(address, options);
+    });
+    await fireEvent.changeText(screen.getByLabelText("Say something to Sam"), "Going on Sunday");
+    await press("Send comment");
+    expect(await screen.findByText("Going on Sunday")).toBeOnTheScreen();
+    await press("Delete your comment, Going on Sunday");
+    await agree();
+    await waitFor(() => expect(screen.queryByText("Going on Sunday")).toBeNull());
+    // Nothing of a public list is kept on the phone.
+    expect(db.getAllSync("SELECT path FROM answers WHERE path LIKE '%flat%'")).toEqual([]);
   });
 
   it("takes everything off the screen once it isn't public any more", async () => {
@@ -277,7 +334,9 @@ describe("in someone else's public list", () => {
     const choice = await screen.findByRole("switch", { name: "Show mine to everyone" });
     expect(choice).toHaveProp("value", false);
     await fireEvent(choice, "valueChange", true);
-    expect(await screen.findByText(/Anyone can see your name, photo and visits/)).toBeOnTheScreen();
+    expect(
+      await screen.findByText(/Anyone can see your name, photo, visits and comments/),
+    ).toBeOnTheScreen();
   });
 
   it("asks nothing of its owner, or in a list that isn't public", async () => {
@@ -357,4 +416,61 @@ describe("someone's profile", () => {
     expect(await screen.findByLabelText("Sam, Invited, hasn’t answered yet")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: /^Sam/ })).toBeNull();
   });
+});
+
+describe("joining a list that is already public", () => {
+  const promise = /everyone else in TasteDiary sees/;
+  it("says that everyone sees it, and tells the server it said so", async () => {
+    const us = { id: "us", name: "Us", audience: "public", from: "Sam" };
+    answers["GET /lists"] = () => Response.json({ lists, invitations: [us] });
+    answers["POST /lists/us/join"] = done;
+    await open("/lists");
+    expect(await screen.findByText(promise)).toBeOnTheScreen();
+    await press("Join Us");
+    await waitFor(() => expect(sent("POST").at(-1)).toMatchObject({ body: { shown: true } }));
+  });
+
+  it("does the same for a link, but not when the list isn't public", async () => {
+    for (const audience of ["public", "people"]) {
+      const isPublic = audience === "public";
+      answers["GET /invitations/abc"] = () => Response.json({ name: "Us", audience, from: "Sam" });
+      answers["POST /invitations/abc/join"] = () => Response.json({ id: "us" });
+      const view = await open("/join?code=abc");
+      await button("Join the list");
+      expect(screen.queryByText(promise) !== null).toBe(isPublic);
+      await press("Join the list");
+      await waitFor(() =>
+        expect(sent("POST").at(-1)).toMatchObject({
+          path: "/invitations/abc/join",
+          body: { shown: isPublic },
+        }),
+      );
+      await view.unmount();
+      asked = [];
+    }
+  });
+});
+
+it("names people from outside in the list's own screens", async () => {
+  lists = [listOf("public")];
+  answers["GET /lists/us/entries"] = () =>
+    Response.json({
+      entries: [
+        {
+          ...entry("alex", "a1", "Corner Cup"),
+          comments: [{ id: "c1", personId: "eve", words: "Try the bun", at: 6 }],
+        },
+      ],
+      guests: [{ id: "eve", name: "Eve", photo: "v2" }],
+      more: false,
+      asOf: 900,
+    });
+  answers["PUT /lists/us/seen"] = done;
+  await open("/list/us/place/place:id%20Corner%20Cup");
+  expect(await screen.findByLabelText(/^Eve, .*Try the bun/)).toBeOnTheScreen();
+  expect(await button("Delete Eve’s comment, Try the bun")).toBeOnTheScreen();
+  const faces = screen.getAllByTestId("member-photo", { includeHiddenElements: true });
+  expect(faces.map(({ props }) => props.source.uri)).toContainEqual(
+    expect.stringMatching(/\/public\/lists\/us\/people\/eve\/photo\?v=v2$/),
+  );
 });

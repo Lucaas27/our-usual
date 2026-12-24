@@ -20,7 +20,7 @@ export function PublicQuestion({ list, visits }: { list: SharedList; visits: num
       </Text>
       <Text style={{ lineHeight: 24 }}>
         Anyone in TasteDiary can find it. {yours} hidden from them unless you say yes. They would
-        also see what you add later, and any notes you share.
+        also see what you add later, your comments, and any notes you share.
       </Text>
       {problem ? (
         <Text accessibilityRole="alert" weight={600}>

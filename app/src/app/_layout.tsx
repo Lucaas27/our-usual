@@ -45,7 +45,8 @@ function Screens() {
       <Stack.Screen name="want" options={{ presentation: "modal" }} />
       <Stack.Screen name="lists" />
       <Stack.Screen name="public/index" />
-      <Stack.Screen name="public/[id]" />
+      <Stack.Screen name="public/[id]/index" />
+      <Stack.Screen name="public/[id]/place/[key]" />
       <Stack.Screen name="person/[id]" />
       <Stack.Screen name="share/[id]" options={{ presentation: "modal" }} />
       <Stack.Screen name="join" />

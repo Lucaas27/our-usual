@@ -89,9 +89,10 @@ export function useSharedList(listId: string) {
       me,
       ownerId: list?.ownerId,
       people: (list?.people ?? nobody).filter(({ joined }) => joined),
+      guests: content?.guests,
       asOf: content?.asOf,
     }),
-    [listId, me, list, content?.asOf],
+    [listId, me, list, content?.guests, content?.asOf],
   );
   return { list, content, places, group, problem, isGone, news, arrived, refresh };
 }

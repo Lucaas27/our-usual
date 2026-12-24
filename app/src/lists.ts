@@ -49,7 +49,6 @@ export type SharedEntry = {
   /** In whole seconds since 1970, like every time here. */
   addedAt: number;
   place: Omit<SavedPlace, "id" | "createdAt">;
-  /** Missing for a place to try. */
   /** Missing for a place to try. Its note is there only if its author shares it. */
   visit?: Pick<SavedVisit, "visitedOn" | "score" | "wouldGoBack" | "dishes" | "photos" | "note">;
   comments: { id: string; personId: string; words: string; at: number }[];
@@ -57,6 +56,11 @@ export type SharedEntry = {
 };
 export type ListContent = {
   entries: SharedEntry[];
+  /**
+   * People who aren't in the list, but said something while it was public. Missing from an answer
+   * kept by an older app.
+   */
+  guests?: Member[];
   /** When the server answered. Give it to `markSeen`. */
   asOf: number;
 };
@@ -178,9 +182,12 @@ export async function takeOut(listId: string, personId: string) {
   await refreshLists();
 }
 
-/** Says yes to being asked. */
-export async function acceptInvitation(listId: string) {
-  await ask("POST", `/lists/${listId}/join`);
+/**
+ * Says yes to being asked. `shown` is whether this person was told that the list is public, and that
+ * everyone would see them in it. Without that, they are asked afterwards.
+ */
+export async function acceptInvitation(listId: string, shown: boolean) {
+  await ask("POST", `/lists/${listId}/join`, { shown });
   await refreshLists();
 }
 
@@ -195,11 +202,11 @@ export async function lookAtLink(code: string) {
   return { name, from: from ?? "Someone", isPublic: audience === "public" };
 }
 
-/** Uses a link, and gives the ID of the list it opened. */
-export async function joinByLink(code: string) {
-  const { id } = (await ask("POST", `/invitations/${encodeURIComponent(code)}/join`)) as {
-    id: string;
-  };
+/** Uses a link, and gives the ID of the list it opened. `shown` is as in `acceptInvitation`. */
+export async function joinByLink(code: string, shown: boolean) {
+  const { id } = (await ask("POST", `/invitations/${encodeURIComponent(code)}/join`, {
+    shown,
+  })) as { id: string };
   await refreshLists();
   return id;
 }
@@ -211,21 +218,25 @@ export const useListContent = (listId: string) =>
 
 export async function refreshListContent(listId: string) {
   const entries: SharedEntry[] = [];
+  let guests: Member[] = [];
   let asOf: number | undefined;
   for (let after = ""; ;) {
     const page = (await ask("GET", `${contentPath(listId)}${after}`)) as {
       entries: RawEntry[];
+      guests?: RawGuest[];
       more: boolean;
       asOf: number;
     };
     // The first page's time, because something could be added while the others are on their way.
     asOf ??= page.asOf;
     entries.push(...page.entries.flatMap((entry) => entryFrom(entry) ?? []));
+    // Each page names them all.
+    guests = guestsFrom(page.guests);
     const last = page.entries.at(-1);
     if (!page.more || !last) break;
     after = `?person=${encodeURIComponent(last.personId)}&after=${encodeURIComponent(last.id)}`;
   }
-  keep(contentPath(listId), { entries, asOf });
+  keep(contentPath(listId), { entries, guests, asOf });
 }
 
 /** Says that this person has seen everything up to then. */
@@ -235,6 +246,11 @@ export async function markSeen(listId: string, asOf: number) {
 }
 
 type EntryAt = { listId: string; personId: string; id: string };
+/** Whether whoever speaks is only looking at a public list. Its screen then asks again by itself. */
+type Speaking = { isPublic?: boolean };
+const hearAgain = async (listId: string, { isPublic }: Speaking) => {
+  if (!isPublic) await refreshListContent(listId);
+};
 const entryPath = ({ listId, personId, id }: EntryAt) =>
   `/lists/${listId}/people/${personId}/entries/${encodeURIComponent(id)}`;
 
@@ -245,20 +261,20 @@ export async function takeOutEntry(entry: EntryAt) {
 }
 
 /** Give the same `commentId` when trying again, so that it isn't said twice. */
-export async function comment(entry: EntryAt, commentId: string, words: string) {
+export async function comment(entry: EntryAt, commentId: string, words: string, as: Speaking = {}) {
   await ask("PUT", `${entryPath(entry)}/comments/${commentId}`, { words });
-  await refreshListContent(entry.listId);
+  await hearAgain(entry.listId, as);
 }
 export const newCommentId = () => randomUUID();
 
-export async function deleteComment(listId: string, commentId: string) {
+export async function deleteComment(listId: string, commentId: string, as: Speaking = {}) {
   await ask("DELETE", `/lists/${listId}/comments/${commentId}`);
-  await refreshListContent(listId);
+  await hearAgain(listId, as);
 }
 
-export async function react(entry: EntryAt, reaction: Reaction, isOn: boolean) {
+export async function react(entry: EntryAt, reaction: Reaction, isOn: boolean, as: Speaking = {}) {
   await ask(isOn ? "PUT" : "DELETE", `${entryPath(entry)}/reactions/${reaction}`);
-  await refreshListContent(entry.listId);
+  await hearAgain(entry.listId, as);
 }
 
 /** For an `Image`. The server gives a photo only to someone who may see it, so it needs the key. */
@@ -266,7 +282,7 @@ const fromServer = (path: string) => ({
   uri: `${serverAddress}${path}`,
   headers: { Authorization: `Bearer ${readAccount()?.key ?? ""}` },
 });
-/** `publicList` is the one that someone who isn't in it is looking at. */
+/** `publicList` is for someone looking at a list they aren't in, or for a face from outside it. */
 export const facePhoto = ({ id, photo }: Pick<Member, "id" | "photo">, publicList?: string) =>
   photo
     ? fromServer(`${publicList ? publicPath(publicList) : ""}/people/${id}/photo?v=${photo}`)
@@ -330,6 +346,7 @@ export async function readPublicList(listId: string) {
       ownerId: string;
       people: (Omit<Member, "name"> & { name: string | null })[];
       entries: RawEntry[];
+      guests?: RawGuest[];
       more: boolean;
       asOf: number;
     };
@@ -337,12 +354,17 @@ export async function readPublicList(listId: string) {
     const last = page.entries.at(-1);
     if (!page.more || !last) {
       const people = page.people.map((one) => ({ ...one, name: one.name ?? "Someone" }));
-      return { name: page.name, ownerId: page.ownerId, asOf: page.asOf, people, entries };
+      const guests = guestsFrom(page.guests);
+      return { name: page.name, ownerId: page.ownerId, asOf: page.asOf, people, guests, entries };
     }
     after = `?person=${encodeURIComponent(last.personId)}&after=${encodeURIComponent(last.id)}`;
   }
 }
 export type PublicList = Awaited<ReturnType<typeof readPublicList>>;
+
+type RawGuest = { id: string; name: string | null; photo: string | null };
+const guestsFrom = (guests: RawGuest[] = []) =>
+  guests.map((one): Member => ({ ...one, name: one.name ?? "Someone", joined: false }));
 
 type RawEntry = {
   id: string;

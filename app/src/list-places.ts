@@ -12,10 +12,14 @@ export type Group = {
   /** Whoever is holding the phone. */
   me?: string;
   people: Member[];
+  /** People from outside a public list who said something in it. */
+  guests?: Member[];
   /** When the server last answered. */
   asOf?: number;
   /** For someone looking at a public list that they aren't in. */
   isPublic?: boolean;
+  /** Asks for that public list again, because the phone never keeps it. */
+  reload?: () => Promise<void>;
 };
 
 export type Reviewed = SharedEntry & Required<Pick<SharedEntry, "visit">>;
@@ -165,8 +169,10 @@ export const shotsOf = ({ visits }: SharedPlace) =>
     .sort((a, b) => b.visit.score - a.visit.score)
     .flatMap(({ personId, id, visit }) => visit.photos.map((photo) => ({ personId, id, photo })));
 
-export const nameOf = ({ me, people }: Group, personId: string) =>
-  personId === me ? "You" : (people.find(({ id }) => id === personId)?.name ?? "Someone");
+export const personIn = ({ people, guests = [] }: Group, personId: string) =>
+  [...people, ...guests].find(({ id }) => id === personId);
+export const nameOf = (group: Group, personId: string) =>
+  personId === group.me ? "You" : (personIn(group, personId)?.name ?? "Someone");
 
 /** Names for the middle of a sentence, with "you" last. */
 export const namesOf = (group: Group, ids: string[]) =>

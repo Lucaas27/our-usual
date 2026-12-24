@@ -46,7 +46,7 @@ export function SharedReview({
   const router = useRouter();
   const [opened, setOpened] = useState<Shot>();
   const { busy, problem, run } = useWork();
-  const { listId, me, ownerId } = group;
+  const { listId, me, ownerId, isPublic } = group;
   const { personId, visit } = entry;
   const isMine = personId === me;
   const isOwner = me !== undefined && me === ownerId;
@@ -158,7 +158,7 @@ export function SharedReview({
             onPress={() => router.push({ pathname: "/visit/[id]", params: { id: entry.id } })}
           />
         ) : null}
-        {isOwner && !isMine ? (
+        {isOwner && !isMine && !isPublic ? (
           <Action
             icon={X}
             text="Take out"
@@ -181,7 +181,11 @@ export function SharedReview({
           disabled={busy}
           onDelete={
             comment.personId === me || isOwner
-              ? () => run(() => deleteComment(listId, comment.id))
+              ? () =>
+                  run(async () => {
+                    await deleteComment(listId, comment.id, group);
+                    await group.reload?.();
+                  })
               : undefined
           }
         />
@@ -232,7 +236,8 @@ function Reactions({ group, entry }: { group: Group; entry: SharedEntry }) {
     run(async () => {
       setPending({ reaction, isOn });
       try {
-        await react({ listId, personId: entry.personId, id: entry.id }, reaction, isOn);
+        await react({ listId, personId: entry.personId, id: entry.id }, reaction, isOn, group);
+        await group.reload?.();
       } finally {
         setPending(undefined);
       }

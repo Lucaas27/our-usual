@@ -164,7 +164,7 @@ function OwnList({ list: given, onLeaving }: { list?: SharedList } & Leaving) {
           mine.length > 0
             ? `the ${countOf(mine.length, "visit")} you put in it`
             : "the visits you put in it"
-        }: places, scores, dates, dishes and photos.`,
+        }: places, scores, dates, dishes and photos. They can also comment and react.`,
         notes > 0
           ? `${notes === 1 ? "One has a note" : `${notes} have a note`} you share. Anyone could read ${notes === 1 ? "that" : "those"} too.`
           : "They could also read any note you share.",
@@ -261,7 +261,7 @@ function OwnList({ list: given, onLeaving }: { list?: SharedList } & Leaving) {
         <Choice
           icon={Globe}
           label="Public"
-          text="Anyone can look. Only people you invite can join in."
+          text="Anyone can look and comment. Only people you invite can add places."
           isChosen={audience === "public"}
           onPress={() => setAudience("public")}
         />
@@ -452,7 +452,7 @@ function SomeoneElsesList({ list, me, onLeaving }: { list: SharedList; me: strin
             <Text weight={600}>Show mine to everyone</Text>
             <Text size={15} colour={colours.muted}>
               {list.shown
-                ? "This list is public. Anyone can see your name, photo and visits in it."
+                ? "This list is public. Anyone can see your name, photo, visits and comments in it."
                 : "This list is public. Yours are hidden from anyone who isn’t in it."}
             </Text>
           </View>

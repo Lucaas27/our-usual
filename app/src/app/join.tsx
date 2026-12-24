@@ -55,13 +55,13 @@ function Invitation({ code }: { code: string }) {
     );
   }, [isLooking, code]);
 
-  const join = (list: string) =>
+  const join = (list: string, isPublic: boolean) =>
     run(async () => {
       try {
         // Joining twice gives the same answer as joining once, so look first.
         await refreshLists();
         const before = readLists().lists;
-        const id = await joinByLink(code);
+        const id = await joinByLink(code, isPublic);
         if (before.some((one) => one.id === id)) setStep({ name: "already in", list, id });
         else router.replace({ pathname: "/list/[id]", params: { id } });
       } catch (error) {
@@ -79,7 +79,7 @@ function Invitation({ code }: { code: string }) {
           title={`${step.from} invited you to “${step.list}”`}
           text={`Add places, review each other’s and leave comments. The people in the list will see your name and photo, and only the visits you put in it.${
             step.isPublic
-              ? " This list is public, but you stay hidden from everyone else unless you say yes."
+              ? " This list is public, so everyone else in TasteDiary sees them too."
               : ""
           }`}
           problem={problem}
@@ -90,7 +90,7 @@ function Invitation({ code }: { code: string }) {
             <Button
               label={busy ? "Joining…" : "Join the list"}
               disabled={busy}
-              onPress={() => join(step.list)}
+              onPress={() => join(step.list, step.isPublic)}
               style={styles.button}
             />
           ) : (
