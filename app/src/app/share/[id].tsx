@@ -3,7 +3,7 @@ import { Check, Clock, Lock, type LucideIcon, Plus, Users, X } from "lucide-reac
 import { type ReactNode, useState } from "react";
 import { Platform, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useProfile } from "../../account";
+import { AccountProblem, useProfile } from "../../account";
 import {
   askToJoin,
   type Audience,
@@ -16,6 +16,7 @@ import {
   saveList,
   type SharedList,
   takeOut,
+  useLists,
 } from "../../lists";
 import { useTheme } from "../../theme";
 import { AboveKeyboard } from "../../ui/above-keyboard";
@@ -54,7 +55,7 @@ function ShareList({ id }: { id: string }) {
       </Page>
     );
   }
-  if (id === "new") return <OwnList onLeaving={setLeaving} />;
+  if (id === "new") return <OwnList list={leaving} onLeaving={setLeaving} />;
   if (list) {
     return list.ownerId === me ? (
       <OwnList list={list} onLeaving={setLeaving} />
@@ -124,16 +125,19 @@ function Page({
 
 type Leaving = { onLeaving: (list: SharedList) => void };
 
-function OwnList({ list, onLeaving }: { list?: SharedList } & Leaving) {
+function OwnList({ list: given, onLeaving }: { list?: SharedList } & Leaving) {
   const { colours } = useTheme();
   const router = useRouter();
   const close = useClose();
   const confirm = useConfirm();
   const { busy, problem, run } = useWork();
   // Once for each new list, so that trying again after a lost answer doesn't make two.
-  const [id] = useState(() => list?.id ?? newListId());
-  const [name, setName] = useState(list?.name ?? "");
-  const [audience, setAudience] = useState<Audience>(list?.audience ?? "people");
+  const [id] = useState(() => given?.id ?? newListId());
+  const { lists } = useLists();
+  // Inviting someone saves a new list, and this screen then goes on with it.
+  const list = given ?? lists.find((one) => one.id === id);
+  const [name, setName] = useState(given?.name ?? "");
+  const [audience, setAudience] = useState<Audience>(given?.audience ?? "people");
   const others = list?.people.filter((person) => person.id !== list.ownerId) ?? [];
 
   const save = () =>
@@ -141,9 +145,19 @@ function OwnList({ list, onLeaving }: { list?: SharedList } & Leaving) {
       if (name !== list?.name || audience !== list.audience) {
         await saveList({ id, name, audience });
       }
-      if (audience === "me" || list?.audience === "people") close();
-      // Letting people in is only half done until someone is asked.
-      else if (!list) router.replace({ pathname: "/share/[id]", params: { id } });
+      close();
+    });
+  /** Invitations need a list that is saved, and open to others. */
+  const invite = (work: (listName: string) => Promise<void>) =>
+    run(async () => {
+      if (list?.audience === "people") return work(list.name);
+      if (name.trim() === "") {
+        throw new AccountProblem(
+          "Give the list a name first, so people know what they’re joining.",
+        );
+      }
+      await saveList({ id, name, audience });
+      await work(name.trim());
     });
   const askToSave = () =>
     list?.audience === "people" && audience === "me" && others.length > 0
@@ -210,12 +224,15 @@ function OwnList({ list, onLeaving }: { list?: SharedList } & Leaving) {
           onPress={() => setAudience("people")}
         />
       </View>
-      {audience === "me" ? null : list?.audience === "people" ? (
-        <People list={list} others={others} busy={busy} run={run} />
-      ) : (
-        <Text colour={colours.muted} style={styles.words}>
-          You choose who to invite once this is saved.
-        </Text>
+      {audience === "me" ? null : (
+        <People
+          listId={id}
+          others={others}
+          isOpen={list?.audience === "people"}
+          busy={busy}
+          run={run}
+          invite={invite}
+        />
       )}
       <Text size={15} colour={colours.muted} style={{ lineHeight: 22 }}>
         Your notes, prices and who you were with are never shared.
@@ -227,20 +244,25 @@ function OwnList({ list, onLeaving }: { list?: SharedList } & Leaving) {
 
 /** The people in someone's own list, and the ways to ask more. */
 function People({
-  list,
+  listId,
   others,
+  isOpen,
   busy,
   run,
+  invite,
 }: {
-  list: SharedList;
+  listId: string;
   others: Member[];
+  /** False until the list is saved as one that others can open. */
+  isOpen: boolean;
   busy: boolean;
   run: ReturnType<typeof useWork>["run"];
+  invite: (work: (listName: string) => Promise<void>) => void;
 }) {
   const { colours } = useTheme();
   const confirm = useConfirm();
-  const known = peopleYouKnow(list.id);
-  const isFull = list.people.length >= mostPeople;
+  const known = peopleYouKnow(listId);
+  const isFull = others.length + 1 >= mostPeople;
 
   const askToRemove = ({ id, name, joined }: Member) =>
     confirm(
@@ -249,12 +271,12 @@ function People({
         ? `They can’t open this list any more. Their visits and comments leave it, along with what others said about those visits. The visits stay in their diary.`
         : "They can’t join unless you ask them again.",
       joined ? "Remove" : "Take back",
-      () => run(() => takeOut(list.id, id)),
+      () => run(() => takeOut(listId, id)),
     );
   const sendLink = () =>
-    run(async () => {
-      const link = await makeLink(list.id);
-      await Share.share({ message: `Join my list “${list.name}” in TasteDiary: ${link}` });
+    invite(async (listName) => {
+      const link = await makeLink(listId);
+      await Share.share({ message: `Join my list “${listName}” in TasteDiary: ${link}` });
     });
 
   return (
@@ -305,6 +327,7 @@ function People({
             </Pressable>
             <Text size={15} colour={colours.muted} style={{ lineHeight: 22 }}>
               Each link lets one person in, once, within 14 days.
+              {isOpen ? null : " Inviting someone saves the list."}
             </Text>
           </View>
         )}
@@ -322,7 +345,7 @@ function People({
                 accessibilityLabel={`Invite ${person.name}`}
                 accessibilityState={{ disabled: busy }}
                 disabled={busy}
-                onPress={() => run(() => askToJoin(list.id, person.id))}
+                onPress={() => invite(() => askToJoin(listId, person.id))}
                 style={[styles.knownPerson, { opacity: busy ? 0.5 : 1 }]}
               >
                 <View>

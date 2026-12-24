@@ -221,7 +221,7 @@ describe("your lists", () => {
 });
 
 describe("making a list", () => {
-  it("makes only one when the first answer is lost, then offers to invite people", async () => {
+  it("makes only one when the first answer is lost", async () => {
     await signedIn();
     await open("/lists");
     await fireEvent.press(await screen.findByRole("button", { name: "Make your first list" }));
@@ -239,12 +239,50 @@ describe("making a list", () => {
       return done();
     };
     await press("Make the list");
-    await waitFor(() => expect(screen).toHavePathname(`/share/${id}`));
+    await waitFor(() => expect(screen).toHavePathname("/lists"));
     expect(sent("PUT", path).map(({ body }) => body)).toEqual([
       { name: "Us", audience: "people" },
       { name: "Us", audience: "people" },
     ]);
-    expect(button("Invite someone with a link")).toBeOnTheScreen();
+    expect(await screen.findByRole("button", { name: /^Us,/ })).toBeOnTheScreen();
+  });
+
+  it("invites people before it is made, which makes it once", async () => {
+    const tom = member("tom", "Tom");
+    lists = [listOf("lisbon", "Lisbon", { ownerId: "tom", people: [tom, alex] })];
+    await signedIn();
+    await act(refreshLists);
+    await open("/share/new");
+    await press("Invite someone with a link");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Give the list a name first/);
+    expect(asked.filter(({ path }) => /^\/lists\/./.test(path))).toEqual([]);
+
+    await fireEvent.changeText(screen.getByLabelText("Name"), "Us");
+    await press("Invite Tom");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/no connection/);
+    const { path } = asked.find(({ method }) => method === "PUT")!;
+    const id = path.split("/").at(-1)!;
+    answers[`PUT ${path}`] = () => {
+      lists = [lists[0]!, listOf(id, "Us")];
+      return done();
+    };
+    answers[`PUT ${path}/people/tom`] = () => {
+      lists[1]!.people = [alex, { ...tom, joined: false }];
+      return done();
+    };
+    answers[`POST ${path}/links`] = () => Response.json({ code });
+    await press("Invite Tom");
+    expect(await screen.findByLabelText("Tom, Invited, hasn’t answered yet")).toBeOnTheScreen();
+    await press("Invite someone with a link");
+    await waitFor(() => expect(Share.share).toHaveBeenCalledTimes(1));
+    expect(jest.mocked(Share.share).mock.lastCall?.[0]).toMatchObject({
+      message: expect.stringMatching(/“Us”/),
+    });
+    // Once lost and once made. Neither invitation made another.
+    expect(sent("PUT", path)).toHaveLength(2);
+    await press("Save");
+    await waitFor(() => expect(screen).not.toHavePathname("/share/new"));
+    expect(sent("PUT", path)).toHaveLength(2);
   });
 
   it("asks for an account first", async () => {
@@ -329,18 +367,21 @@ describe("sharing your own list", () => {
     expect(sent("PUT", "/lists/us")[0]?.body).toEqual({ name: "Ours", audience: "me" });
   });
 
-  it("asks nothing for a new name, and stays to invite after letting people in", async () => {
+  it("opens a private list to others when someone is invited, and asks nothing", async () => {
     lists[0] = listOf("us", "Us", { audience: "me" });
     await act(refreshLists);
     await open("/share/us");
     await fireEvent.press(screen.getByRole("radio", { name: /^People I choose/ }));
-    expect(screen.queryByRole("button", { name: /with a link/ })).toBeNull();
     answers["PUT /lists/us"] = () => {
       lists[0] = listOf("us", "Us");
       return done();
     };
-    await press("Save");
-    expect(await screen.findByRole("button", { name: /with a link/ })).toBeOnTheScreen();
+    answers["POST /lists/us/links"] = () => Response.json({ code });
+    await press("Invite someone with a link");
+    await waitFor(() => expect(Share.share).toHaveBeenCalledTimes(1));
+    expect(sent("PUT", "/lists/us").map(({ body }) => body)).toEqual([
+      { name: "Us", audience: "people" },
+    ]);
     expect(Alert.alert).not.toHaveBeenCalled();
   });
 
