@@ -1,0 +1,294 @@
+import { act, fireEvent, screen } from "@testing-library/react-native";
+import * as Apple from "expo-apple-authentication";
+import { router } from "expo-router";
+import { renderRouter } from "expo-router/testing-library";
+import { Alert } from "react-native";
+import { signIn } from "../src/account";
+import { db } from "../src/db";
+import { refreshListContent, refreshLists } from "../src/lists";
+import { reloadPlaces, saveVisit, saveWant } from "../src/places";
+import { saveSetting } from "../src/settings";
+import { signOutAndClear } from "../src/sync";
+import { findTowns } from "../src/towns";
+
+jest.mock("expo-crypto", () => jest.requireActual("node:crypto"));
+
+const done = () => new Response(null, { status: 204 });
+const member = (id: string, name: string) => ({ id, name, photo: "v1", joined: true });
+const alex = member("alex", "Alex");
+const sam = member("sam", "Sam");
+const listOf = (audience: string, more: object = {}) => ({
+  id: "us",
+  name: "Us",
+  audience,
+  ownerId: "alex",
+  news: 0,
+  people: [alex, sam],
+  shown: null as boolean | null,
+  ...more,
+});
+const entry = (personId: string, id: string, name: string, more: object = {}) => ({
+  id,
+  personId,
+  kind: "visit",
+  addedAt: 5,
+  body: {
+    place: { name, kind: "Coffee", overtureId: `id ${name}`, address: "1 Test Street" },
+    visitedOn: "2026-12-01",
+    score: 8,
+    dishes: ["Flat white"],
+    photos: [],
+    ...more,
+  },
+  comments: [],
+  reactions: [],
+});
+const publicOne = (more: object = {}) => ({
+  id: "flat",
+  name: "Best flat whites",
+  ownerId: "sam",
+  people: [sam],
+  entries: [entry("sam", "s1", "Corner Cup", { note: "Sit by the window", photos: ["one.jpg"] })],
+  more: false,
+  asOf: 900,
+  ...more,
+});
+const found = {
+  id: "flat",
+  name: "Best flat whites",
+  ownerId: "sam",
+  owner: "Sam",
+  places: 8,
+  photos: [{ personId: "sam", id: "s1", photo: "one.jpg" }],
+};
+const manchester = "/public/lists?latitude=53.481&longitude=-2.237&km=8";
+
+let answers: Record<string, () => Response>;
+let asked: { method: string; path: string; body: unknown }[];
+let lists: ReturnType<typeof listOf>[];
+
+beforeEach(async () => {
+  db.execSync(
+    "DELETE FROM visits; DELETE FROM wants; DELETE FROM places; DELETE FROM unsent; DELETE FROM settings;",
+  );
+  reloadPlaces();
+  asked = [];
+  lists = [];
+  answers = {
+    "POST /sign-in/code": () => Response.json({ code: "one-time" }),
+    "POST /sign-in": () =>
+      Response.json({
+        key: "secret-key",
+        profile: { id: "alex", name: "Alex", photo: null, signIns: ["apple"] },
+      }),
+    "POST /sign-out": done,
+    "GET /lists": () => Response.json({ lists, invitations: [] }),
+    [`GET ${manchester}`]: () => Response.json({ lists: [found], more: false }),
+    "GET /public/lists/flat": () => Response.json(publicOne()),
+  };
+  jest.spyOn(globalThis, "fetch").mockImplementation(async (address, options) => {
+    const path = String(address).replace(/^https:\/\/[^/]+/, "");
+    const method = options?.method ?? "GET";
+    const body = typeof options?.body === "string" ? JSON.parse(options.body) : undefined;
+    asked.push({ method, path, body });
+    const answer = answers[`${method} ${path}`];
+    if (!answer) throw new Error("no signal");
+    return answer();
+  });
+  jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+  jest.mocked(Apple.signInAsync).mockResolvedValue({ identityToken: "token" } as never);
+  await act(async () => void (await signIn("apple")));
+});
+afterEach(async () => {
+  await act(signOutAndClear);
+  jest.restoreAllMocks();
+});
+
+const open = (initialUrl: string) => renderRouter("./src/app", { initialUrl });
+const button = (name: string | RegExp) => screen.findByRole("button", { name });
+const press = async (name: string | RegExp) => fireEvent.press(await button(name));
+const sent = (method: string) => asked.filter((one) => one.method === method);
+const question = () => {
+  const [title, text] = jest.mocked(Alert.alert).mock.lastCall ?? [];
+  return `${title}\n${text}`;
+};
+const agree = () => act(async () => jest.mocked(Alert.alert).mock.lastCall?.[2]?.[1]?.onPress?.());
+
+it("finds towns by name, the biggest first, and tells apart those that share one", () => {
+  expect(findTowns("")[0]?.name).toBe("London");
+  expect(findTowns("newport").map(({ county }) => county)).toEqual(
+    expect.arrayContaining(["", "Isle of Wight", "Essex"]),
+  );
+  expect(findTowns("salf")[0]).toMatchObject({ name: "Salford" });
+  expect(findTowns("nowhere at all")).toEqual([]);
+});
+
+describe("browsing", () => {
+  it("asks for a town once, then finds lists there by kind of place", async () => {
+    const coffee = `${manchester}&kind=Pub%20or%20bar`;
+    answers[`GET ${coffee}`] = () => Response.json({ lists: [], more: false });
+    await open("/lists");
+    await press(/^Public lists/);
+    expect(screen).toHavePathname("/public");
+    expect(asked.some(({ path }) => path.startsWith("/public"))).toBe(false);
+    await press("Choose a town");
+    await fireEvent.changeText(screen.getByLabelText("Town"), "manch");
+    await press("Manchester");
+    expect(await button("Best flat whites, By Sam, 8 places in Manchester")).toBeOnTheScreen();
+    expect(screen.getByText("1 list with places here")).toBeOnTheScreen();
+    await press("Pub or bar");
+    expect(
+      await screen.findByText(/^No public lists here yet for pubs and bars/),
+    ).toBeOnTheScreen();
+    await act(() => router.back());
+    await press(/^Public lists/);
+    expect(await button("Manchester, change town")).toBeOnTheScreen();
+  });
+
+  it("says when there's no signal, and tries again", async () => {
+    saveSetting("town", "Manchester, ");
+    const answer = answers[`GET ${manchester}`]!;
+    delete answers[`GET ${manchester}`];
+    await open("/public");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/no connection/);
+    answers[`GET ${manchester}`] = answer;
+    await press("Try again");
+    expect(await button(/^Best flat whites/)).toBeOnTheScreen();
+  });
+
+  it("opens a list this person is in as one of their own", async () => {
+    saveSetting("town", "Manchester, ");
+    lists = [listOf("public")];
+    answers[`GET ${manchester}`] = () =>
+      Response.json({ lists: [{ ...found, id: "us", name: "Us", ownerId: "alex" }], more: false });
+    await act(refreshLists);
+    await open("/public");
+    await press("Us, Yours, 8 places in Manchester");
+    expect(screen).toHavePathname("/list/us");
+  });
+});
+
+describe("someone else's public list", () => {
+  it("shows places with their notes, and saves one to try", async () => {
+    await open("/public/flat");
+    expect(await screen.findByText("By Sam, 1 place")).toBeOnTheScreen();
+    expect(screen.getByText("Sit by the window")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Sam’s score, 8 out of 10")).toBeOnTheScreen();
+    const [photo] = screen.getAllByTestId("shared-photo", { includeHiddenElements: true });
+    expect(photo?.props.source.uri).toMatch(
+      /\/public\/lists\/flat\/people\/sam\/visits\/s1\/photos\/one\.jpg$/,
+    );
+    const face = screen.getByTestId("member-photo", { includeHiddenElements: true });
+    expect(face.props.source.uri).toMatch(/\/public\/lists\/flat\/people\/sam\/photo\?v=v1$/);
+    expect(screen.queryByText(/Comment|Edit|Add to/)).toBeNull();
+    await press("Want to try Corner Cup");
+    expect(await screen.findByText("On your want to try list")).toBeOnTheScreen();
+    // The note is Sam's, and stays theirs.
+    expect(db.getAllSync("SELECT note, lists FROM wants")).toEqual([{ note: null, lists: "[]" }]);
+    await fireEvent.press(screen.getByLabelText("Photos of Corner Cup"));
+    expect(screen.getByText("Sam, 1 December")).toBeOnTheScreen();
+  });
+
+  it("knows the places this person has been to or wants to try", async () => {
+    const place = (name: string) => ({ name, kind: "Coffee" as const, overtureId: `id ${name}` });
+    saveVisit({ place: place("Corner Cup"), score: 8 });
+    saveWant(place("Marble Yard"));
+    answers["GET /public/lists/flat"] = () =>
+      Response.json(
+        publicOne({ entries: [entry("sam", "1", "Corner Cup"), entry("sam", "2", "Marble Yard")] }),
+      );
+    await open("/public/flat");
+    expect(await screen.findByText("You’ve been")).toBeOnTheScreen();
+    expect(screen.getByText("On your want to try list")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: /^Want to try/ })).toBeNull();
+  });
+
+  it("takes everything off the screen once it isn't public any more", async () => {
+    await open("/public/flat");
+    expect(await screen.findByText("Sit by the window")).toBeOnTheScreen();
+    answers["GET /public/lists/flat"] = () => Response.json({ error: "no_list" }, { status: 404 });
+    await act(() => router.push("/credits"));
+    await act(() => router.back());
+    expect(await screen.findByText("This list isn’t public any more")).toBeOnTheScreen();
+    expect(screen.queryByText("Sit by the window")).toBeNull();
+  });
+});
+
+describe("making a list public", () => {
+  it("says what everyone will see, and changes nothing until this person agrees", async () => {
+    lists = [listOf("people")];
+    await act(refreshLists);
+    const visit = { place: { name: "Test Café", kind: "Coffee" as const }, score: 8 };
+    saveVisit({ ...visit, note: "Shared", noteShared: true, lists: ["us"] });
+    saveVisit({ ...visit, place: { ...visit.place, name: "Other" }, note: "Mine", lists: ["us"] });
+    await open("/share/us");
+    await fireEvent.press(await screen.findByRole("radio", { name: /^Public/ }));
+    await press("Save");
+    expect(question()).toMatch(/^Make “Us” public\?/);
+    expect(question()).toMatch(/2 visits you put in it/);
+    expect(question()).toMatch(/One has a note you share\. Anyone could read that too\./);
+    expect(question()).toMatch(/Sam will be asked/);
+    expect(sent("PUT")).toEqual([]);
+    answers["PUT /lists/us"] = done;
+    await agree();
+    expect(sent("PUT")).toMatchObject([
+      { path: "/lists/us", body: { name: "Us", audience: "public" } },
+    ]);
+  });
+
+  it("asks before inviting someone makes a new list public", async () => {
+    await open("/share/new");
+    await fireEvent.changeText(screen.getByLabelText("Name"), "Pubs");
+    await fireEvent.press(screen.getByRole("radio", { name: /^Public/ }));
+    await press("Invite someone with a link");
+    expect(question()).toMatch(/^Make “Pubs” public\?/);
+    expect(sent("PUT")).toEqual([]);
+  });
+});
+
+describe("in someone else's public list", () => {
+  const theirs = (shown: boolean | null) => listOf("public", { ownerId: "sam", shown });
+  beforeEach(() => {
+    answers["GET /lists/us/entries"] = () =>
+      Response.json({ entries: [entry("alex", "a1", "Corner Cup")], more: false, asOf: 900 });
+    answers["PUT /lists/us/seen"] = done;
+    answers["PUT /lists/us/shown"] = () => {
+      const { shown } = asked.at(-1)!.body as { shown: boolean };
+      lists = [theirs(shown)];
+      return done();
+    };
+  });
+
+  it("asks once whether to show this person's visits, and keeps the answer", async () => {
+    lists = [theirs(null)];
+    await open("/list/us");
+    expect(await screen.findByText("Sam made this list public")).toBeOnTheScreen();
+    expect(await screen.findByText(/Your 1 visit, name and photo are hidden/)).toBeOnTheScreen();
+    await press("Keep hidden");
+    expect(sent("PUT").filter(({ path }) => path.endsWith("/shown"))).toMatchObject([
+      { body: { shown: false } },
+    ]);
+    expect(screen.queryByText("Sam made this list public")).toBeNull();
+  });
+
+  it("lets them change their mind", async () => {
+    lists = [theirs(false)];
+    await open("/share/us");
+    const choice = await screen.findByRole("switch", { name: "Show mine to everyone" });
+    expect(choice).toHaveProp("value", false);
+    await fireEvent(choice, "valueChange", true);
+    expect(await screen.findByText(/Anyone can see your name, photo and visits/)).toBeOnTheScreen();
+  });
+
+  it("asks nothing of its owner, or in a list that isn't public", async () => {
+    for (const list of [listOf("public"), { ...theirs(null), audience: "people" }]) {
+      lists = [list];
+      await act(refreshLists);
+      await act(() => refreshListContent("us"));
+      const { unmount } = await open("/list/us");
+      expect((await screen.findAllByText("Corner Cup")).length).toBeGreaterThan(0);
+      expect(screen.queryByText(/made this list public/)).toBeNull();
+      await unmount();
+    }
+  });
+});

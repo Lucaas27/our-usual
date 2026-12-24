@@ -51,6 +51,7 @@ export function ListTicks({
   const { colours } = useTheme();
   const me = useProfile()?.id;
   const lists = useOpenLists();
+  const isPublic = lists.some((list) => ticked.includes(list.id) && showsToEveryone(list, me));
   useEffect(() => {
     if (!me) return;
     // A new phone may not have heard of any yet. Without signal, the last answer does.
@@ -100,12 +101,18 @@ export function ListTicks({
               Share this note
             </Text>
             <Text size={14} colour={colours.muted}>
-              {note.isShared ? "People in these lists can read it" : "Only you can read it"}
+              {!note.isShared
+                ? "Only you can read it"
+                : isPublic
+                  ? "Anyone can read it, because one of these lists is public"
+                  : "People in these lists can read it"}
             </Text>
           </View>
           <Switch
             accessibilityLabel="Share this note"
-            accessibilityHint="Lets people in these lists read it"
+            accessibilityHint={
+              isPublic ? "Lets anyone read it" : "Lets people in these lists read it"
+            }
             value={note.isShared}
             onValueChange={note.onShare}
             trackColor={{ true: colours.accent }}
@@ -116,8 +123,14 @@ export function ListTicks({
   );
 }
 
-function whoSees({ audience, people }: SharedList, me: string | undefined) {
+/** Whether what this person puts in it can be seen by anyone at all. */
+const showsToEveryone = ({ audience, ownerId, shown }: SharedList, me: string | undefined) =>
+  audience === "public" && (ownerId === me || shown === true);
+
+function whoSees(list: SharedList, me: string | undefined) {
+  const { audience, people } = list;
   if (audience === "me") return "Only you";
+  if (showsToEveryone(list, me)) return "Public, so anyone can see it";
   const others = people.filter(({ id, joined }) => joined && id !== me).map(({ name }) => name);
   if (others.length === 0) return "Nobody else has joined yet";
   return `With ${others.length > 3 ? `${others[0]} and ${others.length - 1} others` : listed(others)}`;

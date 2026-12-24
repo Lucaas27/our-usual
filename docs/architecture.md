@@ -60,7 +60,7 @@ The lists are in `app/src/outbox.ts`, the sending is in `app/src/sync.ts`, and t
 
 The server keeps lists and who is in them. The app shows them to people with an account.
 
-1. The owner makes a list, and chooses whether only they or the people in it can open it.
+1. The owner makes a list, and chooses whether only they, the people in it, or anyone can open it.
 2. They send someone a link. It lets one person in, once, within 14 days. It opens without signing in to show who is asking, but joining needs an account.
    - The link opens a plain web page, `server/src/join-page.ts`, which hands the code to the app's `/join` screen. The code comes after a `#`, so opening the page never sends it to the server.
 3. Someone who already shares a list can be asked into another without a link, and says yes or no.
@@ -75,6 +75,8 @@ The server keeps lists and who is in them. The app shows them to people with an 
 9. The phone keeps the server's last answers in its `answers` table, so lists can be read without signal. `app/src/lists.ts` is the only file that asks. Another account on the same phone starts with none.
 
 `mayOpen` in `server/src/lists.ts` is the one rule for who can open a list.
+
+Everyone else finds public lists by town, in `app/src/app/public/`. The towns come with the app, in `app/src/towns.json`. The server's part is `server/src/public-lists.ts`, where `isShown` is the one rule for what they see: the owner's visits, and those of anyone who agreed. The phone never keeps these lists, so one that is made private is gone at once.
 
 ## Deleting an account
 

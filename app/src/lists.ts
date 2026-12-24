@@ -3,13 +3,15 @@ import { useSyncExternalStore } from "react";
 import { AccountProblem, call, readAccount, whenAccountChanges } from "./account";
 import { db } from "./db";
 import { isListOf, isPlace, isRecord, isVisit, type SavedPlace, type SavedVisit } from "./records";
+import type { Kind } from "./places";
 import { serverAddress } from "./server";
+import type { Town } from "./towns";
 
 // Lists live on the server, which decides who sees what. This file asks for them, and keeps the last
 // answer so that they can be read without signal. Changing one needs signal, except for which lists
 // a visit is in: that is part of the visit, and travels with it.
 
-export type Audience = "me" | "people";
+export type Audience = "me" | "people" | "public";
 export type Member = {
   id: string;
   /** Someone who hasn't chosen a name yet is "Someone". */
@@ -27,8 +29,14 @@ export type SharedList = {
   /** How much the others added since this person last looked. */
   news: number;
   people: Member[];
+  /**
+   * In a public list that is someone else's: whether everyone may see what this person put in it.
+   * Null until they answer, which hides it. Missing from an answer kept by an older app.
+   */
+  shown?: boolean | null;
 };
-export type Invitation = { id: string; name: string; from: string };
+/** An answer kept by an older app has no audience. */
+export type Invitation = { id: string; name: string; from: string; audience?: Audience };
 type Lists = { lists: SharedList[]; invitations: Invitation[] };
 
 export const reactions = { yum: "😋", fire: "🔥", laugh: "😂", eyes: "👀" } as const;
@@ -127,6 +135,12 @@ export async function saveList(list: { id: string; name: string; audience: Audie
 }
 export const newListId = () => randomUUID();
 
+/** In someone else's public list, lets everyone see what this person put in it, or hides it. */
+export async function showMine(listId: string, shown: boolean) {
+  await ask("PUT", `/lists/${listId}/shown`, { shown });
+  await refreshLists();
+}
+
 export async function deleteList(listId: string) {
   await ask("DELETE", `/lists/${listId}`);
   await refreshLists();
@@ -172,11 +186,13 @@ export async function acceptInvitation(listId: string) {
 
 /** Who a link is from. Works before signing in. */
 export async function lookAtLink(code: string) {
-  const { name, from } = (await call("GET", `/invitations/${encodeURIComponent(code)}`)) as {
+  const answer = await call("GET", `/invitations/${encodeURIComponent(code)}`);
+  const { name, from, audience } = answer as {
     name: string;
+    audience?: Audience;
     from: string | null;
   };
-  return { name, from: from ?? "Someone" };
+  return { name, from: from ?? "Someone", isPublic: audience === "public" };
 }
 
 /** Uses a link, and gives the ID of the list it opened. */
@@ -250,10 +266,65 @@ const fromServer = (path: string) => ({
   uri: `${serverAddress}${path}`,
   headers: { Authorization: `Bearer ${readAccount()?.key ?? ""}` },
 });
-export const facePhoto = ({ id, photo }: Pick<Member, "id" | "photo">) =>
-  photo ? fromServer(`/people/${id}/photo?v=${photo}`) : undefined;
-export const entryPhoto = ({ listId, personId, id }: EntryAt, photo: string) =>
-  fromServer(`/lists/${listId}/people/${personId}/visits/${id}/photos/${photo}`);
+/** `publicList` is the one that someone who isn't in it is looking at. */
+export const facePhoto = ({ id, photo }: Pick<Member, "id" | "photo">, publicList?: string) =>
+  photo
+    ? fromServer(`${publicList ? publicPath(publicList) : ""}/people/${id}/photo?v=${photo}`)
+    : undefined;
+export const entryPhoto = ({ listId, personId, id }: EntryAt, photo: string, isPublic = false) =>
+  fromServer(
+    `${isPublic ? publicPath(listId) : `/lists/${listId}`}/people/${personId}/visits/${id}/photos/${photo}`,
+  );
+
+const publicPath = (listId: string) => `/public/lists/${encodeURIComponent(listId)}`;
+
+/** A public list, as someone browsing sees it. */
+export type FoundList = {
+  id: string;
+  name: string;
+  ownerId: string;
+  owner: string;
+  /** How many of its places are in the town. */
+  places: number;
+  photos: { personId: string; id: string; photo: string }[];
+};
+
+/**
+ * Public lists with places in a town. Unlike a person's own lists, these are never kept on the
+ * phone, so one that was made private is gone at once.
+ */
+export async function findPublicLists(town: Town, kind?: Kind) {
+  const { latitude, longitude, km } = town;
+  const near = `latitude=${latitude}&longitude=${longitude}&km=${km}`;
+  const { lists, more } = (await ask(
+    "GET",
+    `/public/lists?${near}${kind ? `&kind=${encodeURIComponent(kind)}` : ""}`,
+  )) as { lists: (Omit<FoundList, "owner"> & { owner: string | null })[]; more: boolean };
+  return { lists: lists.map((one) => ({ ...one, owner: one.owner ?? "Someone" })), more };
+}
+
+/** Everything that people who aren't in a public list may see of it. */
+export async function readPublicList(listId: string) {
+  const entries: SharedEntry[] = [];
+  for (let after = ""; ;) {
+    const page = (await ask("GET", `${publicPath(listId)}${after}`)) as {
+      name: string;
+      ownerId: string;
+      people: (Omit<Member, "name"> & { name: string | null })[];
+      entries: RawEntry[];
+      more: boolean;
+      asOf: number;
+    };
+    entries.push(...page.entries.flatMap((entry) => entryFrom(entry) ?? []));
+    const last = page.entries.at(-1);
+    if (!page.more || !last) {
+      const people = page.people.map((one) => ({ ...one, name: one.name ?? "Someone" }));
+      return { name: page.name, ownerId: page.ownerId, asOf: page.asOf, people, entries };
+    }
+    after = `?person=${encodeURIComponent(last.personId)}&after=${encodeURIComponent(last.id)}`;
+  }
+}
+export type PublicList = Awaited<ReturnType<typeof readPublicList>>;
 
 type RawEntry = {
   id: string;

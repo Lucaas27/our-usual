@@ -16,12 +16,12 @@ import { useTheme } from "../theme";
 export type Shot = { personId: string; id: string; photo: string };
 
 /** Your own are on this phone already, unless another one of yours took them. */
-export function sourceOf({ listId, me }: Group, { photo, ...entry }: Shot) {
+export function sourceOf({ listId, me, isPublic }: Group, { photo, ...entry }: Shot) {
   if (entry.personId === me) {
     const { uri, exists } = new File(photoUri(photo));
     if (exists) return { uri };
   }
-  return entryPhoto({ listId, ...entry }, photo);
+  return entryPhoto({ listId, ...entry }, photo, isPublic);
 }
 
 /**
