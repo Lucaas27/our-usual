@@ -1,4 +1,3 @@
-import type { CameraRef, LngLatBounds } from "@maplibre/maplibre-react-native";
 import { Link, useRouter } from "expo-router";
 import {
   CalendarDays,
@@ -9,15 +8,8 @@ import {
   Search,
   UserRound,
 } from "lucide-react-native";
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Pressable,
-  ScrollView,
-  SectionList,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { Pressable, SectionList, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   addressToTellApart,
@@ -35,24 +27,21 @@ import {
   type Want,
 } from "../places";
 import { onPicture, useTheme } from "../theme";
-import { MapCredit } from "../ui/base-map";
+import { DiaryMap } from "../ui/diary-map";
 import { Button, RoundButton } from "../ui/button";
 import { EntryRow } from "../ui/entry-row";
 import { KindPicture } from "../ui/kind-picture";
 import { readAccount } from "../account";
 import { readSetting, saveSetting } from "../settings";
-import { MapSummary } from "../ui/map-summary";
 import { MonthView } from "../ui/month-view";
 import { Photo } from "../ui/photo";
 import { placeLine, PlaceRow } from "../ui/place-row";
-import { hasPosition, isWithin, PlacesMap, showAll } from "../ui/places-map";
 import {
   Fade,
   PictureButton,
   PictureTitle,
   RimWithSeat,
   Saucers,
-  SideFact,
   StatusBarOverPicture,
   usePastPicture,
 } from "../ui/rim";
@@ -92,7 +81,7 @@ export default function DiaryScreen() {
       ) : view === "month" ? (
         <MonthView />
       ) : (
-        <PlacesOnMap />
+        <DiaryMap />
       )}
       <View style={[styles.corner, { top: insets.top + 4 }]}>
         {corner.map(({ label, icon: Icon, href }) =>
@@ -426,84 +415,6 @@ function TabButton({
         style={[styles.underline, { backgroundColor: selected ? colours.accent : "transparent" }]}
       />
     </Pressable>
-  );
-}
-
-function PlacesOnMap() {
-  const [bounds, setBounds] = useState<LngLatBounds>();
-  const [failed, setFailed] = useState(false);
-  const [tapped, setTapped] = useState<string>();
-  const camera = useRef<CameraRef>(null);
-  const { colours } = useTheme();
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const window = useWindowDimensions();
-  const places = usePlaces();
-  const wants = useWants();
-  const all = [...places, ...wants];
-  const pinned = all.filter(hasPosition);
-  const inView = bounds ? pinned.filter((place) => isWithin(place, bounds)) : pinned;
-  // The best place in view, until you tap another.
-  const best = inView.find(({ id }) => id === tapped) ?? inView[0];
-  const chosen = failed ? undefined : best;
-  const last = chosen && "visits" in chosen ? chosen.visits[0] : undefined;
-  return (
-    <View style={{ flex: 1 }}>
-      {/* The map is as light or dark as the theme, unlike a photo. */}
-      <StatusBarOverPicture isPast />
-      <RimWithSeat
-        height={Math.max(260, window.height - insets.bottom - 380)}
-        picture={
-          <PlacesMap
-            places={pinned}
-            chosen={chosen?.id}
-            onChoose={setTapped}
-            onSettle={setBounds}
-            onFailed={setFailed}
-            camera={camera}
-          />
-        }
-        colour={chosen && !last ? colours.highlight : colours.accent}
-        seat={
-          !chosen ? undefined : "score" in chosen ? (
-            <ScoreCup score={chosen.score} size={92} />
-          ) : (
-            <WantMark size={84} />
-          )
-        }
-        left={
-          last ? (
-            <SideFact label="Last visit" value={capital(dateName(last.visitedOn, "short"))} />
-          ) : null
-        }
-        right={
-          // Only what the last visit said, because an older answer may be out of date.
-          last?.wouldGoBack === undefined ? null : (
-            <SideFact end label="Would go back" value={last.wouldGoBack ? "Yes" : "No"} />
-          )
-        }
-      >
-        <MapCredit bottom={10} onPress={() => router.push("/credits")} />
-      </RimWithSeat>
-      <ScrollView
-        contentContainerStyle={{
-          paddingHorizontal: 20,
-          paddingTop: 6,
-          paddingBottom: insets.bottom + 96,
-        }}
-      >
-        <MapSummary
-          hasPins={pinned.length > 0}
-          chosen={chosen}
-          withoutPosition={all.length - pinned.length}
-          failed={failed}
-          onShowAll={() => {
-            setTapped(undefined);
-            showAll(camera.current, pinned);
-          }}
-        />
-      </ScrollView>
-    </View>
   );
 }
 

@@ -40,6 +40,7 @@ const fallback = (): Area =>
   chosen ? { around: "chosen", position: chosen } : { around: "Manchester", position: manchester };
 
 const closeEnough = 200;
+export const isRough = (accuracy: number | null) => (accuracy ?? 0) > closeEnough;
 
 export async function whereYouAre(): Promise<Whereabouts> {
   const recent = await getLastKnownPositionAsync({ maxAge: 60_000, requiredAccuracy: closeEnough });
@@ -54,7 +55,7 @@ export async function whereYouAre(): Promise<Whereabouts> {
   return {
     longitude: coords.longitude,
     latitude: coords.latitude,
-    rough: (coords.accuracy ?? 0) > closeEnough,
+    rough: isRough(coords.accuracy),
   };
 }
 

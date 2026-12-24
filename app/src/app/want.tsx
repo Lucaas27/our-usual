@@ -8,13 +8,15 @@ import { useTheme } from "../theme";
 import { Button, RoundButton } from "../ui/button";
 import { Field } from "../ui/field";
 import { ListTicks, useListTicks } from "../ui/list-ticks";
-import { type PlaceChoice, PlacePicker, useChosenPlace } from "../ui/place-picker";
+import { choiceFromMap, type PlaceChoice, PlacePicker, useChosenPlace } from "../ui/place-picker";
 import { Text } from "../ui/text";
 
 export default function AddWantScreen() {
-  const { listId } = useLocalSearchParams<{ listId?: string }>();
+  const { listId, overtureId } = useLocalSearchParams<{ listId?: string; overtureId?: string }>();
   const lists = useListTicks([], listId);
-  const [choice, setChoice] = useState<PlaceChoice>({ step: "search", text: "" });
+  const [choice, setChoice] = useState<PlaceChoice>(() =>
+    overtureId ? choiceFromMap(overtureId) : { step: "search", text: "" },
+  );
   const [note, setNote] = useState("");
   const [failed, setFailed] = useState(false);
   const [done, setDone] = useState(false);

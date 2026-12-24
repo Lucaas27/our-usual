@@ -7,7 +7,7 @@
 3. It stops, changing nothing, if the result looks wrong: too few places, places outside the UK, an empty town or kind, files too big, or a sudden drop.
 4. It uploads everything as a new version, named by date and time, and reads the list back to check that every file arrived.
 5. Last, it switches `current.json` to the new version. Older versions stay in the bucket, about 20 MB each.
-6. The phone asks the server which version is current at most once a day, then downloads the squares around you. `app/src/uk-places.ts` keeps and searches them.
+6. The phone asks the server which version is current at most once a day, then downloads the squares around you. It does the same for the part of the map you look at. `app/src/uk-places.ts` keeps and searches them.
 
 To run it from a computer, set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, then use `npm run publish-places` in `place-data/`:
 

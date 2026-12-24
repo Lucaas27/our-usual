@@ -3,6 +3,7 @@ import * as Location from "expo-location";
 import { renderRouter } from "expo-router/testing-library";
 import { AppState } from "react-native";
 import { db } from "../src/db";
+import { type PlaceRow, squareAt } from "../src/squares";
 import { type PlaceInfo, reloadPlaces, saveVisit, saveWant } from "../src/places";
 
 const press = async (name: string) => fireEvent.press(await screen.findByRole("button", { name }));
@@ -10,6 +11,7 @@ const openMap = async () => {
   await renderRouter("./src/app", { initialUrl: "/" });
   await press("Map");
 };
+const load = () => fireEvent(screen.getByTestId("map"), "onDidFinishLoadingMap", {});
 const place = (name: string, longitude = -2.24, latitude = 53.48): PlaceInfo => ({
   name,
   kind: "Coffee",
@@ -22,7 +24,10 @@ const pin = (name: string) => screen.getByRole("button", { name });
 const tapPin = (index: number) => fireEvent(screen.getAllByTestId("pin")[index]!, "press", {});
 const showArea = (...bounds: [west: number, south: number, east: number, north: number]) =>
   fireEvent(screen.getByTestId("map"), "onRegionDidChange", { nativeEvent: { bounds } });
-const { easeTo } = jest.requireMock("@maplibre/maplibre-react-native").moves;
+const {
+  moves: { easeTo },
+  useCurrentPosition: dot,
+} = jest.requireMock("@maplibre/maplibre-react-native");
 const allowLocation = () =>
   jest
     .mocked(Location.getForegroundPermissionsAsync)
@@ -36,6 +41,7 @@ beforeEach(() => {
   db.execSync("DELETE FROM visits; DELETE FROM wants; DELETE FROM places;");
   reloadPlaces();
   easeTo.mockClear();
+  dot.mockReset().mockReturnValue({ coords: { longitude: -1.55, latitude: 53.8, accuracy: 10 } });
   lastKnown.mockReset().mockResolvedValue(leeds);
   current.mockReset();
   jest
@@ -126,16 +132,112 @@ it("shows where you are only when location is allowed, and never asks from here"
   expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
 });
 
-it("goes to where you are only when you tap the button", async () => {
+it("opens on where you are when location is allowed, and goes back there when you tap", async () => {
   allowLocation();
   await openMap();
   const button = await screen.findByRole("button", { name: "Go to my location" });
-  expect(camera().center).toEqual([-2.2426, 53.4808]);
-  expect(lastKnown).not.toHaveBeenCalled();
   expect(easeTo).not.toHaveBeenCalled();
-  await fireEvent.press(button);
+  await load();
   expect(easeTo).toHaveBeenCalledTimes(1);
-  expect(easeTo).toHaveBeenCalledWith(expect.objectContaining({ center: [-1.55, 53.8] }));
+  expect(easeTo).toHaveBeenCalledWith(
+    expect.objectContaining({ center: [-1.55, 53.8], duration: 0 }),
+  );
+  await fireEvent.press(button);
+  expect(easeTo).toHaveBeenCalledTimes(2);
+});
+
+it("stays put as it opens once you've moved the map or tapped a pin", async () => {
+  allowLocation();
+  saveVisit({ place: place("Good"), score: 9 });
+  await openMap();
+  await tapPin(0);
+  await load();
+  expect(easeTo).not.toHaveBeenCalled();
+  await openMap();
+  await fireEvent(screen.getByTestId("map"), "onRegionIsChanging", {
+    nativeEvent: { userInteraction: true },
+  });
+  await load();
+  expect(easeTo).not.toHaveBeenCalled();
+});
+
+it("shows your places as it opens when it doesn't know where you are", async () => {
+  allowLocation();
+  dot.mockReturnValue(undefined);
+  await openMap();
+  await load();
+  expect(easeTo).not.toHaveBeenCalled();
+  expect(screen.queryByText("Couldn’t find where you are")).toBeNull();
+});
+
+describe("places that aren't on your lists", () => {
+  const spot = { longitude: -2.24, latitude: 53.48 };
+  const row = (name: string, sure = 0.9): PlaceRow => [
+    `made-up-${name}`,
+    name,
+    "Bakery",
+    `${name} Row`,
+    spot.longitude,
+    spot.latitude,
+    sure,
+  ];
+  const others = () =>
+    screen
+      .getByTestId("source-others")
+      .props.data.features.map((one: GeoJSON.Feature) => one.properties?.name);
+  const tapOther = (name: string) =>
+    fireEvent(screen.getByTestId("source-others"), "press", {
+      nativeEvent: { features: [{ properties: { overtureId: `made-up-${name}` } }] },
+    });
+  const zoomIn = async () => {
+    await showArea(-2.25, 53.47, -2.23, 53.49);
+    await act(async () => undefined);
+  };
+
+  beforeEach(() => {
+    jest.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const [, square] = String(url).split("/places/")[1]!.split("/");
+      const places = [row("Good"), row("Crumb"), row("Doubtful", 0.2)];
+      const answer = square
+        ? { places: square === squareAt(spot) ? places : [] }
+        : { version: "v1" };
+      return { ok: true, json: async () => answer } as Response;
+    });
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it("shows them only close up, without your own or the doubtful ones", async () => {
+    saveVisit({ place: place("Good"), score: 9 });
+    await openMap();
+    await showArea(-3, 53, -2, 54);
+    expect(others()).toEqual([]);
+    await zoomIn();
+    expect(others()).toEqual(["Crumb"]);
+  });
+
+  it("logs a visit to the one you tap, which then is one of yours", async () => {
+    await openMap();
+    await zoomIn();
+    expect(screen.getByText(/Tap any place to log a visit/)).toBeOnTheScreen();
+    await tapOther("Crumb");
+    expect(screen.getByText("Bakery, Crumb Row")).toBeOnTheScreen();
+    await press("Log a visit here");
+    await press("8");
+    await press("Save visit");
+    expect(await screen.findByRole("button", { name: "See your 1 visit" })).toBeOnTheScreen();
+    expect(pin("Crumb, 8 out of 10")).toBeSelected();
+    expect(others()).toEqual(["Good"]);
+  });
+
+  it("saves the one you tap for later", async () => {
+    await openMap();
+    await zoomIn();
+    await tapOther("Good");
+    await press("Want to try");
+    expect(await screen.findByText("Bakery, Good Row")).toBeOnTheScreen();
+    await fireEvent.press((await screen.findAllByRole("button", { name: /^(Save|Add)/ })).at(-1)!);
+    expect(pin("Good, want to try")).toBeSelected();
+  });
 });
 
 it("has no button to go to you when location isn't allowed", async () => {

@@ -20,6 +20,15 @@ jest.mock("@maplibre/maplibre-react-native", () => {
       </View>
     ),
     UserLocation: () => <View testID="you" />,
+    // Until a test says otherwise, the phone doesn't know where it is.
+    useCurrentPosition: jest.fn(),
+    Images: () => null,
+    GeoJSONSource: ({ id, children, ...props }: { id: string; children?: unknown }) => (
+      <View testID={`source-${id}`} {...props}>
+        {children as never}
+      </View>
+    ),
+    Layer: () => null,
   };
 });
 

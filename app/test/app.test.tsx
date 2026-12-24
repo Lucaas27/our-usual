@@ -266,7 +266,7 @@ it("keeps what you typed when saving fails", async () => {
 it("shows the map with its credit", async () => {
   await open("/");
   await press("Map");
-  expect(screen.getByText(/OpenStreetMap/)).toBeOnTheScreen();
+  expect(screen.getByRole("link", { name: /OpenStreetMap/ })).toBeOnTheScreen();
 });
 
 it("says so when a place isn't on the list", async () => {

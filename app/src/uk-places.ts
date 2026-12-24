@@ -225,25 +225,59 @@ export function searchUkPlaces(text: string, near: Position, limit = 20): UkPlac
   for (const candidate of openSquares(squaresAround(near))) {
     const match = wanted ? nameMatch(candidate, wanted) : 0;
     if (wanted && match === 0) continue;
-    const [id, name, kind, address, longitude, latitude, confidence] = candidate.row;
-    const position = { longitude, latitude };
-    const metresAway = metresBetween(near, position);
+    const place = placeOf(candidate.row, near);
+    const confidence = candidate.row[6];
     matches.push({
-      place: {
-        overtureId: id,
-        name,
-        kind: toKind(kind),
-        address: address || undefined,
-        position,
-        metresAway,
-      },
-      rank: match * 2 + 1 / (1 + metresAway / 1000) + confidence * 0.4,
+      place,
+      rank: match * 2 + 1 / (1 + place.metresAway / 1000) + confidence * 0.4,
     });
   }
   return matches
     .sort((a, b) => b.rank - a.rank)
     .slice(0, limit)
     .map(({ place }) => place);
+}
+
+/** West, south, east and north. */
+export type Bounds = [west: number, south: number, east: number, north: number];
+
+/** Less sure ones are too often closed, or not places at all, to put on a map unasked. */
+const sureEnough = 0.5;
+
+/**
+ * The places on the phone inside these bounds, the surest first. It looks no further than the
+ * squares around the middle, which is more than a screen when names are readable.
+ */
+export function ukPlacesWithin([west, south, east, north]: Bounds, limit = 300): UkPlace[] {
+  const middle = { longitude: (west + east) / 2, latitude: (south + north) / 2 };
+  return openSquares(squaresAround(middle))
+    .filter(({ row: [, , , , longitude, latitude, confidence] }) => {
+      const isInside =
+        longitude >= west && longitude <= east && latitude >= south && latitude <= north;
+      return isInside && confidence >= sureEnough;
+    })
+    .sort((a, b) => b.row[6] - a.row[6])
+    .slice(0, limit)
+    .map(({ row }) => placeOf(row, middle));
+}
+
+/** A place from the area last searched or shown on a map. */
+export function recentUkPlace(id: string): UkPlace | undefined {
+  const place = [...opened.values()].flat().find(({ row }) => row[0] === id);
+  return place && placeOf(place.row, { longitude: place.row[4], latitude: place.row[5] });
+}
+
+function placeOf(row: PlaceRow, near: Position): UkPlace {
+  const [overtureId, name, kind, address, longitude, latitude] = row;
+  const position = { longitude, latitude };
+  return {
+    overtureId,
+    name,
+    kind: toKind(kind),
+    address: address || undefined,
+    position,
+    metresAway: metresBetween(near, position),
+  };
 }
 
 /** A kind added after this version of the app shouldn't break it. */

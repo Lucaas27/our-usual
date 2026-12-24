@@ -22,6 +22,12 @@ export function saucer(width: number, height: number) {
   return {
     bottom,
     arc: `M0 ${height}A${radius} ${radius} 0 0 0 ${width} ${height}`,
+    /** A line between two distances from the left that stays `gap` above the rim. */
+    above: (from: number, to: number, gap: number) => {
+      const inner = radius - gap;
+      const y = (x: number) => bottom - radius + Math.sqrt(inner ** 2 - (x - width / 2) ** 2);
+      return `M${from} ${y(from)}A${inner} ${inner} 0 0 0 ${to} ${y(to)}`;
+    },
     /** A point `below` the rim, at this distance from the left. */
     under: (x: number, below: number) => {
       const from = radius + below;
