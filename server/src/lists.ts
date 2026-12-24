@@ -1,0 +1,285 @@
+import { Hono } from "hono";
+import type { Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { notTooOften } from "./not-too-often.ts";
+import { hashOf, newKey } from "./keys.ts";
+import { noStore, signedIn } from "./signed-in.ts";
+import type { SignedIn } from "./signed-in.ts";
+
+const longestName = 50;
+const mostPeople = 10;
+const mostLists = 100;
+const linkLasts = 14 * 24 * 60 * 60;
+
+// Someone who may not do a thing gets the same answer as for a list that doesn't exist, so that
+// trying addresses tells nobody anything.
+const noList = (c: Context) => c.json({ error: "no_list" }, 404);
+const noInvitation = (c: Context) => c.json({ error: "no_invitation" }, 404);
+const isFull = (c: Context) => c.json({ error: "list_full" }, 409);
+
+/**
+ * Whether person ?1 may open the list in `lists`. Every way to read something in a list must use
+ * this, so that there is one rule to get right.
+ */
+export const mayOpen = `(lists.owner_id = ?1 OR (lists.audience <> 'me' AND EXISTS (
+	SELECT 1 FROM list_people AS me
+	WHERE me.list_id = lists.id AND me.person_id = ?1 AND me.joined_at IS NOT NULL)))`;
+
+/** Whether the list in `lists` has room. Those who were asked count too. */
+const hasRoom = `(SELECT count(*) FROM list_people WHERE list_id = lists.id) < ${mostPeople}`;
+
+export const lists = new Hono<SignedIn>();
+lists.use(noStore);
+lists.use("/lists/*", signedIn);
+lists.use("/people/*", signedIn);
+
+/** The lists this person can open, with who is in each, and those they've been asked to join. */
+lists.get("/lists", async (c) => {
+	const personId = c.get("personId");
+	const [open, people, asked] = await c.env.DB.batch<Record<string, string | number | null>>([
+		c.env.DB.prepare(
+			`SELECT id, name, audience, owner_id FROM lists WHERE ${mayOpen}
+			ORDER BY owner_id <> ?1, created_at, id`,
+		).bind(personId),
+		c.env.DB.prepare(
+			`SELECT list_id, people.id, people.name, people.photo, joined_at
+			FROM list_people JOIN lists ON lists.id = list_id JOIN people ON people.id = person_id
+			WHERE ${mayOpen} AND (joined_at IS NOT NULL OR lists.owner_id = ?1)
+			ORDER BY joined_at IS NULL, joined_at, people.id`,
+		).bind(personId),
+		c.env.DB.prepare(
+			`SELECT lists.id, lists.name, owner.name AS owner FROM list_people
+			JOIN lists ON lists.id = list_id JOIN people AS owner ON owner.id = lists.owner_id
+			WHERE person_id = ?1 AND joined_at IS NULL AND audience <> 'me' ORDER BY lists.id`,
+		).bind(personId),
+	]);
+	const inLists = await Promise.all(
+		(people?.results ?? []).map(async (row) => ({
+			listId: row.list_id,
+			id: row.id,
+			name: row.name,
+			photo: typeof row.photo === "string" ? await hashOf(row.photo) : null,
+			joined: row.joined_at !== null,
+		})),
+	);
+	return c.json({
+		lists: (open?.results ?? []).map(({ id, name, audience, owner_id }) => ({
+			id,
+			name,
+			audience,
+			ownerId: owner_id,
+			people: inLists.filter(({ listId }) => listId === id).map(({ listId: _, ...who }) => who),
+		})),
+		invitations: (asked?.results ?? []).map(({ id, name, owner }) => ({ id, name, from: owner })),
+	});
+});
+
+/** Makes a list, or changes the name of one or who can see it. */
+lists.put("/lists/:list", bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
+	const id = c.req.param("list");
+	if (!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/.test(id)) {
+		return noList(c);
+	}
+	const list = listFrom(await c.req.json().catch(() => undefined));
+	if (!list) {
+		return c.json({ error: "invalid_list" }, 400);
+	}
+	const personId = c.get("personId");
+	const [saved] = await c.env.DB.batch([
+		c.env.DB.prepare(
+			`INSERT INTO lists (id, owner_id, name, audience)
+			SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM lists WHERE id = ?1)
+				OR (SELECT count(*) FROM lists WHERE owner_id = ?2) < ${mostLists}
+			ON CONFLICT (id) DO UPDATE SET name = excluded.name, audience = excluded.audience
+			WHERE lists.owner_id = excluded.owner_id`,
+		).bind(id, personId, list.name, list.audience),
+		c.env.DB.prepare(
+			`INSERT INTO list_people (list_id, person_id, joined_at)
+			SELECT id, owner_id, unixepoch() FROM lists WHERE id = ?1 AND owner_id = ?2
+			ON CONFLICT DO NOTHING`,
+		).bind(id, personId),
+	]);
+	return saved?.meta.changes ? c.body(null, 204) : noList(c);
+});
+
+lists.delete("/lists/:list", async (c) => {
+	const { meta } = await c.env.DB.prepare("DELETE FROM lists WHERE id = ? AND owner_id = ?")
+		.bind(c.req.param("list"), c.get("personId"))
+		.run();
+	return meta.changes ? c.body(null, 204) : noList(c);
+});
+
+/** A link for the owner to send to one person. */
+lists.post("/lists/:list/links", async (c) => {
+	const list = await ownList(c, c.req.param("list"));
+	if (!list) {
+		return noList(c);
+	}
+	if (list.audience === "me") {
+		return c.json({ error: "list_private" }, 409);
+	}
+	const code = newKey();
+	await c.env.DB.batch([
+		c.env.DB.prepare("DELETE FROM list_links WHERE expires_at <= unixepoch()"),
+		c.env.DB.prepare(
+			"INSERT INTO list_links (code_hash, list_id, expires_at) VALUES (?, ?, unixepoch() + ?)",
+		).bind(await hashOf(code), c.req.param("list"), linkLasts),
+	]);
+	return c.json({ code });
+});
+
+/** Asks someone the owner already shares a list with. Nobody else can be found this way. */
+lists.put("/lists/:list/people/:person", async (c) => {
+	const id = c.req.param("list");
+	const other = c.req.param("person");
+	const list = await ownList(c, id);
+	if (!list || !(await know(c.env.DB, c.get("personId"), other))) {
+		return noList(c);
+	}
+	if (list.audience === "me") {
+		return c.json({ error: "list_private" }, 409);
+	}
+	await c.env.DB.prepare(
+		`INSERT INTO list_people (list_id, person_id) SELECT id, ?2 FROM lists
+		WHERE id = ?1 AND ${hasRoom} ON CONFLICT DO NOTHING`,
+	)
+		.bind(id, other)
+		.run();
+	return (await isIn(c.env.DB, id, other)) ? c.body(null, 204) : isFull(c);
+});
+
+/** Says yes to being asked. */
+lists.post("/lists/:list/join", async (c) => {
+	const { meta } = await c.env.DB.prepare(
+		`UPDATE list_people SET joined_at = coalesce(joined_at, unixepoch())
+		WHERE list_id = ? AND person_id = ?
+			AND EXISTS (SELECT 1 FROM lists WHERE id = list_id AND audience <> 'me')`,
+	)
+		.bind(c.req.param("list"), c.get("personId"))
+		.run();
+	return meta.changes ? c.body(null, 204) : noList(c);
+});
+
+/** The owner removes someone, or someone leaves or says no. */
+lists.delete("/lists/:list/people/:person", async (c) => {
+	const id = c.req.param("list");
+	const other = c.req.param("person");
+	const personId = c.get("personId");
+	const isOwner = Boolean(await ownList(c, id));
+	if (isOwner && other === personId) {
+		return c.json({ error: "owner_stays" }, 409);
+	}
+	if (!isOwner && other !== personId) {
+		return noList(c);
+	}
+	const { meta } = await c.env.DB.prepare(
+		"DELETE FROM list_people WHERE list_id = ? AND person_id = ?",
+	)
+		.bind(id, other)
+		.run();
+	return meta.changes ? c.body(null, 204) : noList(c);
+});
+
+const linkedList = `FROM list_links JOIN lists ON lists.id = list_id
+	WHERE code_hash = ?1 AND expires_at > unixepoch() AND audience <> 'me'`;
+
+/** Who a link is from. It works before signing in, because the link itself is the proof. */
+lists.get("/invitations/:code", notTooOften, async (c) => {
+	const found = await c.env.DB.prepare(
+		`SELECT lists.name, (SELECT name FROM people WHERE id = owner_id) AS "from" ${linkedList}`,
+	)
+		.bind(await hashOf(c.req.param("code")))
+		.first<{ name: string; from: string | null }>();
+	return found ? c.json(found) : noInvitation(c);
+});
+
+lists.post("/invitations/:code/join", signedIn, notTooOften, async (c) => {
+	const code = await hashOf(c.req.param("code"));
+	const personId = c.get("personId");
+	const id = await c.env.DB.prepare(`SELECT lists.id ${linkedList}`).bind(code).first<string>("id");
+	if (!id) {
+		return noInvitation(c);
+	}
+	const wasIn = await hasJoined(c.env.DB, id, personId);
+	if (!wasIn) {
+		// One step, so that of two people with the same link only the first gets in. The link goes
+		// only if it let this person in, which leaves it working when the list was full.
+		await c.env.DB.batch([
+			c.env.DB.prepare(
+				`INSERT INTO list_people (list_id, person_id, joined_at)
+				SELECT lists.id, ?2, unixepoch() ${linkedList} AND (${hasRoom} OR EXISTS (
+					SELECT 1 FROM list_people WHERE list_id = lists.id AND person_id = ?2))
+				ON CONFLICT (list_id, person_id) DO UPDATE SET joined_at = excluded.joined_at`,
+			).bind(code, personId),
+			c.env.DB.prepare(
+				`DELETE FROM list_links WHERE code_hash = ?1 AND EXISTS (SELECT 1 FROM list_people
+				WHERE list_id = list_links.list_id AND person_id = ?2 AND joined_at IS NOT NULL)`,
+			).bind(code, personId),
+		]);
+		if (!(await hasJoined(c.env.DB, id, personId))) {
+			const isLeft = await c.env.DB.prepare(`SELECT 1 ${linkedList}`).bind(code).first();
+			return isLeft ? isFull(c) : noInvitation(c);
+		}
+	}
+	return c.json({ id });
+});
+
+lists.get("/people/:person/photo", async (c) => {
+	const other = c.req.param("person");
+	const photo =
+		(await know(c.env.DB, c.get("personId"), other)) &&
+		(await c.env.DB.prepare("SELECT photo FROM people WHERE id = ?")
+			.bind(other)
+			.first<string>("photo"));
+	const file = photo && (await c.env.PHOTOS.get(photo));
+	if (!file) {
+		return c.json({ error: "no_photo" }, 404);
+	}
+	return c.body(file.body, 200, {
+		"Content-Type": "image/jpeg",
+		"X-Content-Type-Options": "nosniff",
+	});
+});
+
+const ownList = (c: Context<SignedIn>, id: string) =>
+	c.env.DB.prepare("SELECT audience FROM lists WHERE id = ? AND owner_id = ?")
+		.bind(id, c.get("personId"))
+		.first<{ audience: string }>();
+
+/** Whether both are in a list that the first can open. Only being asked isn't enough. */
+async function know(db: D1Database, personId: string, other: string) {
+	const shared = await db
+		.prepare(
+			`SELECT 1 FROM lists JOIN list_people AS them ON them.list_id = lists.id
+			WHERE them.person_id = ?2 AND them.joined_at IS NOT NULL AND ${mayOpen} LIMIT 1`,
+		)
+		.bind(personId, other)
+		.first();
+	return shared !== null;
+}
+
+const isIn = (db: D1Database, listId: string, personId: string) =>
+	db
+		.prepare("SELECT 1 FROM list_people WHERE list_id = ? AND person_id = ?")
+		.bind(listId, personId)
+		.first();
+
+const hasJoined = (db: D1Database, listId: string, personId: string) =>
+	db
+		.prepare(
+			"SELECT 1 FROM list_people WHERE list_id = ? AND person_id = ? AND joined_at IS NOT NULL",
+		)
+		.bind(listId, personId)
+		.first();
+
+function listFrom(sent: unknown) {
+	if (typeof sent !== "object" || sent === null || !("name" in sent && "audience" in sent)) {
+		return undefined;
+	}
+	const { name, audience } = sent;
+	const tidy = typeof name === "string" ? name.replaceAll(/\s+/g, " ").trim() : "";
+	// Public lists come with their own release.
+	return tidy !== "" && tidy.length <= longestName && (audience === "me" || audience === "people")
+		? { name: tidy, audience }
+		: undefined;
+}

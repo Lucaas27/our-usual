@@ -16,7 +16,7 @@ flowchart LR
 ## The three parts
 
 - **The app** does nearly all the work. It saves visits, searches places and draws the map.
-- **The server** hands out place files and looks after accounts. Its D1 database holds people, how they sign in, which phones are signed in, and each person's diary: one row for each visit or place to try. Photos are in a private bucket.
+- **The server** hands out place files and looks after accounts. Its D1 database holds people, how they sign in, which phones are signed in, each person's diary, with one row for each visit or place to try, and lists with who is in them. Photos are in a private bucket.
 - **The place-data job** turns Overture's data into small files, once a month.
 
 Each is its own npm project, and so is `release/`, which works out the app's version. The app and the job share one file, `app/src/squares.ts`, which defines the map squares and the layout of a place file.
@@ -55,6 +55,16 @@ The code is in `app/src/sign-in.ts` and `app/src/account.ts`, and in `server/src
 5. Signing out removes the diary from the phone. If the account signs the phone out, the diary stays.
 
 The lists are in `app/src/outbox.ts`, the sending is in `app/src/sync.ts`, and the server's part is in `server/src/diary.ts`.
+
+## Lists
+
+The server can keep lists and who is in them. The app doesn't show them yet.
+
+1. The owner makes a list, and chooses whether only they or the people in it can open it.
+2. They send someone a link. It lets one person in, once, within 14 days. It opens without signing in to show who is asking, but joining needs an account.
+3. Someone who already shares a list can be asked into another without a link, and says yes or no.
+
+`mayOpen` in `server/src/lists.ts` is the one rule for who can open a list.
 
 ## Deleting an account
 

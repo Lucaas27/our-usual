@@ -1,10 +1,11 @@
 import { Hono } from "hono";
-import type { Context, MiddlewareHandler } from "hono";
+import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { disconnectApple } from "./apple.ts";
 import { newSignInCode, readToken } from "./identity.ts";
 import type { Identity, Provider } from "./identity.ts";
 import { hashOf, newKey } from "./keys.ts";
+import { notTooOften } from "./not-too-often.ts";
 import { isJpeg, noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
@@ -18,17 +19,6 @@ const smallBody = bodyLimit({
 	maxSize: 16 * 1024,
 	onError: (c) => c.json({ error: "too_large" }, 413),
 });
-
-/** Anyone can call these, so one address may only try so often. */
-const notTooOften: MiddlewareHandler<SignedIn> = async (c, next) => {
-	const { success } = await c.env.SIGN_IN_LIMIT.limit({
-		key: c.req.header("CF-Connecting-IP") ?? "unknown",
-	});
-	if (!success) {
-		return c.json({ error: "too_many_tries" }, 429);
-	}
-	return next();
-};
 
 accounts.post("/sign-in/code", notTooOften, async (c) =>
 	c.json({ code: await newSignInCode(c.env.DB) }),
