@@ -1,5 +1,15 @@
 # What's new in TasteDiary
 
+## 1.14.0 (2026-12-24)
+
+### New
+
+- Reach your diary, your lists, public lists and your profile from one menu
+- See the places around you on the map, and tap one to log a visit
+- See more places near you when you log a visit
+- Open places in Google Maps when you have it
+- See which version you have, and the map and data credits, in Settings
+
 ## 1.13.0 (2026-12-24)
 
 ### New
