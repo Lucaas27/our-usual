@@ -48,9 +48,11 @@ it("saves a visit to a new place, then shows it in the list and on its own page"
   await fireEvent(screen.getByLabelText("Dish"), "submitEditing", {
     nativeEvent: { text: "Tea" },
   });
-  await press("Remove Tea");
-  // Still being typed when Save is tapped.
+  // The one in the sheet, not the one on the form behind it.
+  await fireEvent.press(screen.getAllByRole("button", { name: "Remove Tea" }).at(-1)!);
+  // Still being typed when Done is tapped.
   await fireEvent.changeText(screen.getByLabelText("Dish"), "Gyoza");
+  await press("Done");
   await fireEvent.changeText(screen.getByLabelText("Price"), "lots");
   expect(screen.getByRole("button", { name: "Check the price to save" })).toBeDisabled();
   await fireEvent.changeText(screen.getByLabelText("Price"), "12.5");

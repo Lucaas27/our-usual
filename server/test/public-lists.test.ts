@@ -404,3 +404,41 @@ it("shows whoever joins a public list at once, if their app told them so", async
 	expect(sams.find(({ id }) => id === first)).toMatchObject({ shown: null });
 	expect(sams.find(({ id }) => id === list)).toMatchObject({ shown: true });
 });
+
+it("suggests what others had at a place, most people first, without saying who", async () => {
+	const { alex, sam, eve, list, town } = await shared("public");
+	const other = await alex.make("Again", "public");
+	const place = { overtureId: crypto.randomUUID() };
+	const had = async (who: Person) => {
+		const response = await who.call("GET", `/public/dishes?place=${place.overtureId}`);
+		expect(response.status).toBe(200);
+		return (await response.json<{ dishes: Array<unknown> }>()).dishes;
+	};
+	await send(
+		alex,
+		// In two lists and on two visits, it is still one person.
+		visit("one", list, town, { lists: [list, other], dishes: ["Miso ramen", "Shit pie"] }, place),
+		visit("two", list, town, { dishes: ["miso ramen", "Gyoza"] }, place),
+		visit("elsewhere", list, town, { dishes: ["Toast"] }),
+	);
+	await send(sam, visit("three", list, town, { dishes: ["Miso ramen ", "Tea"] }, place));
+	const [gyoza, ramen] = [
+		{ name: "Gyoza", people: 1 },
+		{ name: "Miso ramen", people: 1 },
+	];
+	// Sam hasn't agreed to be shown.
+	expect(await had(eve)).toEqual([gyoza, ramen]);
+	await sam.status("PUT", `/lists/${list}/shown`, { shown: true });
+	expect(await had(eve)).toEqual([{ ...ramen, people: 2 }, gyoza, { name: "Tea", people: 1 }]);
+	// The phone knows its own.
+	expect(await had(alex)).toEqual([ramen, { name: "Tea", people: 1 }]);
+	await eve.status("PUT", `/blocks/${sam.id}`);
+	expect(await had(eve)).toEqual([gyoza, ramen]);
+	await change(alex, list, "people");
+	await change(alex, other, "me");
+	expect(await had(eve)).toEqual([]);
+
+	expect(await eve.status("GET", "/public/dishes")).toBe(400);
+	expect(await eve.status("GET", `/public/dishes?place=${"x".repeat(101)}`)).toBe(400);
+	expect((await request("GET", "/public/dishes?place=x")).status).toBe(401);
+});
