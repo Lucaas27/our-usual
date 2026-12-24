@@ -10,12 +10,19 @@ import { ScoreCup } from "./score-cup";
 import { Text } from "./text";
 
 /** One visit in the diary: a wide photo that ends in a saucer's rim, or a slim row without one. */
-export function EntryRow({ entry }: { entry: Entry }) {
+export function EntryRow({
+  entry,
+  isLead = false,
+}: {
+  entry: Entry;
+  /** Its photo already fills the top of the screen, so its row is a slim one. */
+  isLead?: boolean;
+}) {
   const { colours } = useTheme();
   const { visitedOn, score, photos } = entry.visit;
   const [photo] = photos;
   const date = toDate(visitedOn);
-  if (!photo) {
+  if (!photo || isLead) {
     return (
       <EntryLink entry={entry} style={[styles.row, { paddingHorizontal: 20, marginBottom: 30 }]}>
         <View style={{ width: 44 }}>

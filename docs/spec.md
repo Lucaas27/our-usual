@@ -19,7 +19,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 ### 1. Diary (the first screen)
 
 - Two tabs: **Been** and **Want to try**.
-- Your latest visit, best place or "Where next?" fills the top of the screen, and the two tabs sit either side of its score.
+- Your latest visit, best place or "Where next?" fills the top of the screen, and the two tabs sit either side of its score. It is in the list below as well.
 - **Been** opens on **Latest**: every visit by date, newest first and grouped by month, with its photo, what you had, who with and the note.
 - **Best** shows each place once, with your best photo, score, last visit and distance. Highest score first.
 - **Month** is a calendar with your photos on the days you went out. A day with several visits shows how many. Tap a day to see its visits. Places to try have no day, so that tab has no Month.

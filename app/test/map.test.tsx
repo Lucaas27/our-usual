@@ -112,7 +112,7 @@ it("keeps the list working when the map can't load", async () => {
   await fireEvent(screen.getByTestId("map"), "onDidFailLoadingMap", { nativeEvent: null });
   expect(screen.getByText("Your places are still in the list")).toBeOnTheScreen();
   await press("List");
-  expect(screen.getByText("Good")).toBeOnTheScreen();
+  expect(screen.getAllByText("Good")[0]!).toBeOnTheScreen();
 });
 
 it("shows where you are only when location is allowed, and never asks from here", async () => {
