@@ -1,25 +1,39 @@
 import { CalendarDays, ImageMinus, Plus, Users, X } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import {
   Image,
   Keyboard,
   Platform,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   TextInput,
   View,
 } from "react-native";
+import { GestureDetector, useNativeGesture } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { photoUri } from "../photos";
-import { dayName, type PlaceInfo, toPence, today, toPounds, type Visit } from "../places";
+import {
+  dayName,
+  type Kind,
+  type PlaceInfo,
+  toPence,
+  today,
+  toPounds,
+  type Visit,
+} from "../places";
 import { onPicture, useTheme } from "../theme";
+import { AboveKeyboard } from "./above-keyboard";
 import { Button } from "./button";
 import { DaySheet } from "./day-sheet";
+import { KindPicture } from "./kind-picture";
+import { KindPill } from "./kind-pill";
+import { KindSheet } from "./kind-sheet";
 import { ListTicks, useListTicks } from "./list-ticks";
 import { Initial, PeopleSheet } from "./people-sheet";
 import { PhotoProblem, PhotoStrip, useDraftPhotos } from "./photo-picker";
-import { PictureButton, Saucers } from "./rim";
+import { PictureButton } from "./rim";
 import { ScoreHero } from "./score-hero";
 import { Text } from "./text";
 
@@ -101,6 +115,7 @@ export function VisitForm({
   draft,
   place,
   subtitle,
+  onKind,
   onChangePlace,
   onClose,
   action,
@@ -110,7 +125,9 @@ export function VisitForm({
 }: {
   draft: VisitDraft;
   place: PlaceInfo;
-  subtitle: string;
+  subtitle?: string;
+  /** Only for a place that is still new. */
+  onKind?: (kind: Kind) => void;
   onChangePlace?: () => void;
   onClose: () => void;
   action: string;
@@ -119,7 +136,7 @@ export function VisitForm({
   children?: ReactNode;
 }) {
   const [picked, setPicked] = useState(0);
-  const [open, setOpen] = useState<"day" | "people">();
+  const [open, setOpen] = useState<"day" | "people" | "kind">();
   const [writing, setWriting] = useState(false);
   const { colours, isDark } = useTheme();
   const insets = useSafeAreaInsets();
@@ -140,264 +157,314 @@ export function VisitForm({
     if (dish) draft.setDishes([...draft.dishes, dish]);
     draft.setTyping(dish && another && draft.dishes.length + 1 < maxDishes ? "" : undefined);
   };
-  const openSheet = (sheet: "day" | "people") => {
+  const openSheet = (sheet: "day" | "people" | "kind") => {
     Keyboard.dismiss();
     setOpen(sheet);
   };
 
+  const scroll = useNativeGesture({ disableReanimated: true });
+  const form = useRef<ScrollViewInstance>(null);
+  const view = useRef({ top: 0, height: 0 });
+  /** Brings the box being typed in above the keyboard, and above the save button. */
+  const showTyping = () => {
+    const box = TextInput.State.currentlyFocusedInput();
+    const inside = form.current?.getInnerViewRef();
+    if (!box || !inside) return;
+    box.measureLayout(inside, (_x, y, _width, height) => {
+      const below = y + height + 20 - (view.current.top + view.current.height);
+      if (below > 0) form.current?.scrollTo({ y: view.current.top + below });
+    });
+  };
+  const showScore = () => {
+    Keyboard.dismiss();
+    form.current?.scrollTo({ y: 0 });
+  };
+
   return (
-    <View style={{ flex: 1, backgroundColor: colours.background }}>
-      <ScrollView
-        automaticallyAdjustKeyboardInsets
-        contentInsetAdjustmentBehavior="never"
-        keyboardDismissMode="interactive"
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingBottom: 20 }}
-      >
-        <ScoreHero
-          height={top + 196}
-          shaded={uri !== undefined}
-          score={draft.score}
-          onScore={draft.setScore}
-          picture={
-            uri ? (
-              <Image
-                source={{ uri }}
-                resizeMode="cover"
-                style={{ width: "100%", height: "100%" }}
-              />
-            ) : (
-              <Saucers />
-            )
-          }
+    <AboveKeyboard>
+      <GestureDetector gesture={scroll}>
+        <ScrollView
+          ref={form}
+          onScroll={({ nativeEvent }) => {
+            view.current.top = nativeEvent.contentOffset.y;
+          }}
+          scrollEventThrottle={16}
+          // The keyboard has just made it shorter, or taller again.
+          onLayout={({ nativeEvent }) => {
+            view.current.height = nativeEvent.layout.height;
+            showTyping();
+          }}
+          contentInsetAdjustmentBehavior="never"
+          keyboardDismissMode="interactive"
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingBottom: 20 }}
         >
-          <View style={[styles.top, { paddingTop: top }]}>
-            <PictureButton label="Close" onPress={onClose}>
-              <X size={22} color={onPicture.ink} />
-            </PictureButton>
-            {uri ? (
-              <PictureButton
-                label={`Remove photo ${shown + 1}`}
-                onPress={() => {
-                  photos.remove(uri);
-                  setPicked(Math.max(0, shown - 1));
-                }}
-              >
-                <ImageMinus size={20} color={onPicture.ink} />
+          <ScoreHero
+            height={top + 226}
+            scroll={scroll}
+            shaded={uri !== undefined}
+            score={draft.score}
+            onScore={draft.setScore}
+            picture={
+              uri ? (
+                <Image
+                  source={{ uri }}
+                  resizeMode="cover"
+                  style={{ width: "100%", height: "100%" }}
+                />
+              ) : (
+                <KindPicture kind={place.kind} top={-12} scale={0.86} />
+              )
+            }
+          >
+            <View style={[styles.top, { paddingTop: top }]}>
+              <PictureButton label="Close" onPress={onClose}>
+                <X size={22} color={onPicture.ink} />
               </PictureButton>
-            ) : null}
-          </View>
-          <View style={styles.title}>
-            <View style={{ flex: 1, gap: 4 }}>
-              <Text
-                accessibilityRole="header"
-                weight={600}
-                size={28}
-                colour={onPicture.ink}
-                numberOfLines={2}
-              >
-                {place.name}
-              </Text>
-              <Text size={15} colour={onPicture.ink} numberOfLines={2}>
-                {subtitle}
-              </Text>
-              {onChangePlace ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Change place"
-                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 24 }}
-                  onPress={onChangePlace}
-                  style={{ alignSelf: "flex-start" }}
+              {uri ? (
+                <PictureButton
+                  label={`Remove photo ${shown + 1}`}
+                  onPress={() => {
+                    photos.remove(uri);
+                    setPicked(Math.max(0, shown - 1));
+                  }}
                 >
-                  <Text
-                    size={15}
-                    weight={600}
-                    colour={onPicture.ink}
-                    style={{ textDecorationLine: "underline" }}
-                  >
-                    Change
-                  </Text>
-                </Pressable>
+                  <ImageMinus size={20} color={onPicture.ink} />
+                </PictureButton>
               ) : null}
             </View>
-            <PhotoStrip {...photos} shown={shown} onShow={setPicked} />
-          </View>
-        </ScoreHero>
-
-        <View style={{ paddingHorizontal: 20, gap: 10 }}>
-          <PhotoProblem {...photos} />
-          <View style={styles.between}>
-            <Question>What I had</Question>
-            <TextInput
-              accessibilityLabel="Price"
-              accessibilityHint={draft.badPrice ? "Use a price like 12.50" : undefined}
-              placeholder="£ Price"
-              value={draft.price}
-              onChangeText={draft.setPrice}
-              keyboardType="decimal-pad"
-              returnKeyType="done"
-              maxLength={9}
-              {...typed}
-              style={[
-                styles.price,
-                {
-                  color: draft.badPrice ? colours.danger : colours.ink,
-                  fontFamily: "Onest_500Medium",
-                },
-              ]}
-            />
-          </View>
-          <View style={styles.dishes}>
-            {draft.dishes.map((dish, index) => (
-              <Pressable
-                // Two of the same dish are fine, and nothing else tells them apart.
-                key={`${index} ${dish}`}
-                accessibilityRole="button"
-                accessibilityLabel={`Remove ${dish}`}
-                onPress={() => draft.setDishes(draft.dishes.filter((_, other) => other !== index))}
-                style={[styles.dish, { backgroundColor: colours.card }]}
-              >
-                <Text weight={500} style={{ flexShrink: 1 }}>
-                  {dish}
+            <View style={styles.title}>
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text
+                  accessibilityRole="header"
+                  weight={600}
+                  size={28}
+                  colour={onPicture.ink}
+                  numberOfLines={2}
+                >
+                  {place.name}
                 </Text>
-                <X size={15} color={colours.muted} />
-              </Pressable>
-            ))}
-            {draft.typing !== undefined ? (
+                <View style={{ marginVertical: 4 }}>
+                  <KindPill
+                    kind={place.kind}
+                    onPress={onKind ? () => openSheet("kind") : undefined}
+                  />
+                </View>
+                <View style={styles.where}>
+                  {subtitle ? (
+                    <Text
+                      size={15}
+                      colour={onPicture.ink}
+                      numberOfLines={2}
+                      style={{ flexShrink: 1 }}
+                    >
+                      {subtitle}
+                    </Text>
+                  ) : null}
+                  {onChangePlace ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Change place"
+                      hitSlop={{ top: 12, bottom: 12, left: 12, right: 24 }}
+                      onPress={onChangePlace}
+                    >
+                      <Text
+                        size={15}
+                        weight={600}
+                        colour={onPicture.ink}
+                        style={{ textDecorationLine: "underline" }}
+                      >
+                        Change
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              </View>
+              <PhotoStrip {...photos} shown={shown} onShow={setPicked} />
+            </View>
+          </ScoreHero>
+
+          <View style={{ paddingHorizontal: 20, gap: 10 }}>
+            <PhotoProblem {...photos} />
+            <View style={styles.between}>
+              <Question>What I had</Question>
               <TextInput
-                autoFocus
-                accessibilityLabel="Dish"
-                placeholder="Type a dish"
-                value={draft.typing}
-                onChangeText={draft.setTyping}
-                // Quick typing can reach here before the last letter reaches the draft.
-                onSubmitEditing={({ nativeEvent }) => addDish(nativeEvent.text, true)}
-                onBlur={() => addDish(draft.typing, false)}
-                submitBehavior="submit"
+                accessibilityLabel="Price"
+                accessibilityHint={draft.badPrice ? "Use a price like 12.50" : undefined}
+                placeholder="£ Price"
+                value={draft.price}
+                onChangeText={draft.setPrice}
+                keyboardType="decimal-pad"
                 returnKeyType="done"
-                autoCapitalize="sentences"
-                maxLength={100}
+                maxLength={9}
                 {...typed}
                 style={[
-                  styles.dish,
-                  styles.typing,
-                  { color: colours.ink, borderColor: colours.accent },
+                  styles.price,
+                  {
+                    color: draft.badPrice ? colours.danger : colours.ink,
+                    fontFamily: "Onest_500Medium",
+                  },
                 ]}
               />
-            ) : draft.dishes.length < maxDishes ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Add a dish"
-                onPress={() => draft.setTyping("")}
-                style={[styles.dish, styles.add, { borderColor: colours.muted }]}
-              >
-                <Plus size={18} color={colours.accent} strokeWidth={2.5} />
-                {draft.dishes.length === 0 ? (
-                  <Text weight={600} colour={colours.accent}>
-                    Add a dish
-                  </Text>
-                ) : null}
-              </Pressable>
-            ) : null}
-          </View>
-
-          <View style={[styles.between, { marginVertical: 10 }]}>
-            <Question>Would I go back?</Question>
-            <View style={[styles.choice, { backgroundColor: colours.card }]}>
-              {[true, false].map((value) => {
-                const selected = draft.wouldGoBack === value;
-                return (
-                  <Pressable
-                    key={String(value)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    onPress={() => draft.setWouldGoBack(selected ? undefined : value)}
-                    style={[
-                      styles.option,
-                      selected ? { backgroundColor: colours.accent } : undefined,
-                    ]}
-                  >
-                    <Text weight={600} colour={selected ? colours.onAccent : colours.muted}>
-                      {value ? "Yes" : "No"}
-                    </Text>
-                  </Pressable>
-                );
-              })}
             </View>
-          </View>
-
-          <View style={{ flexDirection: "row", gap: 10 }}>
-            <Tile label="When" value={dayName(day, "short")} onPress={() => openSheet("day")}>
-              <CalendarDays size={22} color={colours.muted} />
-            </Tile>
-            <Tile
-              label="With"
-              value={
-                people.length === 0
-                  ? "Add people"
-                  : people.length === 1
-                    ? people[0]!
-                    : `${people.length} people`
-              }
-              spoken={people.length > 0 ? people.join(", ") : undefined}
-              quiet={people.length === 0}
-              onPress={() => openSheet("people")}
-            >
-              {people.length === 0 ? (
-                <Users size={22} color={colours.muted} />
-              ) : (
-                <View style={{ flexDirection: "row", gap: 2 }}>
-                  {people.slice(0, 2).map((name) => (
-                    <Initial key={name} name={name} size={30} />
-                  ))}
-                </View>
-              )}
-            </Tile>
-          </View>
-
-          <View style={[styles.note, { backgroundColor: colours.card }]}>
-            <View style={styles.between}>
-              <Text size={14} colour={colours.muted}>
-                Note for future me
-              </Text>
-              {writing ? (
-                // Return starts a new line here, and the keyboard covers the save button.
+            <View style={styles.dishes}>
+              {draft.dishes.map((dish, index) => (
+                <Pressable
+                  // Two of the same dish are fine, and nothing else tells them apart.
+                  key={`${index} ${dish}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${dish}`}
+                  onPress={() =>
+                    draft.setDishes(draft.dishes.filter((_, other) => other !== index))
+                  }
+                  style={[styles.dish, { backgroundColor: colours.card }]}
+                >
+                  <Text weight={500} style={{ flexShrink: 1 }}>
+                    {dish}
+                  </Text>
+                  <X size={15} color={colours.muted} />
+                </Pressable>
+              ))}
+              {draft.typing !== undefined ? (
+                <TextInput
+                  autoFocus
+                  accessibilityLabel="Dish"
+                  placeholder="Type a dish"
+                  value={draft.typing}
+                  onChangeText={draft.setTyping}
+                  // Quick typing can reach here before the last letter reaches the draft.
+                  onSubmitEditing={({ nativeEvent }) => addDish(nativeEvent.text, true)}
+                  onBlur={() => addDish(draft.typing, false)}
+                  submitBehavior="submit"
+                  returnKeyType="done"
+                  autoCapitalize="sentences"
+                  maxLength={100}
+                  {...typed}
+                  style={[
+                    styles.dish,
+                    styles.typing,
+                    { color: colours.ink, borderColor: colours.accent },
+                  ]}
+                />
+              ) : draft.dishes.length < maxDishes ? (
                 <Pressable
                   accessibilityRole="button"
-                  hitSlop={16}
-                  onPress={() => Keyboard.dismiss()}
+                  accessibilityLabel="Add a dish"
+                  onPress={() => draft.setTyping("")}
+                  style={[styles.dish, styles.add, { borderColor: colours.muted }]}
                 >
-                  <Text size={15} weight={600} colour={colours.accent}>
-                    Done
-                  </Text>
+                  <Plus size={18} color={colours.accent} strokeWidth={2.5} />
+                  {draft.dishes.length === 0 ? (
+                    <Text weight={600} colour={colours.accent}>
+                      Add a dish
+                    </Text>
+                  ) : null}
                 </Pressable>
               ) : null}
             </View>
-            <TextInput
-              accessibilityLabel="Note for future me"
-              placeholder="What should I remember next time?"
-              value={draft.note}
-              onChangeText={draft.setNote}
-              onFocus={() => setWriting(true)}
-              onBlur={() => setWriting(false)}
-              multiline
-              maxLength={1000}
-              {...typed}
-              style={[styles.writing, { color: colours.ink }]}
+
+            <View style={[styles.between, { marginVertical: 10 }]}>
+              <Question>Would I go back?</Question>
+              <View style={[styles.choice, { backgroundColor: colours.card }]}>
+                {[true, false].map((value) => {
+                  const selected = draft.wouldGoBack === value;
+                  return (
+                    <Pressable
+                      key={String(value)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                      onPress={() => draft.setWouldGoBack(selected ? undefined : value)}
+                      style={[
+                        styles.option,
+                        selected ? { backgroundColor: colours.accent } : undefined,
+                      ]}
+                    >
+                      <Text weight={600} colour={selected ? colours.onAccent : colours.muted}>
+                        {value ? "Yes" : "No"}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <Tile label="When" value={dayName(day, "short")} onPress={() => openSheet("day")}>
+                <CalendarDays size={22} color={colours.muted} />
+              </Tile>
+              <Tile
+                label="With"
+                value={
+                  people.length === 0
+                    ? "Add people"
+                    : people.length === 1
+                      ? people[0]!
+                      : `${people.length} people`
+                }
+                spoken={people.length > 0 ? people.join(", ") : undefined}
+                quiet={people.length === 0}
+                onPress={() => openSheet("people")}
+              >
+                {people.length === 0 ? (
+                  <Users size={22} color={colours.muted} />
+                ) : (
+                  <View style={{ flexDirection: "row", gap: 2 }}>
+                    {people.slice(0, 2).map((name) => (
+                      <Initial key={name} name={name} size={30} />
+                    ))}
+                  </View>
+                )}
+              </Tile>
+            </View>
+
+            <View style={[styles.note, { backgroundColor: colours.card }]}>
+              <View style={styles.between}>
+                <Text size={14} colour={colours.muted}>
+                  Note for future me
+                </Text>
+                {writing ? (
+                  // Return starts a new line here, so this is what closes the keyboard.
+                  <Pressable
+                    accessibilityRole="button"
+                    hitSlop={16}
+                    onPress={() => Keyboard.dismiss()}
+                  >
+                    <Text size={15} weight={600} colour={colours.accent}>
+                      Done
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              <TextInput
+                accessibilityLabel="Note for future me"
+                placeholder="What should I remember next time?"
+                value={draft.note}
+                onChangeText={draft.setNote}
+                onFocus={() => {
+                  setWriting(true);
+                  showTyping();
+                }}
+                onContentSizeChange={showTyping}
+                onBlur={() => setWriting(false)}
+                multiline
+                maxLength={1000}
+                {...typed}
+                style={[styles.writing, { color: colours.ink }]}
+              />
+            </View>
+            <ListTicks
+              of="visit"
+              {...draft.lists}
+              note={
+                draft.note.trim() === ""
+                  ? undefined
+                  : { isShared: draft.noteShared, onShare: draft.setShareNote }
+              }
             />
+            {children}
           </View>
-          <ListTicks
-            of="visit"
-            {...draft.lists}
-            note={
-              draft.note.trim() === ""
-                ? undefined
-                : { isShared: draft.noteShared, onShare: draft.setShareNote }
-            }
-          />
-          {children}
-        </View>
-      </ScrollView>
+        </ScrollView>
+      </GestureDetector>
       <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 8 }}>
         {failed ? (
           <Text accessibilityRole="alert" style={{ marginBottom: 10 }}>
@@ -407,8 +474,8 @@ export function VisitForm({
         <Button
           label={draft.missing ?? action}
           tone={draft.missing ? "card" : "accent"}
-          disabled={draft.missing !== undefined}
-          onPress={onSave}
+          disabled={draft.missing !== undefined && draft.score !== undefined}
+          onPress={draft.score === undefined ? showScore : onSave}
           style={{ borderRadius: 18 }}
         />
       </View>
@@ -422,7 +489,10 @@ export function VisitForm({
           onClose={() => setOpen(undefined)}
         />
       ) : null}
-    </View>
+      {open === "kind" && onKind ? (
+        <KindSheet kind={place.kind} onKind={onKind} onClose={() => setOpen(undefined)} />
+      ) : null}
+    </AboveKeyboard>
   );
 }
 
@@ -481,6 +551,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 10,
   },
+  where: { flexDirection: "row", alignItems: "center", gap: 8 },
   between: {
     flexDirection: "row",
     alignItems: "center",
