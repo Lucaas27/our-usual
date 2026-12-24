@@ -1,32 +1,41 @@
 import {
   type CameraRef,
+  GeoJSONSource,
+  Images,
   type InitialViewState,
+  Layer,
   type LngLatBounds,
   Marker,
 } from "@maplibre/maplibre-react-native";
 import { type RefObject, useState } from "react";
-import { View } from "react-native";
-import { photosOf, type Place, type Want } from "../places";
+import { StyleSheet, View } from "react-native";
+import { type Kind, photosOf, type Place, type Want } from "../places";
 import { useTheme } from "../theme";
 import { mapStart } from "../search-area";
 import type { Position } from "../squares";
+import type { UkPlace } from "../uk-places";
 import { BaseMap } from "./base-map";
+import { KindMark } from "./kind-mark";
 import { Photo } from "./photo";
 import { ScoreCup } from "./score-cup";
+import { Text } from "./text";
 import { WantMark } from "./want-mark";
 
 export type Pinned = (Place | Want) & { position: Position };
 
 export const hasPosition = (place: Place | Want): place is Pinned => place.position !== undefined;
 
-export const isWithin = ({ position }: Pinned, [west, south, east, north]: LngLatBounds) =>
+export const isWithin = (
+  { position }: { position: Position },
+  [west, south, east, north]: LngLatBounds,
+) =>
   position.longitude >= west &&
   position.longitude <= east &&
   position.latitude >= south &&
   position.latitude <= north;
 
-// Keeps pins clear of the clock above, and of the location button and rim below.
-const padding = { top: 110, right: 48, bottom: 144, left: 48 };
+// Keeps pins and their names clear of the edges, the buttons and the rim.
+const padding = { top: 140, right: 72, bottom: 150, left: 72 };
 
 function viewOf(places: Pinned[]) {
   const [first] = places;
@@ -54,66 +63,203 @@ export function showAll(camera: CameraRef | null, places: Pinned[]) {
   else camera?.easeTo({ center: view.center, zoom: view.zoom, duration: 600 });
 }
 
-/** Scores for places you've been, and a bookmark for those you want to try. */
+const icons = {
+  Coffee: require("../../assets/map/coffee.png") as number,
+  Restaurant: require("../../assets/map/restaurant.png") as number,
+  "Pub or bar": require("../../assets/map/pub.png") as number,
+  Bakery: require("../../assets/map/bakery.png") as number,
+  Takeaway: require("../../assets/map/takeaway.png") as number,
+} satisfies Record<Kind, number>;
+
+const pointsAt = <T,>(places: T[], of: (place: T, order: number) => PointOf) => ({
+  type: "FeatureCollection" as const,
+  features: places.map((place, order) => {
+    const { position, ...properties } = of(place, order);
+    return {
+      type: "Feature" as const,
+      geometry: { type: "Point" as const, coordinates: centreOf(position) },
+      properties,
+    };
+  }),
+});
+type PointOf = { position: Position; [name: string]: unknown };
+
+/** Scores for places you've been, a bookmark for those you want to try, and everywhere else. */
 export function PlacesMap({
   places,
+  others,
   chosen,
   onChoose,
   onSettle,
   onFailed,
+  startAtYou,
   camera,
 }: {
   places: Pinned[];
+  /** Places that aren't on your lists. */
+  others: UkPlace[];
   /** The place under the map. Its pin is bigger, in colour, and on top. */
-  chosen?: string;
-  onChoose: (id: string) => void;
+  chosen?: Pinned | UkPlace;
+  onChoose: (place: Pinned | UkPlace) => void;
   onSettle: (bounds: LngLatBounds) => void;
   onFailed: (failed: boolean) => void;
+  startAtYou: boolean;
   camera: RefObject<CameraRef | null>;
 }) {
   const { colours } = useTheme();
   const [start] = useState<InitialViewState>(
     () => viewOf(places) ?? { center: centreOf(mapStart()), zoom: 13 },
   );
+  const isChosen = (place: Pinned | UkPlace) => place === chosen;
+  const named = chosen && !("id" in chosen) ? [...places, chosen] : places;
+  const words = { "text-color": colours.ink, "text-halo-color": colours.background };
   return (
     <BaseMap
       start={start}
+      startAtYou={startAtYou}
       camera={camera}
       onSettle={({ nativeEvent }) => onSettle(nativeEvent.bounds)}
       onFailed={onFailed}
     >
+      <Images images={icons} />
+      <GeoJSONSource
+        id="others"
+        data={pointsAt(
+          others.filter((place) => !isChosen(place)),
+          ({ position, overtureId, name, kind }, order) => ({
+            position,
+            overtureId,
+            name,
+            kind,
+            order,
+          }),
+        )}
+        onPress={({ nativeEvent }) => {
+          const id: unknown = nativeEvent.features[0]?.properties?.overtureId;
+          const place = others.find(({ overtureId }) => overtureId === id);
+          if (place) onChoose(place);
+        }}
+      >
+        {/* Like any map, it leaves out the ones with no room, the least sure first. */}
+        <Layer
+          id="others"
+          type="symbol"
+          layout={{
+            "symbol-sort-key": ["get", "order"],
+            "icon-image": ["get", "kind"],
+            // The pictures are three times as big, for a sharp screen.
+            "icon-size": 1 / 3,
+            "icon-padding": 9,
+            "text-field": ["get", "name"],
+            "text-font": ["Noto Sans Regular"],
+            "text-size": 12,
+            "text-max-width": 8,
+            "text-anchor": "top",
+            "text-offset": [0, 1.1],
+            "text-optional": true,
+          }}
+          paint={{ ...words, "text-color": colours.muted, "text-halo-width": 1.4 }}
+        />
+      </GeoJSONSource>
+      <GeoJSONSource
+        id="names"
+        data={pointsAt(named, (place) => ({
+          position: place.position,
+          name: place.name,
+          isChosen: isChosen(place),
+        }))}
+      >
+        <Layer
+          id="names"
+          type="symbol"
+          layout={{
+            "symbol-sort-key": ["case", ["get", "isChosen"], 0, 1],
+            "text-field": ["get", "name"],
+            "text-font": ["Noto Sans Bold"],
+            "text-size": 13,
+            "text-max-width": 9,
+            "text-anchor": "top",
+            // Below the pin, which is bigger for the chosen one.
+            "text-offset": [
+              "case",
+              ["get", "isChosen"],
+              ["literal", [0, 3]],
+              ["literal", [0, 1.9]],
+            ],
+          }}
+          paint={{ ...words, "text-halo-width": 1.8 }}
+        />
+      </GeoJSONSource>
       {places.map((place) => {
-        const isChosen = place.id === chosen;
         const been = "score" in place;
-        const photo = been ? photosOf(place)[0] : undefined;
         return (
           <Marker
             key={place.id}
             id={place.id}
             lngLat={centreOf(place.position)}
-            onPress={() => onChoose(place.id)}
-            style={{ zIndex: isChosen ? 2 : 1 }}
+            onPress={() => onChoose(place)}
+            style={{ zIndex: isChosen(place) ? 2 : 1 }}
           >
             <View
               accessible
               accessibilityRole="button"
-              accessibilityState={{ selected: isChosen }}
+              accessibilityState={{ selected: isChosen(place) }}
               accessibilityLabel={`${place.name}, ${been ? `${place.score} out of 10` : "want to try"}`}
-              style={{ borderRadius: 37, boxShadow: "0 3px 12px rgba(8, 11, 20, 0.4)" }}
+              style={styles.pin}
             >
-              {isChosen && photo ? (
-                <View style={{ padding: 5, borderRadius: 37, backgroundColor: colours.accent }}>
-                  <Photo name={photo} style={{ width: 64, height: 64, borderRadius: 32 }} />
-                </View>
-              ) : been ? (
-                <ScoreCup score={place.score} size={isChosen ? 66 : 52} quiet={!isChosen} />
-              ) : (
-                <WantMark size={isChosen ? 56 : 44} />
-              )}
+              <Pin place={place} isChosen={isChosen(place)} />
             </View>
           </Marker>
         );
       })}
+      {chosen && !("id" in chosen) ? (
+        <Marker
+          key={chosen.overtureId}
+          id={chosen.overtureId}
+          lngLat={centreOf(chosen.position)}
+          style={{ zIndex: 2 }}
+        >
+          <View style={styles.pin}>
+            <KindMark kind={chosen.kind} size={52} />
+          </View>
+        </Marker>
+      ) : null}
     </BaseMap>
   );
 }
+
+function Pin({ place, isChosen }: { place: Pinned; isChosen: boolean }) {
+  const { colours } = useTheme();
+  if (!("score" in place)) return <WantMark size={isChosen ? 56 : 42} />;
+  const photo = isChosen ? photosOf(place)[0] : undefined;
+  if (photo) {
+    return (
+      <View style={[styles.photo, { backgroundColor: colours.accent }]}>
+        <Photo name={photo} style={{ width: 62, height: 62, borderRadius: 31 }} />
+      </View>
+    );
+  }
+  if (isChosen) return <ScoreCup score={place.score} size={66} />;
+  return (
+    <View
+      style={[styles.score, { borderColor: colours.accent, backgroundColor: colours.background }]}
+    >
+      <Text weight={700} size={15} maxFontSizeMultiplier={1}>
+        {String(place.score)}
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  pin: { borderRadius: 35, boxShadow: "0 3px 12px rgba(8, 11, 20, 0.4)" },
+  photo: { padding: 4, borderRadius: 35 },
+  score: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});

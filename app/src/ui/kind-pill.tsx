@@ -12,7 +12,7 @@ import type { Kind } from "../places";
 import { onPicture } from "../theme";
 import { Text } from "./text";
 
-const icons: Record<Kind, LucideIcon> = {
+export const kindIcons: Record<Kind, LucideIcon> = {
   Coffee,
   Restaurant: Utensils,
   "Pub or bar": Beer,
@@ -22,7 +22,7 @@ const icons: Record<Kind, LucideIcon> = {
 
 /** The kind of place, on top of its picture. With `onPress` it can be changed. */
 export function KindPill({ kind, onPress }: { kind: Kind; onPress?: () => void }) {
-  const Icon = icons[kind];
+  const Icon = kindIcons[kind];
   const inside = (
     <>
       <Icon size={19} color={onPicture.blue} strokeWidth={2.2} />

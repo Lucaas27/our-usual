@@ -7,13 +7,15 @@ import { readListContent } from "../lists";
 import { changeKind, type Kind, saveVisit } from "../places";
 import { useTheme } from "../theme";
 import { Button, RoundButton } from "../ui/button";
-import { type PlaceChoice, PlacePicker, useChosenPlace } from "../ui/place-picker";
+import { choiceFromMap, type PlaceChoice, PlacePicker, useChosenPlace } from "../ui/place-picker";
 import { Text } from "../ui/text";
 import { useVisitDraft, VisitForm } from "../ui/visit-form";
 
 type Start = {
   /** A place on this phone. */
   placeId?: string;
+  /** A real place that was just on the map. */
+  overtureId?: string;
   /** Ticks this list. */
   listId?: string;
   /** With `listId`, starts at the place of something in it: who put it there, and its ID. */
@@ -21,8 +23,9 @@ type Start = {
   entry?: string;
 };
 
-function firstChoice({ placeId, listId, from, entry }: Start): PlaceChoice {
+function firstChoice({ placeId, overtureId, listId, from, entry }: Start): PlaceChoice {
   if (placeId) return { step: "saved", id: placeId };
+  if (overtureId) return choiceFromMap(overtureId);
   const entries = (listId && readListContent(listId)?.entries) || [];
   const place = entries.find(({ id, personId }) => id === entry && personId === from)?.place;
   // Someone who already has this place gets another visit to their own. See `useChosenPlace`.

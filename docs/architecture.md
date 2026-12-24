@@ -96,7 +96,7 @@ Blocking, reporting and the softer words are in `server/src/safety.ts` and `serv
 - With an account, notes and the names of who was there are stored on the server too. Only that person can read them.
 - The app reads your location only while a screen needs it, and never saves it.
 - The server is asked for a square about 3 km across, never your exact position. It keeps no log of which one.
-- The map comes from OpenFreeMap, which can see which area of the map you look at.
+- The map comes from OpenFreeMap, which can see which area of the map you look at. The diary's map opens where you are, so it sees that too, without a name. The app draws it in its own colours, from `app/src/ui/map-style.ts`.
 
 ## Getting changes out
 

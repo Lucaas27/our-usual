@@ -13,6 +13,7 @@ import {
 import { mapStart } from "../search-area";
 import type { Position } from "../squares";
 import { useTheme } from "../theme";
+import { recentUkPlace } from "../uk-places";
 import { Button } from "./button";
 import { Field } from "./field";
 import { KindPicker } from "./kind-picker";
@@ -26,6 +27,14 @@ export type PlaceChoice =
   | { step: "saved"; id: string }
   | { step: "found"; place: PlaceInfo }
   | { step: "hand"; name: string; kind?: Kind; position?: Position };
+
+/** Starts with a real place that was tapped on the map. */
+export function choiceFromMap(overtureId: string): PlaceChoice {
+  const found = recentUkPlace(overtureId);
+  if (!found) return { step: "search", text: "" };
+  const { metresAway: _, ...place } = found;
+  return { step: "found", place };
+}
 
 /**
  * What a choice comes to. `saved` is set when it's already on a list, and `place` once there is

@@ -27,6 +27,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - Sort by score, nearest or most recent. Filter by kind, "good for" and "would go back".
 - **Kinds:** coffee, restaurant, pub or bar, bakery or dessert, and takeaway or street food. The app fills this in when it can, and you can change it.
 - A List / Month / Map switch stays at the bottom. The map shows score pins, and a different pin for "want to try". Under it is the chosen place, with its last visit and whether you'd go back. That answer comes from the last visit only, and is hidden if it has none.
+- **Other places on the map:** the map opens where you are, if you allow location. Close up, it also shows the real places around, with their names. Tap one to log a visit there or save it to try.
 - One clear **Log a visit** button, always within thumb reach.
 - If you have more than one list, tap the list's name at the top to switch.
 
@@ -111,7 +112,7 @@ You can change or delete only your own visits and comments. A list's owner can t
 ### Location
 
 - The app explains in one line why it wants your location, then the phone asks.
-- It's used only to suggest and sort places, to show you on the map, and to move a map to you when you tap "Go to my location". We don't store where you are.
+- It's used only to suggest and sort places, to show you on the map, and to open the diary's map where you are. We don't store where you are.
 - If you refuse, everything still works by searching for a name, and the map opens on central Manchester.
 
 ### Rules
