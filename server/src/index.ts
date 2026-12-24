@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { accounts } from "./accounts.ts";
+import { contact } from "./contact.ts";
 import { diary } from "./diary.ts";
 import { joinPage } from "./join-page.ts";
 import { listEntries } from "./list-entries.ts";
@@ -28,6 +29,7 @@ app.route("/", listEntries);
 app.route("/", listTalk);
 app.route("/", publicLists);
 app.route("/", safety);
+app.route("/", contact);
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 

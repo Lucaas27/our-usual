@@ -83,6 +83,9 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 <p>We use these to save your diary, show it on your phones, share what you choose to share, and keep people safe. We don’t use them for anything else. No computer makes decisions about you.</p>
 <p>Think before you write private things about other people, such as their health. You don’t need to give full names.</p>
 
+<h2>When you write to us</h2>
+<p>Contact us, in Settings, sends us your message, your email address, and the versions of the app and of your iPhone. We use them only to answer you and to fix problems. They reach us as an email, and our server keeps no copy.</p>
+
 <h2>Who can see it</h2>
 <ul>
 <li><strong>Only you</strong> see your prices, who you were with, and any note you haven’t chosen to share.</li>
@@ -100,9 +103,9 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
 <h2>Companies that help us</h2>
 <ul>
-<li><strong>Cloudflare</strong> runs our server and stores accounts, diaries and photos, in western Europe. It also passes on emails sent to our address. It works around the world, so some information may be handled outside the UK, under contract terms that UK law accepts for this. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a>.</li>
+<li><strong>Cloudflare</strong> runs our server and stores accounts, diaries and photos, in western Europe. It also passes on the messages you send us. It works around the world, so some information may be handled outside the UK, under contract terms that UK law accepts for this. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a>.</li>
 <li><strong>OpenFreeMap</strong> sends the map to your phone. It can see your internet address and which area of the map you look at, but not who you are. See <a href="https://openfreemap.org/privacy/">OpenFreeMap’s privacy policy</a>.</li>
-<li><strong>Apple and Google</strong> handle signing in, if you use them, under their own privacy policies. Apple also runs the inbox that receives your emails to us.</li>
+<li><strong>Apple and Google</strong> handle signing in, if you use them, under their own privacy policies. Apple also runs the inbox that receives them.</li>
 </ul>
 <p>We share your information with nobody else, unless the law requires it.</p>
 
@@ -112,7 +115,7 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 <li><strong>Safety copies of the database:</strong> what you delete can stay in these for up to 30 days, in case something breaks. Then it’s gone.</li>
 <li><strong>Reports:</strong> until the account they are about is deleted. If you delete yours, your name is taken off the reports you sent.</li>
 <li><strong>Records of errors on our server:</strong> up to 7 days.</li>
-<li><strong>Emails you send us:</strong> up to a year after the last one.</li>
+<li><strong>Messages you send us:</strong> up to a year after the last one.</li>
 </ul>
 <p>To delete your account, open Settings in the app and choose Delete account. If you can’t open the app, write to us.</p>
 
@@ -127,7 +130,7 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 <ul>
 <li><strong>To give you what you signed up for:</strong> your account, diary and lists. Without this information, we can’t offer an account.</li>
 <li><strong>Because you said yes:</strong> your location, camera and photos. You can change your mind at any time.</li>
-<li><strong>Because we have a fair reason to:</strong> dealing with reports, stopping misuse, fixing errors, showing the map and answering emails.</li>
+<li><strong>Because we have a fair reason to:</strong> dealing with reports, stopping misuse, fixing errors, showing the map and answering messages.</li>
 </ul>
 
 <h2>Children</h2>

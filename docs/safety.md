@@ -1,6 +1,6 @@
 # Reports
 
-Reports wait in the `reports` table of the live database. Nothing sends a message about them yet, so someone has to look.
+Reports wait in the `reports` table of the live database. The server emails us when a new one arrives, without what was said. The table is what counts, because an email can go missing.
 
 ## Look at new ones
 

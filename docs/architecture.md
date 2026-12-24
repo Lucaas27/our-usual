@@ -87,9 +87,21 @@ Blocking, reporting and the softer words are in `server/src/safety.ts` and `serv
 3. The server deletes their photos, then their row in `people`. Everything else about them goes with that row.
 4. The phone deletes its diary. Any other phone is signed out, and keeps what it has.
 
+## Writing to us
+
+The form in Settings sends to `/contact` (`server/src/contact.ts`), which emails it to us and keeps nothing. New reports send an email too, without what was said. `server/src/mail.ts` sends both, through Cloudflare. It is free, because it only writes to our own inbox, which was confirmed by hand. Writing to anyone else needs Cloudflare's paid plan. Emails from the test server come from "TasteDiary test".
+
+`tastediary@lucasgomes.dev` is forwarded to the same inbox by Cloudflare's Email Routing on that domain.
+
 ## Secrets
 
-`APPLE_PRIVATE_KEY` is the only one the server has. It is the Sign in with Apple key, used only in `server/src/apple.ts`. Set it by hand on both `tastediary-staging` and `tastediary` with `npx cf workers secrets bulk-edit --worker NAME --file FILE`, and delete the file afterwards.
+| Secret | What it is |
+|---|---|
+| `APPLE_PRIVATE_KEY` | The Sign in with Apple key, used only in `server/src/apple.ts` |
+| `CONTACT_INBOX` | The inbox for messages and reports. It is somebody's own address, so it is never in the code. |
+| `APNS_PRIVATE_KEY` | The key for sending notifications. Nothing uses it yet. |
+
+Set each by hand on both `tastediary-staging` and `tastediary` with `npx cf workers secrets bulk-edit --worker NAME --file FILE`, and delete the file afterwards.
 
 ## Privacy
 
@@ -123,3 +135,4 @@ They are far above what anyone does by hand, and stop one person from filling th
 | Comments on a visit in a list | 200, of which the last 50 are for people in the list, and 20 from anyone else |
 | Lists of one person in a search around a town | 3, those with the most places |
 | Reports | 50 a day for each person |
+| Messages from Contact us | 3 a minute from one internet address, and 20 in all |

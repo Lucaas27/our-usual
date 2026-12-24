@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { expect } from "vite-plus/test";
+import { expect, vi } from "vite-plus/test";
 import app from "../src/index.ts";
 import { hashOf, newKey } from "../src/keys.ts";
 
@@ -17,6 +17,10 @@ type Answer = {
 	invitations: Array<{ id: string; name: string; from: string }>;
 };
 
+/** Stands in for sending an email, so that no test ever does. */
+export const mail = vi.fn<(message: object) => Promise<EmailSendResult>>();
+export const testEnv = { ...env, EMAIL: { send: mail } };
+
 let calls = 0;
 export const request = (method: string, path: string, key?: string, body?: unknown) =>
 	app.request(
@@ -29,7 +33,7 @@ export const request = (method: string, path: string, key?: string, body?: unkno
 			},
 			body: ArrayBuffer.isView(body) ? body : body === undefined ? undefined : JSON.stringify(body),
 		},
-		env,
+		testEnv,
 	);
 
 /** Someone who is already signed in. */
