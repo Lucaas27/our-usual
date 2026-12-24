@@ -1,8 +1,8 @@
 # Build status
 
 - **Step:** live
-- **Latest on TestFlight:** v1.19.1, since 24 December 2026, with the new list screens. Reporting, blocking and "Open in Maps" follow in v1.20.0. The owner still has to try the camera on a real menu.
-- **Change in progress:** the rest of Settings, asked for by the owner on 24 December 2026. Reporting, blocking and softened swear words are done. Contact and the privacy policy, whose text the owner approved, come now, then notifications. The mockups are in `design/v1.20/`.
+- **Latest on TestFlight:** v1.21.0, since 24 December 2026, with reporting, blocking, "Open in Maps" and the privacy policy. The owner still has to try the camera on a real menu, and "Open in Maps" with Google Maps.
+- **Change in progress:** the rest of Settings, asked for by the owner on 24 December 2026. Contact us becomes its own page with a form, as in `design/v1.22/`. Then notifications: the mockup is in `design/v1.20/`, and Apple's part is set up, which is the key on both servers and the signing profile in GitHub.
 - **Before that:** many lists, in `design/v1.19/`, released as v1.19.0, and limits on the server. The owner agreed to at most three lists of one person in a search around a town. Still to do: a limit on how much one account can store, which the phone must handle without blocking the diary.
 - **Someone must look at reports every day.** The app promises it, and nothing sends a message about them yet. See `docs/safety.md`.
 - **Earlier:** sharing, in two releases. The design was approved by the owner on 24 December 2026.

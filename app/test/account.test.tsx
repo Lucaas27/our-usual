@@ -327,18 +327,33 @@ it("shows the version and the credits, even without an account", async () => {
   expect(screen).toHavePathname("/credits");
 });
 
-it("opens an email to us, or gives the address on a phone without a mail app", async () => {
-  const open = jest.spyOn(Linking, "openURL").mockResolvedValue();
-  const alert = jest.spyOn(Alert, "alert").mockReturnValue();
+it("sends us a message without an account, and keeps the words until it has gone", async () => {
+  Constants.expoConfig!.version = "1.2.3";
+  let isDown = true;
+  answers["POST /contact"] = () =>
+    isDown
+      ? Response.json({ error: "not_sent" }, { status: 502 })
+      : new Response(null, { status: 204 });
   await renderRouter("./src/app", { initialUrl: "/settings" });
   await press("Contact us");
-  expect(open).toHaveBeenLastCalledWith("mailto:tastediary@lucasgomes.dev");
-  expect(alert).not.toHaveBeenCalled();
-  open.mockRejectedValueOnce(new Error("No mail app"));
-  await press("Contact us");
-  expect(alert.mock.lastCall?.[1]).toContain("tastediary@lucasgomes.dev");
-  open.mockRestore();
-  alert.mockRestore();
+  const button = () => screen.getByRole("button", { name: "Send message" });
+  await fireEvent.changeText(screen.getByLabelText("Message"), "The map stays grey.");
+  expect(button()).toBeDisabled();
+  await fireEvent.changeText(screen.getByLabelText("Your email"), "alex@example");
+  expect(button()).toBeDisabled();
+  await fireEvent.changeText(screen.getByLabelText("Your email"), " alex@example.com ");
+  await press("Send message");
+  expect(await screen.findByText(/Your message is still here/)).toBeOnTheScreen();
+  expect(screen.getByLabelText("Message")).toHaveProp("value", "The map stays grey.");
+  isDown = false;
+  await press("Send message");
+  expect(await screen.findByText(/We’ll reply to alex@example.com/)).toBeOnTheScreen();
+  expect(asked.at(-1)).toMatchObject({
+    path: "/contact",
+    body: { message: "The map stays grey.", email: "alex@example.com", version: "1.2.3" },
+  });
+  await press("Done");
+  expect(screen).toHavePathname("/settings");
 });
 
 it("opens the privacy policy, even without an account", async () => {

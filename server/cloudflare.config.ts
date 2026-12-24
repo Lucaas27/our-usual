@@ -31,6 +31,11 @@ export default defineConfig(({ mode }) => {
 				APPLE_KEY_ID: bindings.text("R8AFVNBN6F"),
 				// Set by hand on each server. See "Secrets" in docs/architecture.md.
 				APPLE_PRIVATE_KEY: bindings.secret(),
+				// Where messages and reports go. Set by hand on each server, like the key above.
+				CONTACT_INBOX: bindings.secret(),
+				// Who those emails say they are from, so that a test is never taken for a real person.
+				MAIL_NAME: bindings.text(isTest ? "TasteDiary test" : "TasteDiary"),
+				EMAIL: bindings.sendEmail({ allowedSenderAddresses: ["tastediary@lucasgomes.dev"] }),
 				GOOGLE_CLIENT_ID: bindings.text(
 					"618847436398-9gsq0nv8ugo4chehnjc90dnrsmendjv0.apps.googleusercontent.com",
 				),
@@ -41,6 +46,14 @@ export default defineConfig(({ mode }) => {
 				CHANGE_LIMIT: bindings.rateLimit({
 					namespace: isTest ? "2004" : "2003",
 					simple: { limit: 60, period: 60 },
+				}),
+				CONTACT_LIMIT: bindings.rateLimit({
+					namespace: isTest ? "2006" : "2005",
+					simple: { limit: 3, period: 60 },
+				}),
+				CONTACT_LIMIT_IN_ALL: bindings.rateLimit({
+					namespace: isTest ? "2008" : "2007",
+					simple: { limit: 20, period: 60 },
 				}),
 			},
 		},

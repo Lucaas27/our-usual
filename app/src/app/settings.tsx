@@ -16,8 +16,6 @@ import { Sheet } from "../ui/sheet";
 import { Text } from "../ui/text";
 import { useWork } from "../ui/work";
 
-const contact = "tastediary@lucasgomes.dev";
-
 /** What isn't about the person: the look, what the app is made of, and leaving. */
 export default function SettingsScreen() {
   const { colours, isDark, setLook } = useTheme();
@@ -49,14 +47,6 @@ export default function SettingsScreen() {
         },
       ],
       { userInterfaceStyle: isDark ? "dark" : "light" },
-    );
-
-  const write = () =>
-    Linking.openURL(`mailto:${contact}`).catch(() =>
-      // A phone without a mail app can't open it.
-      Alert.alert("Write to us", `Send an email to ${contact}`, undefined, {
-        userInterfaceStyle: isDark ? "dark" : "light",
-      }),
     );
 
   return (
@@ -99,8 +89,8 @@ export default function SettingsScreen() {
           ) : null}
         </SettingsGroup>
         <SettingsGroup>
-          <Row label="Contact us" onPress={() => void write()}>
-            <ArrowUpRight size={18} color={colours.muted} />
+          <Row label="Contact us" onPress={() => router.push("/contact")}>
+            <ChevronRight size={18} color={colours.muted} />
           </Row>
           <Row
             label="Privacy policy"

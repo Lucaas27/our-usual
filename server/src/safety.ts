@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { mailProblem, mailUs } from "./mail.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
@@ -112,6 +113,13 @@ safety.put("/reports/:report", bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
 		).bind(...bound),
 	]);
 	if (found?.meta.changes) {
+		// The report is safe by now, so this mustn't look as if it had failed.
+		await mailUs(c.env, {
+			subject: "Something was reported",
+			text: `The reason given is "${reason}". Please look within a day. docs/safety.md says how.
+
+Report ${id}`,
+		}).catch((error: unknown) => console.error(mailProblem(error)));
 		return c.body(null, 204);
 	}
 	// The first try may have arrived without the phone hearing back.
