@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { ChevronRight, MapPin, PencilLine } from "lucide-react-native";
+import { ChevronDown, ChevronRight, MapPin, PencilLine } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, StyleSheet, View } from "react-native";
 import { type Place, type PlaceInfo, samePlace, usePlaces, useWants, type Want } from "../places";
@@ -49,6 +49,10 @@ function useDownload(area: Area | undefined) {
   };
 }
 
+/** How many places to list at first, and how many more each time. */
+const firstFew = 15;
+const more = 20;
+
 type Option = { saved?: Place | Want; place: PlaceInfo; metresAway?: number };
 
 /** Your own places first when you type, then real ones. Nothing is offered twice. */
@@ -56,9 +60,12 @@ function options(
   text: string,
   saved: (Place | Want)[],
   area: Area | undefined,
-): { options: Option[]; anyFound: boolean } {
+  limit: number,
+): { options: Option[]; anyFound: boolean; hasMore: boolean } {
   const typed = text.trim() !== "";
-  const found = area ? searchUkPlaces(text, area.position, typed ? 12 : 5) : [];
+  // One extra, to know whether there are more.
+  const all = area ? searchUkPlaces(text, area.position, limit + 1) : [];
+  const found = all.slice(0, limit);
   const mine = typed ? saved.filter((place) => finds(text, place)).slice(0, 4) : [];
   const near = found
     .map(({ metresAway, ...place }): Option => {
@@ -67,14 +74,18 @@ function options(
     })
     .filter(({ saved: known }) => !known || !mine.includes(known));
   const metresTo = (place: PlaceInfo) => found.find((other) => samePlace(other, place))?.metresAway;
-  const all = [
+  const shown = [
     ...mine.map((place): Option => ({ saved: place, place, metresAway: metresTo(place) })),
     ...near,
   ];
   // With nothing nearby to suggest, the places you know are better than an empty screen.
-  return all.length > 0 || typed
-    ? { options: all, anyFound: found.length > 0 }
-    : { options: saved.slice(0, 4).map((place) => ({ saved: place, place })), anyFound: false };
+  return shown.length > 0 || typed
+    ? { options: shown, anyFound: found.length > 0, hasMore: all.length > limit }
+    : {
+        options: saved.slice(0, 4).map((place) => ({ saved: place, place })),
+        anyFound: false,
+        hasMore: false,
+      };
 }
 
 /** Find a place: one of your own, a real one nearby, or go on to add it by hand. */
@@ -101,7 +112,11 @@ export function PlaceSearch({
   const waiting = location === "ask" && area?.around === "Manchester" && !typed;
   const searched = waiting ? undefined : area;
   const { download, retry } = useDownload(searched);
-  const { options: shown, anyFound } = options(text, saved, searched);
+  // Another search starts from the first few again.
+  const search = JSON.stringify([typed, searched?.position]);
+  const [asked, setAsked] = useState({ of: search, limit: firstFew });
+  const limit = asked.of === search ? asked.limit : firstFew;
+  const { options: shown, anyFound, hasMore } = options(text, saved, searched, limit);
   const near =
     area &&
     {
@@ -172,6 +187,15 @@ export function PlaceSearch({
             />
           ))}
         </View>
+      ) : null}
+      {hasMore ? (
+        <Button
+          label="Show more places"
+          icon={ChevronDown}
+          tone="card"
+          height={48}
+          onPress={() => setAsked({ of: search, limit: limit + more })}
+        />
       ) : null}
 
       {!searched ? null : download === "loading" ? (
