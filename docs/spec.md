@@ -72,7 +72,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - The names of who you were with are stored in your account so they can come back. Only you see them, and they are never in shared links.
 - Signing out takes your diary off that phone and leaves it in your account. If something hasn't been saved yet, the app says so first.
 - Delete your account from inside the app. It erases your visits and photos from the account and the phone, for good.
-- Light, dark or match the phone.
+- One button on the profile switches between light and dark. It starts dark, and the phone remembers the choice.
 - "Save a copy" and "Restore from a copy" go once accounts have brought everything back on a second phone.
 
 ### Location

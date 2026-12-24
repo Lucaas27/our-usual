@@ -191,7 +191,8 @@ it("offers to sign in the first time only", async () => {
 
 it("remembers the look someone chose", async () => {
   await renderRouter("./src/app", { initialUrl: "/profile" });
-  await press("Light");
-  expect(screen.getByRole("button", { name: "Light", selected: true })).toBeOnTheScreen();
+  await press("Switch to light");
   expect(readSetting("look")).toBe("light");
+  await press("Switch to dark");
+  expect(readSetting("look")).toBe("dark");
 });
