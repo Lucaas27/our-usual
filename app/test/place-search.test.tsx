@@ -130,6 +130,24 @@ it("logs a visit to the branch you picked, with a kind you can change", async ()
   );
 });
 
+it("shows more places near you when you ask, and starts again for another search", async () => {
+  nearby();
+  places = Array.from({ length: 40 }, (_, index) =>
+    row(`Café ${index + 1}`, `${index + 1} St`, metresNorth((index + 1) * 20)),
+  );
+  await open("/log");
+  expect(await screen.findByText("Café 15")).toBeOnTheScreen();
+  expect(screen.queryByText("Café 16")).toBeNull();
+  await press("Show more places");
+  expect(screen.getByText("Café 35")).toBeOnTheScreen();
+  await press("Show more places");
+  expect(screen.getByText("Café 40")).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Show more places" })).toBeNull();
+  await type("café");
+  expect(screen.queryByText("Café 16")).toBeNull();
+  expect(screen.getByRole("button", { name: "Show more places" })).toBeOnTheScreen();
+});
+
 it("tells two branches apart by address in both lists", async () => {
   const chain = { name: "Test Chain", kind: "Coffee" as const };
   saveVisit({ place: { ...chain, overtureId: "one", address: "1 Near St" }, score: 8 });
