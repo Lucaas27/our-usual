@@ -38,6 +38,7 @@ import {
   StatusBarOverPicture,
   usePastPicture,
 } from "../../../ui/rim";
+import { PublicQuestion } from "../../../ui/public-question";
 import { MyCup, OtherCup, pairWidth } from "../../../ui/score-pair";
 import { useSharedList } from "../../../ui/shared-list";
 import { SharedPhoto } from "../../../ui/shared-photo";
@@ -226,6 +227,15 @@ export default function SharedListScreen() {
             <View style={{ height: 22 }} />
             {problem ? (
               <ListNotice problem={problem} asOf={content?.asOf} onRetry={() => void refresh()} />
+            ) : null}
+            {list?.audience === "public" && !isMine && (list.shown ?? null) === null ? (
+              <PublicQuestion
+                list={list}
+                visits={
+                  content?.entries.filter((one) => one.visit && one.personId === group.me).length ??
+                  0
+                }
+              />
             ) : null}
             {news ? <WhatsNew group={group} news={news} /> : null}
           </>

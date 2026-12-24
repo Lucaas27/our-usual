@@ -8,7 +8,7 @@ import { useTheme } from "../theme";
 import { Button, RoundButton } from "../ui/button";
 import { Face } from "../ui/face";
 import { useFreshLists } from "../ui/fresh-lists";
-import { DiaryRow, ListRow } from "../ui/list-row";
+import { DiaryRow, ListRow, PublicListsRow } from "../ui/list-row";
 import { ListsNeedAccount } from "../ui/lists-need-account";
 import { TextButton } from "../ui/place-search";
 import { StatusBarOverPicture } from "../ui/rim";
@@ -75,6 +75,14 @@ export default function ListsScreen() {
         {shared.map((list) => (
           <ListRow key={list.id} list={list} />
         ))}
+        {me ? (
+          <>
+            <Text accessibilityRole="header" weight={600} size={20} style={{ marginTop: 10 }}>
+              From everyone
+            </Text>
+            <PublicListsRow />
+          </>
+        ) : null}
         {!me ? (
           <ListsNeedAccount />
         ) : !isEmpty ? (
@@ -90,7 +98,7 @@ export default function ListsScreen() {
           <View style={{ gap: 18 }}>
             <Text colour={colours.muted} style={{ lineHeight: 24 }}>
               Make a list to put some of your visits together. Keep it to yourself, or share it with
-              people you choose. They see only what you put in it.
+              people you choose or with everyone. They see only what you put in it.
             </Text>
             <Button
               label="Make your first list"
@@ -106,7 +114,7 @@ export default function ListsScreen() {
 }
 
 /** Someone who already shares a list with this person has asked them into another. */
-function Waiting({ invitation: { id, name, from } }: { invitation: Invitation }) {
+function Waiting({ invitation: { id, name, from, audience } }: { invitation: Invitation }) {
   const { colours } = useTheme();
   const me = useProfile()?.id;
   const { busy, problem, run } = useWork();
@@ -120,6 +128,9 @@ function Waiting({ invitation: { id, name, from } }: { invitation: Invitation })
           </Text>
           <Text size={15} colour={colours.muted}>
             If you join, the people in it see your name, your photo and what you put in it.
+            {audience === "public"
+              ? " This list is public, but you stay hidden from everyone else unless you say yes."
+              : ""}
           </Text>
         </View>
       </View>

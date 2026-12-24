@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { BookOpen, Lock, type LucideIcon, Users } from "lucide-react-native";
+import { BookOpen, Globe, Lock, type LucideIcon, MapPin, Users } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import { useProfile } from "../account";
@@ -30,17 +30,41 @@ export function ListRow({ list }: { list: SharedList }) {
   const router = useRouter();
   const me = useProfile()?.id;
   const content = useListContent(list.id);
-  const isPrivate = list.audience === "me";
+  const icon = audienceIcons[list.audience] ?? Users;
   // Only once this phone has opened the list does it know what is in there.
   const places = content && countOf(placesIn(content), "place");
   return (
     <Row
       name={list.name}
-      icon={isPrivate ? Lock : Users}
-      text={[isPrivate ? "Only you" : whoIsIn(list, me), places].filter(Boolean).join(", ")}
+      icon={icon}
+      text={[whoSeesIt(list, me), places].filter(Boolean).join(", ")}
       news={list.news}
-      picture={<ListPicture listId={list.id} content={content} icon={isPrivate ? Lock : Users} />}
+      picture={<ListPicture listId={list.id} content={content} icon={icon} />}
       onPress={() => router.push({ pathname: "/list/[id]", params: { id: list.id } })}
+    />
+  );
+}
+
+const audienceIcons = { me: Lock, people: Users, public: Globe };
+
+function whoSeesIt(list: SharedList, me: string | undefined) {
+  if (list.audience === "me") return "Only you";
+  if (list.audience === "people") return whoIsIn(list, me);
+  return list.ownerId === me ? "Public" : `Public, by ${ownerOf(list)}`;
+}
+const ownerOf = ({ people, ownerId }: SharedList) =>
+  people.find(({ id }) => id === ownerId)?.name ?? "Someone";
+
+/** The way to everyone's public lists, below a person's own. */
+export function PublicListsRow() {
+  const router = useRouter();
+  return (
+    <Row
+      name="Public lists"
+      icon={Globe}
+      text="Find lists by town and kind of place"
+      picture={<NoPicture icon={MapPin} />}
+      onPress={() => router.push("/public")}
     />
   );
 }

@@ -29,6 +29,12 @@ Overture's places come from several sources, each with its own licence. All allo
 
 The wording and links also travel with every version, under `credits` in `current.json`. Change both together. Check Overture's list again now and then, because sources change. The map needs its own credit, to OpenFreeMap and OpenStreetMap.
 
+## Towns
+
+Browsing public lists needs a list of UK towns to choose from. `app/src/towns.json` comes with the app: about 4,000 towns, villages and London districts with at least 1,000 people, from [GeoNames](https://www.geonames.org/). Its licence, [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/), allows commercial use. The credits page must name GeoNames, link to the licence and say that we changed the data.
+
+To bring it up to date, about once a year, download `cities500.zip` and `admin2Codes.txt` from `https://download.geonames.org/export/dump/` into a folder, unzip the first, then run `node src/towns.ts <folder>` in `place-data/`.
+
 # Test results
 
 Tested on 23 December 2026, using Overture's 16 December release, that day's food hygiene register and OpenStreetMap extracts. OpenStreetMap was used as the independent check: how many of its food and drink places does each source also have?

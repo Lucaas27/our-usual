@@ -160,7 +160,8 @@ function openSquares(names: string[]) {
 
 const open = (row: PlaceRow): Opened => ({ row, ...searchable(row[1], row[3]) });
 
-function searchable(text: string, address: string): Searchable {
+/** Made once for each name in a long list, because tidying the words is the slow part. */
+export function searchable(text: string, address: string): Searchable {
   const name = plain(text);
   return { name, words: name.split(" "), addressWords: plain(address).split(" ") };
 }
@@ -195,7 +196,13 @@ function nameMatch({ name, words, addressWords }: Searchable, wanted: string) {
 
 /** Whether typing this finds a place on your own lists, judged as the search judges real ones. */
 export const finds = (text: string, { name, address = "" }: { name: string; address?: string }) =>
-  nameMatch(searchable(name, address), plain(text)) > 0;
+  finder(text)(searchable(name, address)) > 0;
+
+/** How well each name matches what was typed, from 0 to 1. */
+export function finder(text: string) {
+  const wanted = plain(text);
+  return (one: Searchable) => nameMatch(one, wanted);
+}
 
 /** Close enough over a few kilometres, and much quicker than the exact sum. */
 function metresBetween(a: Position, b: Position) {
