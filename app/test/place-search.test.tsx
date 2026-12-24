@@ -86,7 +86,7 @@ it("doesn't touch location when you log a visit from a place's own page", async 
   checked.mockClear();
   saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6 });
   await open("/");
-  await fireEvent.press(await screen.findByText("Test Café"));
+  await fireEvent.press((await screen.findAllByText("Test Café"))[0]!);
   await press("Log a visit");
   expect(checked).not.toHaveBeenCalled();
 });
@@ -114,7 +114,7 @@ it("logs a visit to the branch you picked, with a kind you can change", async ()
   await press("Bakery");
   await press("8");
   await press("Save visit");
-  await fireEvent.press(await screen.findByText("Test Chain"));
+  await fireEvent.press((await screen.findAllByText("Test Chain"))[0]!);
   expect(await screen.findByText("2 Far Rd")).toBeOnTheScreen();
   expect(screen.getByText("Bakery")).toBeOnTheScreen();
 
@@ -158,7 +158,7 @@ it("offers a saved place once, with its score, and adds the visit to it", async 
   await press("8");
   await press("Save visit");
   await press("Best");
-  await fireEvent.press(await screen.findByText("Test Café"));
+  await fireEvent.press((await screen.findAllByText("Test Café"))[0]!);
   expect(await screen.findByText("2 visits")).toBeOnTheScreen();
 });
 

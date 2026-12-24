@@ -1,3 +1,4 @@
+import { File, Paths } from "expo-file-system";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import { Alert, AppState, Dimensions } from "react-native";
@@ -59,7 +60,7 @@ it("saves a visit to a new place, then shows it in the list and on its own page"
   expect(screen).toHavePathname("/");
   expect(screen.getByRole("tab", { name: "Been" })).toHaveAccessibilityValue({ text: "1 place" });
   expect(screen.getByText("Today\nMiso ramen, Gyoza")).toBeOnTheScreen();
-  await fireEvent.press(screen.getByText("Test Noodle Bar"));
+  await fireEvent.press(screen.getAllByText("Test Noodle Bar")[0]!);
   expect(await screen.findByText("Miso ramen, Gyoza")).toBeOnTheScreen();
   expect(screen.getByText("£12.50")).toBeOnTheScreen();
   expect(screen.getByText("Sit at the counter")).toBeOnTheScreen();
@@ -132,7 +133,7 @@ it("logs a visit for an earlier day, and never for one still to come", async () 
   });
   saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6 });
   await open("/");
-  await fireEvent.press(await screen.findByText("Test Café"));
+  await fireEvent.press((await screen.findAllByText("Test Café"))[0]!);
   await press("Log a visit");
   await press("8");
   await press("When, Today");
@@ -154,7 +155,7 @@ it("says who was there, offering the people from earlier visits first", async ()
   const place = { name: "Test Café", kind: "Coffee" as const };
   saveVisit({ place, score: 6, visitedOn: "2020-01-01", people: ["Alex", "Priya"] });
   await open("/");
-  await fireEvent.press(await screen.findByText("Test Café"));
+  await fireEvent.press((await screen.findAllByText("Test Café"))[0]!);
   await press("Log a visit");
   await press("8");
   await press("With, Add people");
@@ -186,7 +187,7 @@ it("changes a visit, starting from everything it has", async () => {
     note: "Too loud",
   });
   await open("/");
-  await fireEvent.press(await screen.findByText("Test Café"));
+  await fireEvent.press((await screen.findAllByText("Test Café"))[0]!);
   await press(`Edit visit, ${dayName("2020-01-02")}`);
   expect(screen.getByRole("button", { name: "6.5" })).toBeSelected();
   expect(screen.getByRole("button", { name: "Yes" })).toBeSelected();
@@ -212,7 +213,7 @@ it("shows what you order most, and how long there was between visits", async () 
   saveVisit({ place, score: 7, visitedOn: "2020-01-06", dishes: ["Toast", "tea"] });
   await open("/");
   await press("Best");
-  await fireEvent.press(await screen.findByText("Test Café"));
+  await fireEvent.press((await screen.findAllByText("Test Café"))[0]!);
   const ordered = await screen.findAllByLabelText(/, \d times?$/);
   expect(ordered.map((dish) => dish.props.accessibilityLabel)).toEqual([
     "tea, 2 times",
@@ -232,7 +233,7 @@ it("says so when a visit isn't there to change", async () => {
 it("adds another visit from the place's page without asking for the place again", async () => {
   saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6, visitedOn: "2026-01-02" });
   await open("/");
-  await fireEvent.press(await screen.findByText("Test Café"));
+  await fireEvent.press((await screen.findAllByText("Test Café"))[0]!);
   await press("Log a visit");
   expect(screen.queryByLabelText("Where did you go?")).toBeNull();
   await press("8");
@@ -252,7 +253,7 @@ it("keeps what you typed when saving fails", async () => {
   jest.spyOn(console, "error").mockImplementation(() => undefined);
   saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6 });
   await open("/");
-  await fireEvent.press(await screen.findByText("Test Café"));
+  await fireEvent.press((await screen.findAllByText("Test Café"))[0]!);
   await press("Log a visit");
   await press("4");
   jest.spyOn(db, "withTransactionSync").mockImplementation(() => {
@@ -350,7 +351,7 @@ it("deletes one visit only after you confirm, and works out the score again", as
   saveVisit({ place, score: 9, visitedOn: "2020-01-03", note: "Lovely" });
   await open("/");
   await press("Best");
-  await fireEvent.press(await screen.findByText("Test Café"));
+  await fireEvent.press((await screen.findAllByText("Test Café"))[0]!);
   await press(`Edit visit, ${dayName("2020-01-02")}`);
   await press("Delete visit");
   expect(db.getAllSync("SELECT * FROM visits")).toHaveLength(2);
@@ -366,7 +367,7 @@ it("takes the place off the list when you delete its only visit, and says so fir
   const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
   saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6 });
   await open("/");
-  await fireEvent.press(await screen.findByText("Test Café"));
+  await fireEvent.press((await screen.findAllByText("Test Café"))[0]!);
   await press("Edit visit, Today");
   await press("Delete visit");
   expect(alert.mock.lastCall?.[1]).toContain("Test Café will come off your list");
@@ -382,7 +383,7 @@ it("keeps the visit and says so when deleting fails", async () => {
   jest.spyOn(console, "error").mockImplementation(() => undefined);
   saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6 });
   await open("/");
-  await fireEvent.press(await screen.findByText("Test Café"));
+  await fireEvent.press((await screen.findAllByText("Test Café"))[0]!);
   await press("Edit visit, Today");
   await press("Delete visit");
   const remove = alert.mock.lastCall?.[2]?.find(({ text }) => text === "Delete");
@@ -399,7 +400,7 @@ it("stops saying Today when the app comes back on another day", async () => {
   const listen = jest.spyOn(AppState, "addEventListener");
   saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6 });
   await open("/");
-  expect(await screen.findByText("Today")).toBeOnTheScreen();
+  expect((await screen.findAllByText("Today"))[0]!).toBeOnTheScreen();
   const tomorrow = Date.now() + 24 * 60 * 60 * 1000;
   jest.useFakeTimers({ now: tomorrow, doNotFake: ["setTimeout", "setInterval", "setImmediate"] });
   await act(async () => {
@@ -415,7 +416,7 @@ describe("the diary", () => {
   const texts = (pattern: RegExp) =>
     screen.getAllByText(pattern).map((element) => element.props.children as string);
 
-  it("opens on your latest visit, then the others by month", async () => {
+  it("opens on your latest visit, then every visit by month", async () => {
     saveVisit({ place: cafe, score: 9, visitedOn: "2020-02-10", people: ["Alex", "Priya"] });
     saveVisit({
       place: { name: "Test Pub", kind: "Pub or bar" },
@@ -425,13 +426,23 @@ describe("the diary", () => {
     saveVisit({ place: cafe, score: 7, visitedOn: "2020-03-01", dishes: ["Tea"], note: "Quiet" });
     await open("/");
     expect(await screen.findByText("2 March 2020")).toBeOnTheScreen();
-    expect(texts(/^Test/)).toEqual(["Test Pub", "Test Café", "Test Café"]);
+    expect(texts(/^Test/)).toEqual(["Test Pub", "Test Pub", "Test Café", "Test Café"]);
     expect(screen.getByText("Tea")).toBeOnTheScreen();
     expect(screen.getByText("Quiet")).toBeOnTheScreen();
     expect(screen.getByText("With Alex and Priya")).toBeOnTheScreen();
     // The month of the visit at the top needs no name of its own.
     expect(texts(/2020$/)).toEqual(["2 March 2020", "February 2020"]);
     expect(screen.getByText("1 visit")).toBeOnTheScreen();
+  });
+
+  it("shows the latest visit's photo once, at the top, and not in its row", async () => {
+    const picked = new File(Paths.cache, "one.heic");
+    void picked.write("one");
+    saveVisit({ place: cafe, score: 9, photos: [picked.uri] });
+    await open("/");
+    expect(await screen.findAllByText("Test Café")).toHaveLength(2);
+    const pictures = screen.root!.queryAll(({ type }) => type === "Image", { includeSelf: false });
+    expect(pictures).toHaveLength(1);
   });
 
   it("still ranks places, each once, under Best", async () => {
@@ -444,8 +455,8 @@ describe("the diary", () => {
     saveVisit({ place: cafe, score: 8, visitedOn: "2020-01-02" });
     await open("/");
     await press("Best");
-    expect(texts(/^Test/)).toEqual(["Test Café", "Test Pub"]);
-    expect(screen.getByText("Coffee, 2 January 2020")).toBeOnTheScreen();
+    expect(texts(/^Test/)).toEqual(["Test Café", "Test Café", "Test Pub"]);
+    expect(screen.getAllByText("Coffee, 2 January 2020")).toHaveLength(2);
   });
 
   it("shows a month, the visits of a day, and never goes past either end", async () => {

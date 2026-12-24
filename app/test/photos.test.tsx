@@ -46,7 +46,7 @@ async function addFrom(choice: "Take a photo" | "Choose from library") {
 const logAt = async (name: string) => {
   saveVisit({ place: { name, kind: "Coffee" }, score: 6, visitedOn: "2026-01-02" });
   await open("/");
-  await fireEvent.press(await screen.findByText(name));
+  await fireEvent.press((await screen.findAllByText(name))[0]!);
   await press("Log a visit");
 };
 
@@ -88,7 +88,7 @@ it("adds and removes photos of a saved visit, and deletes one only when you save
     photos: picked("one", "two").assets.map(({ uri }) => uri),
   });
   await open("/");
-  await fireEvent.press(await screen.findByText("Test Café"));
+  await fireEvent.press((await screen.findAllByText("Test Café"))[0]!);
   await press("Edit visit, Today");
   await press("Remove photo 1");
   await press("Close");
@@ -264,11 +264,13 @@ it("pictures a place with the first photo from its highest-scored visit that has
   visit(5, "worse");
   await open("/");
   await fireEvent.press(await screen.findByRole("button", { name: "Best" }));
-  await screen.findByText("Test Café");
+  expect(await screen.findAllByText("Test Café")).toHaveLength(2);
   const pictures = screen.root!.queryAll(({ type }) => type === "Image", {
     includeSelf: false,
   });
-  expect(pictures.map(({ props }) => props.source)).toEqual([{ uri: photoUri("best.heic") }]);
+  // At the top of the screen, and in its row.
+  const best = { uri: photoUri("best.heic") };
+  expect(pictures.map(({ props }) => props.source)).toEqual([best, best]);
 });
 
 it("clears files left by a visit that was never saved, and keeps the saved ones", () => {
