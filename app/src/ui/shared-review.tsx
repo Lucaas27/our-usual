@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { MessageCircle, Pencil, Trash2, X } from "lucide-react-native";
+import { ChevronDown, ChevronUp, MessageCircle, Pencil, Trash2, X } from "lucide-react-native";
 import { useState } from "react";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { type Group, nameOf, namesOf } from "../list-places";
@@ -30,15 +30,19 @@ const reactionNames: Record<Reaction, string> = {
   eyes: "Eyes",
 };
 
-/** One person's visit, or their wish to go, with what everyone said about it. */
+/** One person's visit, or their wish to go. A tap on it shows or hides what everyone said about it. */
 export function SharedReview({
   group,
   entry,
+  isOpen,
+  onToggle,
   onComment,
   onTakenOut,
 }: {
   group: Group;
   entry: SharedEntry;
+  isOpen: boolean;
+  onToggle: () => void;
   onComment: () => void;
   onTakenOut: () => void;
 }) {
@@ -66,6 +70,7 @@ export function SharedReview({
         .filter(Boolean)
         .join(", ")
     : `${isMine ? "Want" : "Wants"} to try it`;
+  const comments = entry.comments.length;
   const scoreLabel = !visit
     ? undefined
     : isMine
@@ -91,7 +96,13 @@ export function SharedReview({
     );
 
   return (
-    <View style={[styles.review, { borderColor: colours.saucer }]}>
+    // Screen readers have the button with the number of comments for this.
+    <Pressable
+      accessible={false}
+      disabled={comments === 0}
+      onPress={onToggle}
+      style={[styles.review, { borderColor: colours.saucer }]}
+    >
       <View style={styles.head}>
         <PersonLink personId={personId} label={`${name}, ${about}`}>
           <MemberFace group={group} personId={personId} size={42} />
@@ -144,6 +155,15 @@ export function SharedReview({
       ) : null}
       <Reactions group={group} entry={entry} />
       <View style={styles.actions}>
+        {comments > 0 ? (
+          <Action
+            icon={isOpen ? ChevronUp : ChevronDown}
+            text={countOf(comments, "comment")}
+            label={`${countOf(comments, "comment")} on ${isMine ? "your" : `${name}’s`} ${visit ? `visit, ${day}` : "wish to go"}`}
+            isOpen={isOpen}
+            onPress={onToggle}
+          />
+        ) : null}
         <Action
           icon={MessageCircle}
           text="Comment"
@@ -173,7 +193,7 @@ export function SharedReview({
           {problem}
         </Text>
       ) : null}
-      {entry.comments.map((comment) => (
+      {(isOpen ? entry.comments : []).map((comment) => (
         <Comment
           key={comment.id}
           group={group}
@@ -190,7 +210,7 @@ export function SharedReview({
           }
         />
       ))}
-    </View>
+    </Pressable>
   );
 }
 
@@ -199,12 +219,15 @@ function Action({
   text,
   label,
   disabled = false,
+  isOpen,
   onPress,
 }: {
   icon: typeof Pencil;
   text: string;
   label: string;
   disabled?: boolean;
+  /** For one that shows and hides something. */
+  isOpen?: boolean;
   onPress: () => void;
 }) {
   const { colours } = useTheme();
@@ -212,7 +235,7 @@ function Action({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, expanded: isOpen }}
       disabled={disabled}
       onPress={onPress}
       style={[styles.action, { opacity: disabled ? 0.5 : 1 }]}

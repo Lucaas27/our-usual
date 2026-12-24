@@ -13,7 +13,11 @@ import { Text } from "../../../../ui/text";
 
 /** A place in someone else's public list, where anyone can comment and react. */
 export default function PublicPlaceScreen() {
-  const { id, key } = useLocalSearchParams<{ id: string; key: string }>();
+  const { id, key, comments } = useLocalSearchParams<{
+    id: string;
+    key: string;
+    comments?: string;
+  }>();
   const { me, list, group, places, problem, isGone, load } = usePublicList(id);
   const { colours } = useTheme();
   const router = useRouter();
@@ -27,6 +31,7 @@ export default function PublicPlaceScreen() {
           place={place}
           problem={problem}
           onRetry={() => void load()}
+          startsOpen={comments === "open"}
         />
       ) : (
         <View style={{ flex: 1, paddingTop: insets.top + 64 }}>

@@ -82,7 +82,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 
 - add their own visits and places to try
 - review a place someone else added, starting from "I've been too", with the place already filled in
-- comment on a visit, and react to it with one tap: 😋 🔥 😂 👀
+- comment on a visit, and react to it with one tap: 😋 🔥 😂 👀. Comments stay folded away until you tap the visit.
 - see what's new from the others since they last looked.
 
 You can change or delete only your own visits and comments. A list's owner can take any visit or comment out of the list.

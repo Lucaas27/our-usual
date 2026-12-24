@@ -58,8 +58,11 @@ export default function PublicListScreen() {
             group={group}
             place={item}
             onPhoto={(shot) => setOpened({ place: item, shot })}
-            onOpen={() =>
-              router.push({ pathname: "/public/[id]/place/[key]", params: { id, key: item.key } })
+            onOpen={(comments) =>
+              router.push({
+                pathname: "/public/[id]/place/[key]",
+                params: { id, key: item.key, ...(comments && { comments }) },
+              })
             }
           />
         )}
@@ -158,7 +161,8 @@ function PublicPlace({
   group: Group;
   place: SharedPlace;
   onPhoto: (shot: Shot) => void;
-  onOpen: () => void;
+  /** With "open" for someone who tapped the comments. */
+  onOpen: (comments?: "open") => void;
 }) {
   const { colours } = useTheme();
   const comments = visits.reduce((sum, one) => sum + one.comments.length, 0);
@@ -179,7 +183,7 @@ function PublicPlace({
           style={styles.picture}
         />
         {/* Screen readers have the button below for this, and need the name as a heading. */}
-        <Pressable accessible={false} onPress={onOpen} style={{ flex: 1, gap: 3 }}>
+        <Pressable accessible={false} onPress={() => onOpen()} style={{ flex: 1, gap: 3 }}>
           <Text accessibilityRole="header" weight={600} size={18}>
             {place.name}
           </Text>
@@ -221,7 +225,7 @@ function PublicPlace({
               ? `${countOf(comments, "comment")} on ${place.name}`
               : `Comment on ${place.name}`
           }
-          onPress={onOpen}
+          onPress={() => onOpen("open")}
           style={styles.talk}
         >
           <MessageCircle size={18} color={colours.muted} />

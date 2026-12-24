@@ -50,12 +50,15 @@ export function SharedPlaceDetails({
   problem,
   onRetry,
   onTakenOut,
+  startsOpen = false,
 }: {
   group: Group;
   place: SharedPlace;
   problem?: string;
   onRetry: () => void;
   onTakenOut?: () => void;
+  /** Whether the comments show at once, for someone who came for them. */
+  startsOpen?: boolean;
 }) {
   const { colours } = useTheme();
   const router = useRouter();
@@ -67,6 +70,8 @@ export function SharedPlaceDetails({
   // Which visit the words at the bottom are about, once someone has chosen or begun to type.
   const [chosen, setChosen] = useState<string>();
   const entries = entriesOf(place);
+  // Whose comments are showing.
+  const [open, setOpen] = useState(() => (startsOpen ? entries.map(entryKey) : []));
   const usual = entries.find(({ personId }) => personId !== group.me) ?? entries[0]!;
   const target = chosen ? entries.find((entry) => entryKey(entry) === chosen) : usual;
   const { mine, other } = cupsOf(place, group.me);
@@ -82,6 +87,7 @@ export function SharedPlaceDetails({
   // What was just said would otherwise be hidden below, as if nothing had happened.
   const showWhatWasSaid = () => {
     const index = target ? entries.indexOf(target) : -1;
+    if (target) setOpen((now) => [...now, entryKey(target)]);
     setChosen(undefined);
     // Once the new words have been given their room.
     if (index >= 0) setTimeout(() => list.current?.scrollToIndex({ index, viewPosition: 1 }), 150);
@@ -100,6 +106,13 @@ export function SharedPlaceDetails({
           <SharedReview
             group={group}
             entry={item}
+            isOpen={open.includes(entryKey(item))}
+            onToggle={() => {
+              const key = entryKey(item);
+              setOpen((now) =>
+                now.includes(key) ? now.filter((one) => one !== key) : [...now, key],
+              );
+            }}
             onComment={() => {
               setChosen(entryKey(item));
               input.current?.focus();

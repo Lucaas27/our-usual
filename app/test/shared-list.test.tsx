@@ -536,6 +536,30 @@ describe("a place in the list", () => {
     expect(button("Send comment")).toBeEnabled();
   });
 
+  it("shows a visit's comments only once it's tapped, and hides them again", async () => {
+    const said = (words: string) => ({
+      note: { note: `Note ${words}` },
+      talk: { comments: [{ id: words, personId: "sam", words, at: 6 }] },
+    });
+    const [first, second] = [said("one"), said("two")];
+    entries = [
+      entry("sam", "s1", "Noodle Arch", { ...first.note, visitedOn: "2026-12-02" }, first.talk),
+      entry("sam", "s2", "Noodle Arch", { ...second.note, visitedOn: "2026-12-01" }, second.talk),
+    ];
+    await open(placeUrl("Noodle Arch"));
+    const toggle = await screen.findByRole("button", {
+      name: "1 comment on Sam’s visit, 2 Dec",
+      expanded: false,
+    });
+    expect(screen.queryByText("one")).toBeNull();
+    await fireEvent.press(screen.getByText("Note one"));
+    expect(screen.getByText("one")).toBeOnTheScreen();
+    expect(screen.queryByText("two")).toBeNull();
+    expect(toggle).toBeExpanded();
+    await fireEvent.press(toggle);
+    expect(screen.queryByText("one")).toBeNull();
+  });
+
   it("lets you delete your own comments, and the owner any", async () => {
     const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
     const comments = ["alex", "sam"].map((personId) => ({
@@ -547,6 +571,7 @@ describe("a place in the list", () => {
     list = { ...list, ownerId: "sam" };
     entries = [entry("sam", "s1", "Noodle Arch", {}, { comments })];
     await open(placeUrl("Noodle Arch"));
+    await press(/^2 comments on/);
     expect(await screen.findByLabelText("Sam, 2 hours ago, From sam")).toBeOnTheScreen();
     expect(button("Delete your comment, From alex")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: /^Delete Sam’s/ })).toBeNull();
@@ -617,6 +642,7 @@ describe("a place in the list", () => {
       ),
     ];
     await open(placeUrl("Noodle Arch"));
+    await press(/^1 comment on/);
     expect(await screen.findByText(words)).toBeOnTheScreen();
     expect(screen.queryByRole("link")).toBeNull();
   });

@@ -467,6 +467,7 @@ it("names people from outside in the list's own screens", async () => {
     });
   answers["PUT /lists/us/seen"] = done;
   await open("/list/us/place/place:id%20Corner%20Cup");
+  await press(/^1 comment on/);
   expect(await screen.findByLabelText(/^Eve, .*Try the bun/)).toBeOnTheScreen();
   expect(await button("Delete Eve’s comment, Try the bun")).toBeOnTheScreen();
   const faces = screen.getAllByTestId("member-photo", { includeHiddenElements: true });
