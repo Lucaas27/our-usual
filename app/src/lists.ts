@@ -34,7 +34,7 @@ type Lists = { lists: SharedList[]; invitations: Invitation[] };
 export const reactions = { yum: "😋", fire: "🔥", laugh: "😂", eyes: "👀" } as const;
 export type Reaction = keyof typeof reactions;
 
-/** Something in a list, as its author shares it. It never has a note, a price or who was there. */
+/** Something in a list, as its author shares it. It never has a price or who was there. */
 export type SharedEntry = {
   id: string;
   personId: string;
@@ -42,7 +42,8 @@ export type SharedEntry = {
   addedAt: number;
   place: Omit<SavedPlace, "id" | "createdAt">;
   /** Missing for a place to try. */
-  visit?: Pick<SavedVisit, "visitedOn" | "score" | "wouldGoBack" | "dishes" | "photos">;
+  /** Missing for a place to try. Its note is there only if its author shares it. */
+  visit?: Pick<SavedVisit, "visitedOn" | "score" | "wouldGoBack" | "dishes" | "photos" | "note">;
   comments: { id: string; personId: string; words: string; at: number }[];
   reactions: { personId: string; reaction: Reaction; at: number }[];
 };
@@ -285,8 +286,8 @@ function entryFrom({ body, kind, ...raw }: RawEntry): SharedEntry | undefined {
   if (kind === "want") return entry;
   const visit = { ...body, id: raw.id, placeId: "shared", people: [], createdAt: "shared" };
   if (kind !== "visit" || !isVisit(visit)) return undefined;
-  const { visitedOn, score, wouldGoBack, dishes, photos } = visit;
-  return { ...entry, visit: { visitedOn, score, wouldGoBack, dishes, photos } };
+  const { visitedOn, score, wouldGoBack, dishes, photos, note } = visit;
+  return { ...entry, visit: { visitedOn, score, wouldGoBack, dishes, photos, note } };
 }
 
 function listsFrom(answer: unknown): Lists {

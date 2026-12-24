@@ -84,7 +84,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 
 You can change or delete only your own visits and comments. A list's owner can take any visit or comment out of the list.
 
-**What others see:** the place, score, date, dishes, photos, and whether you'd go back. **Never** your note, what you paid or who you were with. They stay in your diary.
+**What others see:** the place, score, date, dishes, photos, and whether you'd go back. **Never** what you paid or who you were with. A visit's note is private too, unless you switch on **Share this note** for that visit. The switch shows once the visit has a note and is in a list.
 
 **Someone's profile:** tap a person to see their name, photo and the lists you're allowed to see. You can open the profile of anyone you share a list with, or whose public list you're looking at. The profile gets its own new look in a later version.
 
@@ -184,7 +184,7 @@ Change any of these by number.
 3. **"Would you go back?" is separate from the score.**
 4. **A visit can be in several lists, or in none.** It always stays in your diary. Changed on 24 December 2026: one list each would mean logging a meal twice to share it with two groups.
 5. **Everything is private until you share it,** one visit at a time.
-6. **Nobody else ever sees notes, prices or who you were with.** Notes are written to yourself. Comments are for the others.
+6. **Nobody else ever sees prices or who you were with, and a note only if you share it.** Notes start private, because they are written to yourself. Changed on 24 December 2026: the owner found that a list without notes leaves out what someone thought.
 7. **Up to 10 people can take part in a list.** On a public list, everyone else can only look. That avoids strangers' comments.
 8. **An account is optional but offered first.** It is what brings everything back on a new phone. Apple also expects an app that works without an account not to demand one.
 9. **Sign in with Apple or Google.** No passwords to handle. The owner asked for Google on 24 December 2026.

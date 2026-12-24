@@ -379,6 +379,7 @@ describe("a place in the list", () => {
         dishes: ["Miso", "Tea"],
         wouldGoBack: true,
         photos: ["p.jpg"],
+        note: "Ask for the counter",
       }),
       entry("sam", "s2", "Noodle Arch", { visitedOn: "2026-11-02", score: 7, wouldGoBack: false }),
     ];
@@ -386,6 +387,7 @@ describe("a place in the list", () => {
     expect(await screen.findByText("Today, Ramen")).toBeOnTheScreen();
     expect(screen.getByText(/^1 Dec.*, Miso, Tea, would go back$/)).toBeOnTheScreen();
     expect(screen.getByText(/^2 Nov.*, wouldn’t go back$/)).toBeOnTheScreen();
+    expect(screen.getByText("Ask for the counter")).toBeOnTheScreen();
     expect(screen.getByRole("image", { name: "Photo 1 from Sam’s visit" })).toBeOnTheScreen();
     // Both of Sam's visits count, as one score.
     expect(screen.getByLabelText("Sam’s score, 7.5 out of 10")).toBeOnTheScreen();

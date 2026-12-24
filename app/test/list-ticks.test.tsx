@@ -1,5 +1,6 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import * as Apple from "expo-apple-authentication";
+import { router } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
 import { Alert } from "react-native";
 import { signIn } from "../src/account";
@@ -113,7 +114,7 @@ describe("a visit", () => {
     // Someone who was only asked isn't in it yet.
     expect(box(/^Us, With Sam$/)).not.toBeChecked();
     expect(box(/^Flat whites, Only you$/)).not.toBeChecked();
-    expect(screen.getByText(/Never your note, the price or who was there/)).toBeOnTheScreen();
+    expect(screen.getByText(/Never the price or who was there/)).toBeOnTheScreen();
     await press("Save visit");
     expect(savedVisits().map(({ lists: ids }) => ids)).toEqual([[], []]);
   });
@@ -128,6 +129,46 @@ describe("a visit", () => {
     expect(box(/^Us/)).toBeChecked();
     await press("Save visit");
     expect(savedVisits().map(({ lists: ids }) => ids)).toEqual([[], ["us"]]);
+  });
+
+  it("shares the note only when it is switched on, and stops when it leaves its lists", async () => {
+    await signedIn();
+    await openNew();
+    const share = () => screen.queryByRole("switch", { name: "Share this note" });
+    await fireEvent.changeText(screen.getByLabelText("Note for future me"), "Sit by the window");
+    expect(share()).toBeNull();
+    await fireEvent.press(box(/^Us/));
+    expect(share()).not.toBeChecked();
+    expect(screen.getByText("Only you can read it")).toBeOnTheScreen();
+    await fireEvent(share()!, "valueChange", true);
+    expect(screen.getByText("People in these lists can read it")).toBeOnTheScreen();
+    await press("Save visit");
+    const { id } = savedVisits()[1]!;
+    const isShared = () => savedVisits()[1]!.noteShared ?? false;
+    expect(isShared()).toBe(true);
+
+    await act(async () => router.push(`/visit/${id}`));
+    expect(share()).toBeChecked();
+    await press("Save changes");
+    expect(isShared()).toBe(true);
+
+    await act(async () => router.push(`/visit/${id}`));
+    await fireEvent.press(box(/^Us/));
+    expect(share()).toBeNull();
+    await press("Save changes");
+    expect(isShared()).toBe(false);
+  });
+
+  it("keeps a note private unless someone says otherwise", async () => {
+    await signedIn();
+    await openNew();
+    await fireEvent.press(box(/^Us/));
+    // Without a note there is nothing to share.
+    expect(screen.queryByRole("switch")).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText("Note for future me"), "Too loud");
+    await press("Save visit");
+    expect(savedVisits()[1]).toMatchObject({ note: "Too loud", lists: ["us"] });
+    expect(savedVisits()[1]!.noteShared).toBeUndefined();
   });
 
   it("doesn't go in a list that went while the form was open", async () => {

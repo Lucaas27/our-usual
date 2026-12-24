@@ -42,6 +42,8 @@ export function useVisitDraft(visit?: Visit, { fromList }: { fromList?: string }
   const [visitedOn, setVisitedOn] = useState(visit?.visitedOn);
   const [people, setPeople] = useState(visit?.people ?? []);
   const [note, setNote] = useState(visit?.note ?? "");
+  /** Undefined until the switch is touched, so that a change made on another phone stays. */
+  const [shareNote, setShareNote] = useState<boolean>();
   const photos = useDraftPhotos(visit?.photos.map(photoUri));
   const lists = useListTicks(visit?.lists, fromList);
 
@@ -66,6 +68,8 @@ export function useVisitDraft(visit?: Visit, { fromList }: { fromList?: string }
     setPeople,
     note,
     setNote,
+    noteShared: shareNote ?? visit?.noteShared ?? false,
+    setShareNote,
     photos,
     lists,
     /** What to do before this can be saved. */
@@ -85,6 +89,8 @@ export function useVisitDraft(visit?: Visit, { fromList }: { fromList?: string }
       visitedOn,
       people,
       note,
+      // In no list, it is shared with nobody, and must be switched on again for the next one.
+      noteShared: lists.ticked.length > 0 ? shareNote : false,
     },
   };
 }
@@ -380,7 +386,15 @@ export function VisitForm({
               style={[styles.writing, { color: colours.ink }]}
             />
           </View>
-          <ListTicks of="visit" {...draft.lists} />
+          <ListTicks
+            of="visit"
+            {...draft.lists}
+            note={
+              draft.note.trim() === ""
+                ? undefined
+                : { isShared: draft.noteShared, onShare: draft.setShareNote }
+            }
+          />
           {children}
         </View>
       </ScrollView>

@@ -27,6 +27,8 @@ export type Visit = {
   people: string[];
   pricePence?: number;
   note?: string;
+  /** Whether people in its lists may read the note. */
+  noteShared: boolean;
   /** File names, in the order they were added. */
   photos: string[];
   /** The IDs of the lists it is in, even any that this person can no longer open. */
@@ -62,11 +64,16 @@ export type Entry = { visit: Visit; place: Place };
 /** Somewhere you want to try. A place is either this or a `Place` with visits, never both. */
 export type Want = OnList & { note?: string; lists: string[] };
 
-type VisitDetails = Omit<Visit, "id" | "visitedOn" | "photos" | "dishes" | "people" | "lists"> & {
+type VisitDetails = Omit<
+  Visit,
+  "id" | "visitedOn" | "photos" | "dishes" | "people" | "lists" | "noteShared"
+> & {
   /** Today, unless it says otherwise. */
   visitedOn?: string;
   dishes?: string[];
   people?: string[];
+  /** Left out, it stays as it was, and a new visit keeps its note private. */
+  noteShared?: boolean;
 };
 
 export type NewVisit = VisitDetails & {
@@ -121,6 +128,7 @@ type Row = PlaceColumns & {
   would_go_back: number | null;
   price_pence: number | null;
   note: string | null;
+  note_shared: number;
   lists: string;
 };
 
@@ -133,6 +141,7 @@ const toVisit = (row: Row, extras: Extras): Visit => ({
   wouldGoBack: row.would_go_back === null ? undefined : row.would_go_back === 1,
   pricePence: row.price_pence ?? undefined,
   note: row.note ?? undefined,
+  noteShared: row.note_shared === 1,
   lists: toLists(row.lists),
   ...extras,
 });
@@ -404,9 +413,9 @@ export function changeVisit(id: string, visit: ChangedVisit) {
       db.runSync(
         `UPDATE visits
          SET visited_on = ?, score = ?, would_go_back = ?, price_pence = ?, note = ?,
-           lists = ?, changed_at = ?
+           note_shared = ?, lists = ?, changed_at = ?
          WHERE id = ?`,
-        [...visitValues(visit), fromLists(lists), noteChange("visit", id), id],
+        [...visitValues(visit, before.noteShared), fromLists(lists), noteChange("visit", id), id],
       );
       for (const table of ["dishes", "companions", "photos"]) {
         db.runSync(`DELETE FROM ${table} WHERE visit_id = ?`, [id]);
@@ -421,12 +430,14 @@ export function changeVisit(id: string, visit: ChangedVisit) {
   reloadPlaces();
 }
 
-const visitValues = (visit: VisitDetails) => [
+const visitValues = (visit: VisitDetails, wasShared = false) => [
   visit.visitedOn ?? today(),
   Math.round(visit.score * 10) / 10,
   visit.wouldGoBack === undefined ? null : Number(visit.wouldGoBack),
   visit.pricePence ?? null,
   visit.note?.trim() || null,
+  // Without a note there is nothing to share, and the next one starts private.
+  Number(Boolean(visit.note?.trim()) && (visit.noteShared ?? wasShared)),
 ];
 
 function insertExtras(visitId: string, { dishes, people }: VisitDetails, files: string[]) {
@@ -466,9 +477,9 @@ function insertVisit(visit: NewVisit, files: string[]) {
     }
     takeOffWants(placeId);
     db.runSync(
-      `INSERT INTO visits (id, place_id, visited_on, score, would_go_back, price_pence, note, lists,
-          changed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO visits (id, place_id, visited_on, score, would_go_back, price_pence, note,
+          note_shared, lists, changed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         visitId,
         placeId,

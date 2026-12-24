@@ -20,6 +20,8 @@ export type SavedVisit = {
   wouldGoBack?: boolean;
   pricePence?: number;
   note?: string;
+  /** Whether people in its lists may read the note. Missing means no. */
+  noteShared?: boolean;
   dishes: string[];
   people: string[];
   photos: string[];
@@ -75,6 +77,7 @@ export function readRecords() {
         would_go_back: number | null;
         price_pence: number | null;
         note: string | null;
+        note_shared: number;
         lists: string;
         created_at: string;
       }>("SELECT * FROM visits ORDER BY rowid")
@@ -86,6 +89,7 @@ export function readRecords() {
         wouldGoBack: row.would_go_back === null ? undefined : row.would_go_back === 1,
         pricePence: row.price_pence ?? undefined,
         note: row.note ?? undefined,
+        noteShared: row.note_shared === 1 || undefined,
         dishes: dishes(row.id),
         people: people(row.id),
         photos: photos(row.id),
@@ -159,9 +163,9 @@ export function insertRecord(
 ) {
   db.runSync(
     `INSERT INTO visits
-       (id, place_id, visited_on, score, would_go_back, price_pence, note, lists, created_at,
-        changed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, place_id, visited_on, score, would_go_back, price_pence, note, note_shared, lists,
+        created_at, changed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       visit.id,
       placeId,
@@ -170,6 +174,7 @@ export function insertRecord(
       visit.wouldGoBack === undefined ? null : Number(visit.wouldGoBack),
       visit.pricePence ?? null,
       visit.note ?? null,
+      Number(visit.noteShared ?? false),
       fromLists(visit.lists),
       visit.createdAt,
       changedAt,
@@ -235,6 +240,7 @@ export const isVisit = (value: unknown): value is SavedVisit =>
   (value.pricePence === undefined ||
     (Number.isInteger(value.pricePence) && isBetween(value.pricePence, 0, 1e9))) &&
   isMissingOr(value.note, isText) &&
+  (value.noteShared === undefined || typeof value.noteShared === "boolean") &&
   isListOf(value.dishes, isText) &&
   isListOf(value.people, isText) &&
   isListOf(value.photos, isPhotoName) &&

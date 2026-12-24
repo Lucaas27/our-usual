@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, Switch, View } from "react-native";
 import { AccountProblem, useProfile } from "../account";
 import { refreshLists, type SharedList, useLists } from "../lists";
 import { listed } from "../places";
@@ -31,7 +31,7 @@ export function useListTicks(before: string[] = [], alsoTicked?: string) {
 
 const whatOthersSee = {
   visit:
-    "People in a list see the place, score, date, dishes, photos and whether you’d go back. Never your note, the price or who was there.",
+    "People in a list see the place, score, date, dishes, photos and whether you’d go back. Never the price or who was there.",
   want: "People in a list see the place. Never your note.",
 };
 
@@ -40,10 +40,13 @@ export function ListTicks({
   of,
   ticked,
   onTick,
+  note,
 }: {
   of: keyof typeof whatOthersSee;
   ticked: string[];
   onTick: (listId: string, isOn: boolean) => void;
+  /** For a visit with a note: whether the people in its lists may read it. */
+  note?: { isShared: boolean; onShare: (isShared: boolean) => void };
 }) {
   const { colours } = useTheme();
   const me = useProfile()?.id;
@@ -90,6 +93,25 @@ export function ListTicks({
           );
         })}
       </View>
+      {note && lists.some(({ id }) => ticked.includes(id)) ? (
+        <View style={styles.list}>
+          <View style={{ flex: 1, gap: 1 }}>
+            <Text weight={600} size={17}>
+              Share this note
+            </Text>
+            <Text size={14} colour={colours.muted}>
+              {note.isShared ? "People in these lists can read it" : "Only you can read it"}
+            </Text>
+          </View>
+          <Switch
+            accessibilityLabel="Share this note"
+            accessibilityHint="Lets people in these lists read it"
+            value={note.isShared}
+            onValueChange={note.onShare}
+            trackColor={{ true: colours.accent }}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }

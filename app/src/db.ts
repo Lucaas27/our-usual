@@ -96,6 +96,11 @@ const migrations = [
   // Before the step above, this phone passed over the lists of anything another phone had put in one.
   // Asking for everything once more brings them, or the next change here would take them away.
   `UPDATE account_here SET seen = 0;`,
+  // Whether people in the visit's lists may read its note. Everything is asked for again, for the
+  // same reason as above.
+  `ALTER TABLE visits ADD COLUMN note_shared INTEGER NOT NULL DEFAULT 0
+    CHECK (note_shared IN (0, 1));
+  UPDATE account_here SET seen = 0;`,
 ];
 
 /** The server takes no visit or place to try that names more. */

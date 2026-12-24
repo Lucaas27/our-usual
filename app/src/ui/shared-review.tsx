@@ -112,6 +112,7 @@ export function SharedReview({
           />
         )}
       </View>
+      {visit?.note ? <Text>{visit.note}</Text> : null}
       {visit && visit.photos.length > 0 ? (
         <View style={styles.photos}>
           {visit.photos.map((photo, index) => (

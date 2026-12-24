@@ -136,7 +136,7 @@ function settleIn(personId: string) {
     if (here) {
       // Whoever was here before ticked these. The next person may be in the same lists, and would
       // share things there without choosing to.
-      db.runSync("UPDATE visits SET lists = '[]'");
+      db.runSync("UPDATE visits SET lists = '[]', note_shared = 0");
       db.runSync("UPDATE wants SET lists = '[]'");
       // What was sent to the last account must be sent again to this one.
       db.runSync(
