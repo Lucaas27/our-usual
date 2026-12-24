@@ -76,7 +76,7 @@ The server keeps lists and who is in them. The app shows them to people with an 
 
 `mayOpen` in `server/src/lists.ts` is the one rule for who can open a list.
 
-Everyone else finds public lists by town, in `app/src/app/public/`. The towns come with the app, in `app/src/towns.json`. The server's part is `server/src/public-lists.ts`, where `isShown` is the one rule for what they see: the owner's visits, and those of anyone who agreed. The phone never keeps these lists, so one that is made private is gone at once.
+Everyone else finds public lists by town, in `app/src/app/public/`. The towns come with the app, in `app/src/towns.json`. The server's part is `server/src/public-lists.ts`, where `isShown` is the one rule for what they see: the owner's visits, those of anyone who agreed, and what was said about them while the list was public. They can comment and react too, through the same addresses as the people in the list (`server/src/list-talk.ts`). The phone never keeps these lists, so one that is made private is gone at once.
 
 ## Deleting an account
 

@@ -2,21 +2,29 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { inList } from "./list-entries.ts";
 import { mayOpen } from "./lists.ts";
+import { shownVisits } from "./public-lists.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
 const longestComment = 500;
 const mostComments = 200;
+/** About one visit, from someone who isn't in the list, so that nobody can fill it up alone. */
+const mostFromGuest = 20;
 const reactions = new Set(["yum", "fire", "laugh", "eyes"]);
 
+const isIn = `EXISTS (SELECT 1 FROM list_people WHERE list_id = ?2 AND person_id = ?1
+	AND joined_at IS NOT NULL)`;
+
 /**
- * The visit ?4 of person ?3 in list ?2, if person ?1 is in that list. Looking is not enough:
- * anyone can look at a public list.
+ * The visit ?4 of person ?3 in list ?2, if person ?1 may say something about it: they are in that
+ * list, or it is public and the visit is one that everyone sees. The last column says whether
+ * everyone can then read what they say.
  */
-const entryToTalkAbout = `SELECT lists.id, entry.person_id, entry.entry_id, ?1 ${inList}
-	AND entry.person_id = ?3 AND entry.entry_id = ?4
-	AND EXISTS (SELECT 1 FROM list_people WHERE list_id = lists.id AND person_id = ?1
-		AND joined_at IS NOT NULL)`;
+const entryToTalkAbout = `SELECT lists.id, entry.person_id, entry.entry_id, ?1,
+		lists.audience = 'public' ${inList}
+		AND entry.person_id = ?3 AND entry.entry_id = ?4 AND ${isIn}
+	UNION SELECT lists.id, entry.person_id, entry.entry_id, ?1, 1 ${shownVisits}
+		AND lists.id = ?2 AND entry.person_id = ?3 AND entry.entry_id = ?4`;
 
 export const listTalk = new Hono<SignedIn>();
 listTalk.use(noStore);
@@ -32,10 +40,12 @@ listTalk.put(`${entryPath}/comments/:comment`, bodyLimit({ maxSize: 8 * 1024 }),
 	}
 	const bound = [c.get("personId"), list, person, entry];
 	const { meta } = await c.env.DB.prepare(
-		`INSERT INTO list_comments (list_id, person_id, entry_id, author_id, id, words)
+		`INSERT INTO list_comments (list_id, person_id, entry_id, author_id, public, id, words)
 		SELECT found.*, ?5, ?6 FROM (${entryToTalkAbout}) AS found
 		WHERE (SELECT count(*) FROM list_comments
 			WHERE list_id = ?2 AND person_id = ?3 AND entry_id = ?4) < ${mostComments}
+			AND (${isIn} OR (SELECT count(*) FROM list_comments WHERE list_id = ?2 AND person_id = ?3
+				AND entry_id = ?4 AND author_id = ?1) < ${mostFromGuest})
 		ON CONFLICT (id) DO NOTHING`,
 	)
 		.bind(...bound, comment, words)
@@ -74,7 +84,7 @@ listTalk.put(`${entryPath}/reactions/:reaction`, async (c) => {
 	const [found] = await c.env.DB.batch([
 		c.env.DB.prepare(entryToTalkAbout).bind(...bound),
 		c.env.DB.prepare(
-			`INSERT INTO list_reactions (list_id, person_id, entry_id, author_id, reaction)
+			`INSERT INTO list_reactions (list_id, person_id, entry_id, author_id, public, reaction)
 			SELECT found.*, ?5 FROM (${entryToTalkAbout}) AS found WHERE true ON CONFLICT DO NOTHING`,
 		).bind(...bound, reaction),
 	]);

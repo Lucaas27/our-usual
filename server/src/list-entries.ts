@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { hashOf } from "./keys.ts";
 import { mayOpen } from "./lists.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
@@ -31,29 +32,51 @@ type Row = {
 	now: number;
 };
 
-// What was said about the entry in the outer query, oldest first.
-const comments = `(SELECT json_group_array(json_object(
+/**
+ * What was said about the entry in the outer query, oldest first. `which` can leave out some of what
+ * is in `talk`.
+ */
+export const saidAbout = (which = "") => `(SELECT json_group_array(json_object(
 		'id', id, 'personId', author_id, 'words', words, 'at', created_at) ORDER BY created_at, rowid)
-	FROM list_comments WHERE list_id = entry.list_id AND person_id = entry.person_id
-		AND entry_id = entry.entry_id)`;
-const reactions = `(SELECT json_group_array(json_object(
+	FROM list_comments AS talk WHERE list_id = entry.list_id AND person_id = entry.person_id
+		AND entry_id = entry.entry_id ${which}) AS comments,
+	(SELECT json_group_array(json_object(
 		'personId', author_id, 'reaction', reaction, 'at', created_at) ORDER BY created_at, author_id)
-	FROM list_reactions WHERE list_id = entry.list_id AND person_id = entry.person_id
-		AND entry_id = entry.entry_id)`;
+	FROM list_reactions AS talk WHERE list_id = entry.list_id AND person_id = entry.person_id
+		AND entry_id = entry.entry_id ${which}) AS reactions`;
+
+/** Everything said in any list, about any entry. */
+export const allTalk = `(SELECT list_id, person_id, entry_id, author_id, public FROM list_comments
+	UNION ALL SELECT list_id, person_id, entry_id, author_id, public FROM list_reactions)`;
+
+export type Speaker = { id: string; name: string | null; photo: string | null };
+/** People who said something in a public list without being in it, for the phone to name. */
+export const guestsFrom = (rows: Array<Speaker>) =>
+	Promise.all(
+		rows.map(async ({ id, name, photo }) => ({ id, name, photo: photo && (await hashOf(photo)) })),
+	);
 
 listEntries.get("/lists/:list/entries", async (c) => {
 	const [afterPerson = "", afterId = ""] = [c.req.query("person"), c.req.query("after")];
 	const bound = [c.get("personId"), c.req.param("list")];
-	const [list, entries] = await c.env.DB.batch<Row>([
+	const [list, entries, guests] = await c.env.DB.batch<Row & Speaker>([
 		c.env.DB.prepare(`SELECT unixepoch() AS now FROM lists WHERE id = ?2 AND ${mayOpen}`).bind(
 			...bound,
 		),
 		c.env.DB.prepare(
 			`SELECT diary.person_id, diary.id, diary.kind, entry.added_at, diary.body,
-				${comments} AS comments, ${reactions} AS reactions ${inList}
+				${saidAbout()} ${inList}
 				AND (entry.person_id, entry.entry_id) > (?3, ?4)
 			ORDER BY entry.person_id, entry.entry_id LIMIT ${page}`,
 		).bind(...bound, afterPerson, afterId),
+		// Their photos can be seen only for as long as the list is public.
+		c.env.DB.prepare(
+			`SELECT people.id, people.name, iif(lists.audience = 'public', people.photo, NULL) AS photo
+			FROM lists JOIN people ON people.id IN (
+				SELECT author_id FROM ${allTalk} AS talk WHERE talk.list_id = lists.id)
+			WHERE lists.id = ?2 AND ${mayOpen} AND NOT EXISTS (SELECT 1 FROM list_people
+				WHERE list_id = lists.id AND person_id = people.id AND joined_at IS NOT NULL)`,
+		).bind(...bound),
 	]);
 	const now = list?.results[0]?.now;
 	if (now === undefined) {
@@ -70,6 +93,7 @@ listEntries.get("/lists/:list/entries", async (c) => {
 			comments: readRows(talk.comments),
 			reactions: readRows(talk.reactions),
 		})),
+		guests: await guestsFrom(guests?.results ?? []),
 		more: rows.length === page,
 		// A second early, because more could still be added within this one.
 		asOf: now - 1,
@@ -140,7 +164,7 @@ listEntries.get("/lists/:list/people/:person/visits/:visit/photos/:photo", async
 });
 
 /** Rows that our own query put into JSON. */
-function readRows(text: string) {
+export function readRows(text: string) {
 	const rows: unknown = JSON.parse(text);
 	return rows;
 }

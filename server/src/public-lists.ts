@@ -1,11 +1,13 @@
 import { Hono } from "hono";
 import { hashOf } from "./keys.ts";
-import { forOthers, photoKeyOf } from "./list-entries.ts";
+import { allTalk, forOthers, guestsFrom, photoKeyOf, readRows, saidAbout } from "./list-entries.ts";
+import type { Speaker } from "./list-entries.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
-// Public lists, for people who aren't in them. They only look, and see less than those who are in:
-// no comments, reactions or places to try, and nothing from anyone who hasn't agreed to be shown.
+// Public lists, for people who aren't in them. They can look, comment and react, but not add a visit.
+// They see less than those who are in: no places to try, nothing said before the list was public, and
+// nothing from anyone in it who hasn't agreed to be shown.
 
 const mostLists = 50;
 const mostPhotos = 4;
@@ -22,11 +24,26 @@ const isShown = `lists.audience = 'public' AND who.joined_at IS NOT NULL
  * The visits that anyone may see. Everything here that reads from a list must use this, as
  * everything for the people in one uses `mayOpen`.
  */
-const shownVisits = `FROM lists
+export const shownVisits = `FROM lists
 	JOIN list_people AS who ON who.list_id = lists.id
 	JOIN list_entries AS entry ON entry.list_id = lists.id AND entry.person_id = who.person_id
 	JOIN diary ON diary.person_id = entry.person_id AND diary.id = entry.entry_id
 	WHERE ${isShown} AND entry.taken_out = 0 AND diary.kind = 'visit' AND diary.body IS NOT NULL`;
+
+/**
+ * Whether person ?1 may see what is in `talk`: it was said in public, and not by someone in the list
+ * who stays hidden. Everyone sees their own.
+ */
+const isHeard = `talk.public = 1 AND (talk.author_id = ?1 OR NOT EXISTS (
+	SELECT 1 FROM list_people AS speaker JOIN lists AS theirs ON theirs.id = speaker.list_id
+	WHERE speaker.list_id = talk.list_id AND speaker.person_id = talk.author_id
+		AND speaker.joined_at IS NOT NULL AND speaker.shown IS NOT 1
+		AND speaker.person_id <> theirs.owner_id))`;
+
+/** Everyone whose words or reactions person ?1 can see in the public list ?2. */
+const speakers = `SELECT talk.author_id FROM ${allTalk} AS talk
+	WHERE talk.list_id = ?2 AND ${isHeard} AND (talk.person_id, talk.entry_id) IN (
+		SELECT entry.person_id, entry.entry_id ${shownVisits} AND lists.id = ?2)`;
 
 export const publicLists = new Hono<SignedIn>();
 publicLists.use("/public/*", noStore, signedIn);
@@ -122,11 +139,14 @@ publicLists.get("/public/people/:person", async (c) => {
 	});
 });
 
-/** One public list, with the people in it who agreed to be shown and their visits. */
+/** One public list: the people in it who agreed to be shown, their visits, and what was said. */
 publicLists.get("/public/lists/:list", async (c) => {
 	const id = c.req.param("list");
 	const [afterPerson = "", afterId = ""] = [c.req.query("person"), c.req.query("after")];
-	const [people, visits] = await c.env.DB.batch<Record<string, string | number | null>>([
+	const me = c.get("personId");
+	const [people, visits, guests] = await c.env.DB.batch<
+		Record<string, string | number | null> & Speaker
+	>([
 		c.env.DB.prepare(
 			`SELECT lists.name AS list, lists.owner_id, people.id, people.name, people.photo, unixepoch() AS now
 			FROM lists JOIN list_people AS who ON who.list_id = lists.id
@@ -134,10 +154,15 @@ publicLists.get("/public/lists/:list", async (c) => {
 			ORDER BY people.id <> lists.owner_id, who.joined_at, people.id`,
 		).bind(id),
 		c.env.DB.prepare(
-			`SELECT diary.person_id, diary.id, entry.added_at, diary.body ${shownVisits}
-				AND lists.id = ?1 AND (entry.person_id, entry.entry_id) > (?2, ?3)
+			`SELECT diary.person_id, diary.id, entry.added_at, diary.body, ${saidAbout(`AND ${isHeard}`)}
+			${shownVisits} AND lists.id = ?2 AND (entry.person_id, entry.entry_id) > (?3, ?4)
 			ORDER BY entry.person_id, entry.entry_id LIMIT ${page}`,
-		).bind(id, afterPerson, afterId),
+		).bind(me, id, afterPerson, afterId),
+		c.env.DB.prepare(
+			`SELECT id, name, photo FROM people WHERE id IN (${speakers}) AND NOT EXISTS (
+				SELECT 1 FROM lists JOIN list_people AS who ON who.list_id = lists.id
+				WHERE ${isShown} AND lists.id = ?2 AND who.person_id = people.id)`,
+		).bind(me, id),
 	]);
 	// The owner is always shown, so nobody means that there is no such public list.
 	const first = people?.results[0];
@@ -163,9 +188,10 @@ publicLists.get("/public/lists/:list", async (c) => {
 			kind: "visit",
 			addedAt: row.added_at,
 			body: forOthers(String(row.body)),
-			comments: [],
-			reactions: [],
+			comments: readRows(String(row.comments)),
+			reactions: readRows(String(row.reactions)),
 		})),
+		guests: await guestsFrom(guests?.results ?? []),
 		more: rows.length === page,
 		asOf: first.now,
 	});
@@ -173,10 +199,11 @@ publicLists.get("/public/lists/:list", async (c) => {
 
 publicLists.get("/public/lists/:list/people/:person/photo", async (c) => {
 	const photo = await c.env.DB.prepare(
-		`SELECT people.photo FROM lists JOIN list_people AS who ON who.list_id = lists.id
-		JOIN people ON people.id = who.person_id WHERE ${isShown} AND lists.id = ? AND people.id = ?`,
+		`SELECT photo FROM people WHERE id = ?3 AND (id IN (${speakers}) OR EXISTS (
+			SELECT 1 FROM lists JOIN list_people AS who ON who.list_id = lists.id
+			WHERE ${isShown} AND lists.id = ?2 AND who.person_id = ?3))`,
 	)
-		.bind(c.req.param("list"), c.req.param("person"))
+		.bind(c.get("personId"), c.req.param("list"), c.req.param("person"))
 		.first<string>("photo");
 	const file = photo && (await c.env.PHOTOS.get(photo));
 	return file ? c.body(file.body, 200, jpeg) : c.json(noPhoto, 404);
@@ -212,10 +239,4 @@ function nearFrom({ latitude, longitude, km }: Record<string, string | undefined
 	const tall = reach / kmInADegree;
 	const wide = tall / Math.cos((lat * Math.PI) / 180);
 	return { south: lat - tall, north: lat + tall, west: lon - wide, east: lon + wide };
-}
-
-/** Rows that our own query put into JSON. */
-function readRows(text: string) {
-	const rows: unknown = JSON.parse(text);
-	return rows;
 }
