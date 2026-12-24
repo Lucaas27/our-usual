@@ -116,7 +116,7 @@ export default function DiaryScreen() {
 }
 
 type Row =
-  | { type: "entry"; entry: Entry; isLead: boolean }
+  | { type: "entry"; entry: Entry }
   | { type: "place"; place: Place }
   | { type: "want"; want: Want };
 
@@ -126,11 +126,11 @@ const idOf = (row: Row) =>
 /** Visits by month. The newest is the one at the top of the screen too. */
 function byMonth(entries: Entry[]) {
   const months = new Map<string, { count: number; data: Row[] }>();
-  entries.forEach((entry, index) => {
+  entries.forEach((entry) => {
     const key = entry.visit.visitedOn.slice(0, 7);
     const month = months.get(key) ?? { count: 0, data: [] };
     month.count += 1;
-    month.data.push({ type: "entry", entry, isLead: index === 0 });
+    month.data.push({ type: "entry", entry });
     months.set(key, month);
   });
   return [...months].map(([key, month], index) => ({
@@ -202,7 +202,7 @@ function Diary({
         }
         renderItem={({ item }) =>
           item.type === "entry" ? (
-            <EntryRow entry={item.entry} isLead={item.isLead} />
+            <EntryRow entry={item.entry} />
           ) : (
             <View style={{ paddingHorizontal: 20 }}>
               {item.type === "place" ? (

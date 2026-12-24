@@ -1,6 +1,13 @@
 import { Link } from "expo-router";
 import type { ReactNode } from "react";
-import { Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
+import {
+  Pressable,
+  type StyleProp,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type ViewStyle,
+} from "react-native";
 import { addressToTellApart, type Entry, toDate, today, visitLine } from "../places";
 import { onPicture, useTheme } from "../theme";
 import { Drawing } from "./drawing";
@@ -9,22 +16,20 @@ import { Rim } from "./rim";
 import { ScoreCup } from "./score-cup";
 import { Text } from "./text";
 
-/** One visit in the diary: a wide photo that ends in a saucer's rim, or a slim row without one. */
-export function EntryRow({
-  entry,
-  isLead = false,
-}: {
-  entry: Entry;
-  /** Its photo already fills the top of the screen, so its row is a slim one. */
-  isLead?: boolean;
-}) {
+/** Space at each side of a visit's card, and the same between two of them. */
+const gap = 16;
+
+/** One visit in the diary, on a card: a wide photo that ends in a saucer's rim, or a slim row. */
+export function EntryRow({ entry }: { entry: Entry }) {
   const { colours } = useTheme();
+  const { width } = useWindowDimensions();
   const { visitedOn, score, photos } = entry.visit;
+  const card = [styles.card, { backgroundColor: colours.card }];
   const [photo] = photos;
   const date = toDate(visitedOn);
-  if (!photo || isLead) {
+  if (!photo) {
     return (
-      <EntryLink entry={entry} style={[styles.row, { paddingHorizontal: 20, marginBottom: 30 }]}>
+      <EntryLink entry={entry} style={[card, styles.row, { padding: 18 }]}>
         <View style={{ width: 44 }}>
           <Text weight={600} size={26} maxFontSizeMultiplier={1.2} style={{ lineHeight: 32 }}>
             {date.getDate()}
@@ -39,9 +44,15 @@ export function EntryRow({
     );
   }
   return (
-    <EntryLink entry={entry} style={{ marginBottom: 30 }}>
+    <EntryLink entry={entry} style={card}>
       <View>
-        <Rim height={190} shaded picture={<Photo name={photo} style={{ flex: 1 }} />}>
+        <Rim
+          height={180}
+          width={width - gap * 2}
+          background={colours.card}
+          shaded
+          picture={<Photo name={photo} style={{ flex: 1 }} />}
+        >
           <View style={{ flex: 1 }} />
           <View style={styles.date}>
             <Text
@@ -58,11 +69,11 @@ export function EntryRow({
             </Text>
           </View>
         </Rim>
-        <View style={[styles.seat, { backgroundColor: colours.background }]}>
+        <View style={[styles.seat, { backgroundColor: colours.card }]}>
           <ScoreCup score={score} size={60} />
         </View>
       </View>
-      <View style={{ paddingHorizontal: 20, paddingTop: 8 }}>
+      <View style={{ paddingHorizontal: 18, paddingTop: 8, paddingBottom: 18 }}>
         <Words entry={entry} size={21} withNote />
       </View>
     </EntryLink>
@@ -139,6 +150,7 @@ function Words({
 }
 
 const styles = StyleSheet.create({
+  card: { marginHorizontal: gap, marginBottom: gap, borderRadius: 24, overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center", gap: 14 },
   picture: { width: 64, height: 64, borderRadius: 16 },
   date: {

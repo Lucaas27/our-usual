@@ -434,14 +434,14 @@ describe("the diary", () => {
     expect(screen.getByText("1 visit")).toBeOnTheScreen();
   });
 
-  it("shows the latest visit's photo once, at the top, and not in its row", async () => {
+  it("shows the latest visit's photo at the top, and in its row like any other", async () => {
     const picked = new File(Paths.cache, "one.heic");
     void picked.write("one");
     saveVisit({ place: cafe, score: 9, photos: [picked.uri] });
     await open("/");
     expect(await screen.findAllByText("Test Café")).toHaveLength(2);
     const pictures = screen.root!.queryAll(({ type }) => type === "Image", { includeSelf: false });
-    expect(pictures).toHaveLength(1);
+    expect(pictures).toHaveLength(2);
   });
 
   it("still ranks places, each once, under Best", async () => {
