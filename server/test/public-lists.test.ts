@@ -368,7 +368,7 @@ it("lets one outsider say only so much about a visit", async () => {
 	for (let n = 0; n < 20; n += 1) {
 		expect(await say(eve, n)).toBe(204);
 	}
-	expect(await say(eve, 20)).toBe(404);
+	expect(await say(eve, 20)).toBe(409);
 	expect(await say(sam, 21)).toBe(204);
 });
 
@@ -467,4 +467,49 @@ it("never reads everyone's visits or lists to answer one person", async () => {
 	expect(steps.filter((step) => step.includes("diary_by_"))).toHaveLength(2);
 	const whole = /^SCAN (?:lists|diary|entry|who|list_\w+)\b/;
 	expect(steps.filter((step) => whole.test(step))).toEqual([]);
+});
+
+it("keeps room for the people in the list when others fill it with comments", async () => {
+	const { alex, sam, eve, list } = await shared("public");
+	const add = (from: number, count: number) =>
+		env.DB.batch(
+			Array.from({ length: count }, (_, n) =>
+				env.DB.prepare(
+					`INSERT INTO list_comments (list_id, person_id, entry_id, author_id, public, id, words)
+					VALUES (?1, ?2, 'a', ?2, 1, ?3, 'Hi')`,
+				).bind(list, alex.id, `${from + n}-${list}`),
+			),
+		);
+	const say = (who: Person) =>
+		who.status(
+			"PUT",
+			`/lists/${list}/people/${alex.id}/entries/a/comments/${crypto.randomUUID()}`,
+			{
+				words: "Hi",
+			},
+		);
+	await add(0, 149);
+	expect(await say(eve)).toBe(204);
+	expect(await say(eve)).toBe(409);
+	expect(await say(sam)).toBe(204);
+	await add(200, 49);
+	expect(await say(sam)).toBe(409);
+});
+
+it("shows at most three lists of one person in a town, those with the most places", async () => {
+	const [alex, sam, eve] = [await person("Alex"), await person("Sam"), await person("Eve")];
+	const town = newTown();
+	const best = await alex.make("Best", "public");
+	await send(alex, visit("b1", best, town), visit("b2", best, town));
+	for (const n of [1, 2, 3]) {
+		await send(alex, visit(`more${n}`, await alex.make("More", "public"), town));
+	}
+	const other = await sam.make("Sam's", "public");
+	await send(sam, visit("s", other, town));
+	const { lists } = await browse(eve, town);
+	expect(lists).toHaveLength(4);
+	expect(lists[0]?.id).toBe(best);
+	expect(lists.map(({ id }) => id)).toContain(other);
+	// Their own page still shows them all.
+	expect((await (await profile(eve, alex)).json<Found>()).lists).toHaveLength(4);
 });

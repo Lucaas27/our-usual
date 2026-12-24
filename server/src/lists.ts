@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { notTooOften } from "./not-too-often.ts";
+import { notTooMuch, notTooOften } from "./not-too-often.ts";
 import { hashOf, newKey } from "./keys.ts";
 import { areApart } from "./safety.ts";
 import { noStore, signedIn } from "./signed-in.ts";
@@ -10,12 +10,16 @@ import type { SignedIn } from "./signed-in.ts";
 const longestName = 50;
 const mostPeople = 10;
 const mostLists = 100;
+/** Counting those of other people too. */
+const mostListsInAll = 200;
+const mostLinks = 20;
 const linkLasts = 14 * 24 * 60 * 60;
 
 // Someone who may not do a thing gets the same answer as for a list that doesn't exist, so that
 // trying addresses tells nobody anything.
 const noList = (c: Context) => c.json({ error: "no_list" }, 404);
 const noInvitation = (c: Context) => c.json({ error: "no_invitation" }, 404);
+const tooManyLists = (c: Context) => c.json({ error: "too_many_lists" }, 409);
 const isFull = (c: Context) => c.json({ error: "list_full" }, 409);
 
 /**
@@ -29,6 +33,10 @@ export const mayOpen = `(lists.owner_id = ?1 OR (lists.audience <> 'me' AND EXIS
 
 /** Whether the list in `lists` has room. Those who were asked count too. */
 const hasRoom = `(SELECT count(*) FROM list_people WHERE list_id = lists.id) < ${mostPeople}`;
+
+/** Whether the person in `who` can be in one more list. */
+const canJoinMore = (who: string) => `(SELECT count(*) FROM list_people AS theirs
+	WHERE theirs.person_id = ${who} AND theirs.joined_at IS NOT NULL) < ${mostListsInAll}`;
 
 /** Every list person ?1 made or is in. Starting from these keeps everyone else's from being read. */
 const mine = `(SELECT id FROM lists WHERE owner_id = ?1
@@ -54,7 +62,7 @@ const news = `coalesce((SELECT ${newIn("list_entries", "person_id", "added_at", 
 
 export const lists = new Hono<SignedIn>();
 lists.use(noStore);
-lists.use("/lists/*", signedIn);
+lists.use("/lists/*", signedIn, notTooMuch);
 lists.use("/people/*", signedIn);
 
 /** The lists this person can open, with who is in each, and those they've been asked to join. */
@@ -124,7 +132,7 @@ lists.put("/lists/:list", bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
 		c.env.DB.prepare(
 			`INSERT INTO lists (id, owner_id, name, audience)
 			SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM lists WHERE id = ?1)
-				OR (SELECT count(*) FROM lists WHERE owner_id = ?2) < ${mostLists}
+				OR ((SELECT count(*) FROM lists WHERE owner_id = ?2) < ${mostLists} AND ${canJoinMore("?2")})
 			ON CONFLICT (id) DO UPDATE SET name = excluded.name, audience = excluded.audience
 			WHERE lists.owner_id = excluded.owner_id`,
 		).bind(id, personId, list.name, list.audience),
@@ -139,7 +147,11 @@ lists.put("/lists/:list", bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
 				SELECT 1 FROM lists WHERE id = ?1 AND owner_id = ?2 AND audience <> 'public')`,
 		).bind(id, personId),
 	]);
-	return saved?.meta.changes ? c.body(null, 204) : noList(c);
+	if (saved?.meta.changes) {
+		return c.body(null, 204);
+	}
+	const isThere = await c.env.DB.prepare("SELECT 1 FROM lists WHERE id = ?").bind(id).first();
+	return isThere ? noList(c) : tooManyLists(c);
 });
 
 /** Someone in a public list says whether everyone may see their visits, name and photo there. */
@@ -177,13 +189,14 @@ lists.post("/lists/:list/links", async (c) => {
 		return c.json({ error: "list_private" }, 409);
 	}
 	const code = newKey();
-	await c.env.DB.batch([
+	const [, made] = await c.env.DB.batch([
 		c.env.DB.prepare("DELETE FROM list_links WHERE expires_at <= unixepoch()"),
 		c.env.DB.prepare(
-			"INSERT INTO list_links (code_hash, list_id, expires_at) VALUES (?, ?, unixepoch() + ?)",
+			`INSERT INTO list_links (code_hash, list_id, expires_at) SELECT ?1, ?2, unixepoch() + ?3
+			WHERE (SELECT count(*) FROM list_links WHERE list_id = ?2) < ${mostLinks}`,
 		).bind(await hashOf(code), c.req.param("list"), linkLasts),
 	]);
-	return c.json({ code });
+	return made?.meta.changes ? c.json({ code }) : c.json({ error: "too_many_links" }, 409);
 });
 
 /** Asks someone the owner already shares a list with. Nobody else can be found this way. */
@@ -222,11 +235,15 @@ lists.post("/lists/:list/join", bodyLimit({ maxSize: 1024 }), async (c) => {
 			shown = CASE WHEN joined_at IS NULL AND ?3 AND EXISTS (SELECT 1 FROM lists
 				WHERE id = list_id AND audience = 'public') THEN 1 ELSE shown END
 		WHERE list_id = ?1 AND person_id = ?2
-			AND EXISTS (SELECT 1 FROM lists WHERE id = list_id AND audience <> 'me')`,
+			AND EXISTS (SELECT 1 FROM lists WHERE id = list_id AND audience <> 'me')
+			AND (joined_at IS NOT NULL OR ${canJoinMore("?2")})`,
 	)
 		.bind(c.req.param("list"), c.get("personId"), (await agreedToShow(c)) ? 1 : 0)
 		.run();
-	return meta.changes ? c.body(null, 204) : noList(c);
+	if (meta.changes) {
+		return c.body(null, 204);
+	}
+	return (await isInTooMany(c)) ? tooManyLists(c) : noList(c);
 });
 
 /** The owner removes someone, or someone leaves or says no. */
@@ -292,6 +309,10 @@ lists.post(
 		}
 		const wasIn = await hasJoined(c.env.DB, id, personId);
 		if (!wasIn) {
+			// The link still works for when they have left another.
+			if (await isInTooMany(c)) {
+				return tooManyLists(c);
+			}
 			// One step, so that of two people with the same link only the first gets in. The link goes
 			// only if it let this person in, which leaves it working when the list was full.
 			await c.env.DB.batch([
@@ -332,6 +353,11 @@ lists.get("/people/:person/photo", async (c) => {
 		"X-Content-Type-Options": "nosniff",
 	});
 });
+
+const isInTooMany = async (c: Context<SignedIn>) =>
+	(await c.env.DB.prepare(`SELECT 1 WHERE ${canJoinMore("?1")}`)
+		.bind(c.get("personId"))
+		.first()) === null;
 
 const ownList = (c: Context<SignedIn>, id: string) =>
 	c.env.DB.prepare("SELECT audience FROM lists WHERE id = ? AND owner_id = ?")

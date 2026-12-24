@@ -107,3 +107,17 @@ Blocking, reporting and the softer words are in `server/src/safety.ts` and `serv
 | Places | Published on the 25th of each month, or by hand. See [place data](place-data.md). |
 
 There are two servers from the same code: a test one, then the live one. Each has its own database and photos, and both read the same UK places. A push to `main` deploys the test server first, and the live one only if that is healthy.
+
+## Limits on the server
+
+They are far above what anyone does by hand, and stop one person from filling the server or a public page. The phone says in words which one was met.
+
+| What | At most |
+|---|---|
+| Changes to lists, invitations, comments and reactions | About 60 a minute for each person |
+| Lists | 100 of your own, and 200 with those of others |
+| People in a list | 10, with those who were asked |
+| Unused links for a list | 20, for 14 days each |
+| Comments on a visit in a list | 200, of which the last 50 are for people in the list, and 20 from anyone else |
+| Lists of one person in a search around a town | 3, those with the most places |
+| Reports | 50 a day for each person |

@@ -8,6 +8,8 @@ import type { SignedIn } from "./signed-in.ts";
 
 const longestComment = 500;
 const mostComments = 200;
+/** Kept for the people in the list, so that nobody else can take up all the room. */
+const forThoseInIt = 50;
 /** About one visit, from someone who isn't in the list, so that nobody can fill it up alone. */
 const mostFromGuest = 20;
 const reactions = new Set(["yum", "fire", "laugh", "eyes"]);
@@ -43,7 +45,7 @@ listTalk.put(`${entryPath}/comments/:comment`, bodyLimit({ maxSize: 8 * 1024 }),
 		`INSERT INTO list_comments (list_id, person_id, entry_id, author_id, public, id, words)
 		SELECT found.*, ?5, ?6 FROM (${entryToTalkAbout}) AS found
 		WHERE (SELECT count(*) FROM list_comments
-			WHERE list_id = ?2 AND person_id = ?3 AND entry_id = ?4) < ${mostComments}
+			WHERE list_id = ?2 AND person_id = ?3 AND entry_id = ?4) < iif(${isIn}, ${mostComments}, ${mostComments - forThoseInIt})
 			AND (${isIn} OR (SELECT count(*) FROM list_comments WHERE list_id = ?2 AND person_id = ?3
 				AND entry_id = ?4 AND author_id = ?1) < ${mostFromGuest})
 		ON CONFLICT (id) DO NOTHING`,
@@ -60,7 +62,16 @@ listTalk.put(`${entryPath}/comments/:comment`, bodyLimit({ maxSize: 8 * 1024 }),
 	)
 		.bind(...bound, comment)
 		.first();
-	return isThere ? c.body(null, 204) : c.json({ error: "no_entry" }, 404);
+	if (isThere) {
+		return c.body(null, 204);
+	}
+	// Someone else's comment with the same id gets the same answer as a visit that isn't there.
+	const canTalk = await c.env.DB.prepare(
+		`SELECT 1 FROM (${entryToTalkAbout}) WHERE NOT EXISTS (SELECT 1 FROM list_comments WHERE id = ?5)`,
+	)
+		.bind(...bound, comment)
+		.first();
+	return canTalk ? c.json({ error: "too_many_comments" }, 409) : c.json({ error: "no_entry" }, 404);
 });
 
 /** Whoever wrote a comment can delete it, and so can the list's owner. */
