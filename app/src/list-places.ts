@@ -103,8 +103,8 @@ const averageOf = ({ scores }: SharedPlace) => mean(scores.map(({ score }) => sc
 const lastAdded = (entries: SharedEntry[]) => Math.max(...entries.map(({ addedAt }) => addedAt));
 
 /**
- * What each tab shows. A place is in one tab only: "Been" once anyone has been. The one reviewed
- * last goes at the top of the screen, and the others follow with the best first.
+ * What each tab shows. A place is in one tab only: "Been" once anyone has been. The best come
+ * first, and the one reviewed last is also at the top of the screen.
  */
 export function arrange(places: SharedPlace[]) {
   const been = places
@@ -120,7 +120,7 @@ export function arrange(places: SharedPlace[]) {
   );
   return {
     latest,
-    rest: been.filter((place) => place !== latest),
+    been,
     toTry: places
       .filter(({ visits }) => visits.length === 0)
       .sort((a, b) => lastAdded(b.wants) - lastAdded(a.wants)),

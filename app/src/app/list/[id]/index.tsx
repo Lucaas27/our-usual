@@ -60,8 +60,9 @@ export default function SharedListScreen() {
   const insets = useSafeAreaInsets();
   const height = insets.top + 276;
   const { isPast, onScroll } = usePastPicture(height);
-  const { latest, rest, toTry } = useMemo(() => arrange(places), [places]);
+  const { latest, been, toTry } = useMemo(() => arrange(places), [places]);
   const isTry = tab === "try";
+  const isMine = group.me !== undefined && group.me === group.ownerId;
 
   // Runs after what arrived has been drawn, so that nothing is marked as seen unseen.
   useEffect(() => {
@@ -93,7 +94,7 @@ export default function SharedListScreen() {
       <FlatList
         // Starts at the top again when what it lists changes.
         key={tab}
-        data={isTry ? toTry : rest}
+        data={isTry ? toTry : been}
         keyExtractor={({ key }) => key}
         renderItem={({ item }) => <SharedPlaceRow group={group} place={item} />}
         contentInsetAdjustmentBehavior="never"
@@ -147,7 +148,7 @@ export default function SharedListScreen() {
               left={
                 <SideTab
                   label="Been"
-                  count={rest.length + (latest ? 1 : 0)}
+                  count={been.length}
                   selected={!isTry}
                   onPress={() => setTab("been")}
                 />
@@ -183,7 +184,7 @@ export default function SharedListScreen() {
                 {list ? (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`People in this list, ${namesOf(
+                    accessibilityLabel={`${isMine ? "Edit list" : "People"}, ${namesOf(
                       group,
                       group.people.map((person) => person.id),
                     )}`}
@@ -195,9 +196,13 @@ export default function SharedListScreen() {
                     <FaceStack
                       group={group}
                       ids={group.people.map((person) => person.id)}
-                      size={36}
+                      size={28}
+                      most={2}
                       edge="#2A2C36"
                     />
+                    <Text weight={600} size={16} colour={onPicture.ink} maxFontSizeMultiplier={1.3}>
+                      {isMine ? "Edit list" : "People"}
+                    </Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -351,7 +356,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   name: { flexShrink: 1, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 },
-  people: { minHeight: 44, minWidth: 44, alignItems: "flex-end", justifyContent: "center" },
+  people: {
+    minHeight: 44,
+    paddingLeft: 7,
+    paddingRight: 14,
+    borderRadius: 22,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: onPicture.button,
+  },
   pair: { flexDirection: "row", gap: 2 },
   empty: { textAlign: "center", paddingHorizontal: 20 },
   clock: { position: "absolute", left: 0, right: 0, top: 0 },
