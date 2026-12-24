@@ -1,5 +1,12 @@
 # What's new in TasteDiary
 
+## 1.7.0 (2026-12-24)
+
+### New
+
+- Share the note of a visit with its lists, if you want to
+- Invite people while you are making a list
+
 ## 1.6.1 (2026-12-24)
 
 ### Fixed
