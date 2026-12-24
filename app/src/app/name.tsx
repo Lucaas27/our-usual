@@ -50,8 +50,8 @@ export default function NameScreen() {
               {isNew ? "What should we call you?" : "Your profile"}
             </Text>
             <Text colour={colours.muted} style={{ lineHeight: 24 }}>
-              Only you see this for now. If you share a list later, the people in it will see it
-              too.
+              People you share a list with see your name and photo. Anyone you send an invitation to
+              sees your name. Nobody else sees either.
             </Text>
           </View>
           <Field

@@ -196,6 +196,10 @@ function DeleteSheet({
         This erases your {what} from your account and from this phone. Nobody can bring them back,
         including us.{isWithApple ? " Apple will ask you to confirm." : ""}
       </Text>
+      <Text colour={colours.muted} style={{ lineHeight: 24 }}>
+        Lists you made are deleted for everyone in them. Your visits and comments leave other
+        people’s lists.
+      </Text>
       {problem ? (
         <Text accessibilityRole="alert" weight={600}>
           {problem}

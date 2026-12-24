@@ -13,6 +13,8 @@ type ButtonProps = {
   height?: number;
   disabled?: boolean;
   selected?: boolean;
+  /** For when the label only makes sense beside what is around it. */
+  accessibilityLabel?: string;
   /** How far the label may grow with the phone's text size, for buttons that share a tight row. */
   maxFontSizeMultiplier?: number;
   style?: StyleProp<ViewStyle>;
@@ -38,6 +40,7 @@ export function Button({
   height = 56,
   disabled = false,
   selected,
+  accessibilityLabel,
   maxFontSizeMultiplier,
   style,
 }: ButtonProps) {
@@ -45,6 +48,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled, selected }}
       disabled={disabled}
       onPress={onPress}
