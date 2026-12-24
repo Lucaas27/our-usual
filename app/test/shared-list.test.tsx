@@ -332,7 +332,7 @@ describe("the list", () => {
     await open("/");
     await act(() => router.push("/list/us"));
     await openRow(/^Noodle Arch/);
-    await screen.findByRole("header", { name: "Sam" });
+    await screen.findByRole("button", { name: /^Sam, / });
     answers["GET /lists"] = () => Response.json({ lists: [], invitations: [] });
     const [, back] = listen.mock.calls.filter((call) => call[0] === "change").at(-1)!;
     await act(async () => back("active"));
@@ -413,7 +413,7 @@ describe("a place in the list", () => {
     ];
     await open();
     await openRow(new RegExp("^Café 100%/Test & Sons\\?"));
-    expect(await screen.findByRole("header", { name: "Sam" })).toBeOnTheScreen();
+    expect(await screen.findByRole("button", { name: /^Sam, / })).toBeOnTheScreen();
   });
 
   it("shows each visit with its dishes, date and whether they'd go back", async () => {

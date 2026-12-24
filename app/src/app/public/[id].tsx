@@ -119,8 +119,19 @@ export default function PublicListScreen() {
                 />
               }
               shaded={cover.length > 0}
+              isSeatTapped
               seat={
-                list ? <MemberFace group={group} personId={list.ownerId} size={84} /> : undefined
+                list ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${nameOf(group, list.ownerId)}’s profile`}
+                    onPress={() =>
+                      router.push({ pathname: "/person/[id]", params: { id: list.ownerId } })
+                    }
+                  >
+                    <MemberFace group={group} personId={list.ownerId} size={84} />
+                  </Pressable>
+                ) : undefined
               }
             >
               <PictureTitle

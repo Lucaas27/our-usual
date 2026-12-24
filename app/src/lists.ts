@@ -299,9 +299,27 @@ export async function findPublicLists(town: Town, kind?: Kind) {
   const { lists, more } = (await ask(
     "GET",
     `/public/lists?${near}${kind ? `&kind=${encodeURIComponent(kind)}` : ""}`,
-  )) as { lists: (Omit<FoundList, "owner"> & { owner: string | null })[]; more: boolean };
-  return { lists: lists.map((one) => ({ ...one, owner: one.owner ?? "Someone" })), more };
+  )) as { lists: RawFound[]; more: boolean };
+  return { lists: lists.map(withOwner), more };
 }
+type RawFound = Omit<FoundList, "owner"> & { owner: string | null };
+const withOwner = (list: RawFound): FoundList => ({ ...list, owner: list.owner ?? "Someone" });
+
+/** Someone with the public lists where they show themselves. Undefined if there are none. */
+export async function readPublicPerson(personId: string) {
+  try {
+    const { id, name, photo, lists } = (await ask(
+      "GET",
+      `/public/people/${encodeURIComponent(personId)}`,
+    )) as { id: string; name: string | null; photo: string | null; lists: RawFound[] };
+    const person: Member = { id, name: name ?? "Someone", photo, joined: true };
+    return { person, lists: lists.map(withOwner) };
+  } catch (error) {
+    if (error instanceof AccountProblem && error.reason === "no_person") return undefined;
+    throw error;
+  }
+}
+export type PublicPerson = Awaited<ReturnType<typeof readPublicPerson>>;
 
 /** Everything that people who aren't in a public list may see of it. */
 export async function readPublicList(listId: string) {
