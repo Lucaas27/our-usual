@@ -8,6 +8,7 @@ import { type Profile, profilePhotoUri, readAccount, savePhoto, signOut } from "
 import { db } from "../src/db";
 import { saveVisit } from "../src/places";
 import { readSetting } from "../src/settings";
+import { signOutAndClear } from "../src/sync";
 
 /** A stand-in for our server, with one account that either sign-in may open. */
 let profile: Profile;
@@ -42,7 +43,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  if (readAccount()) await act(signOut);
+  await act(signOutAndClear);
   jest.restoreAllMocks();
 });
 
@@ -174,6 +175,59 @@ it("says what isn't saved yet, and warns before signing out loses it", async () 
   await act(async () => alert.mock.lastCall?.[2]?.[1]?.onPress?.());
   await waitFor(() => expect(readAccount()).toBeUndefined());
   expect(db.getAllSync("SELECT id FROM visits")).toEqual([]);
+});
+
+async function openDeleting() {
+  await signInWithApple();
+  await openProfile();
+  await act(async () =>
+    saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 8, note: "Mine" }),
+  );
+  await press("Delete account");
+  expect(screen.getByText(/erases your 1 visit and 0 photos/)).toBeOnTheScreen();
+}
+
+it("deletes the account and the diary once Apple has confirmed it", async () => {
+  await openDeleting();
+  answers["POST /me/delete"] = () => new Response(null, { status: 204 });
+  jest.mocked(Apple.signInAsync).mockResolvedValue({ authorizationCode: "fresh" } as never);
+  await press("Delete everything");
+  await waitFor(() => expect(readAccount()).toBeUndefined());
+  expect(asked.find(({ path }) => path === "/me/delete")).toMatchObject({
+    body: { appleCode: "fresh" },
+    key: "Bearer secret-key",
+  });
+  for (const table of ["visits", "places", "unsent", "account_here"]) {
+    expect(db.getAllSync(`SELECT * FROM ${table}`)).toEqual([]);
+  }
+  expect(await screen.findByText("Your diary is only on this phone.")).toBeOnTheScreen();
+  expect(screen.queryByText("Delete your account?")).toBeNull();
+});
+
+it("deletes nothing when someone changes their mind, or there's no signal", async () => {
+  await openDeleting();
+  await press("Keep my account");
+  expect(screen.queryByText("Delete your account?")).toBeNull();
+
+  await press("Delete account");
+  jest.mocked(Apple.signInAsync).mockRejectedValueOnce({ code: "ERR_REQUEST_CANCELED" });
+  await press("Delete everything");
+  expect(await screen.findByRole("button", { name: "Delete everything" })).toBeEnabled();
+  expect(asked.some(({ path }) => path === "/me/delete")).toBe(false);
+
+  await press("Delete everything");
+  expect(await screen.findByText(/There’s no connection/)).toBeOnTheScreen();
+  expect(readAccount()).toBeDefined();
+  expect(db.getAllSync("SELECT note FROM visits")).toEqual([{ note: "Mine" }]);
+});
+
+it("still deletes the account when Apple itself has a problem", async () => {
+  jest.spyOn(console, "error").mockImplementation(() => undefined);
+  await openDeleting();
+  answers["POST /me/delete"] = () => new Response(null, { status: 204 });
+  jest.mocked(Apple.signInAsync).mockRejectedValueOnce(new Error("Apple is down"));
+  await press("Delete everything");
+  await waitFor(() => expect(readAccount()).toBeUndefined());
 });
 
 it("signs the phone out when the server no longer knows its key", async () => {

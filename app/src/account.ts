@@ -3,7 +3,7 @@ import * as SecureStore from "expo-secure-store";
 import { useSyncExternalStore } from "react";
 import { deletePhoto, preparePhoto } from "./photos";
 import { serverAddress } from "./server";
-import { askFor, type Provider } from "./sign-in";
+import { askAppleToLeave, askFor, type Provider } from "./sign-in";
 
 export type Profile = {
   id: string;
@@ -102,10 +102,24 @@ export async function removePhoto() {
 export async function signOut() {
   // The phone must be able to sign out without signal. Its key stops working after a year unused.
   const told = call("POST", "/sign-out").catch((error: unknown) => console.error(error));
+  await forgetAccount();
+  await told;
+}
+
+/** Deletes the account on the server. Says whether it did: someone can still change their mind. */
+export async function deleteAccount() {
+  const isWithApple = account?.profile.signIns.includes("apple");
+  const answer = isWithApple ? await askAppleToLeave() : {};
+  if (!answer) return false;
+  await call("POST", "/me/delete", answer);
+  return true;
+}
+
+/** Leaves nothing of the account on this phone. Nobody is signed in from the moment it's called. */
+export async function forgetAccount() {
   const left = keep(undefined);
   clearPhoto();
   await left;
-  await told;
 }
 
 /** Picks up what changed on another phone. Without signal, what's here stays. */

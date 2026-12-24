@@ -56,6 +56,17 @@ The code is in `app/src/sign-in.ts` and `app/src/account.ts`, and in `server/src
 
 The lists are in `app/src/outbox.ts`, the sending is in `app/src/sync.ts`, and the server's part is in `server/src/diary.ts`.
 
+## Deleting an account
+
+1. If the account opens with Apple, Apple asks the person to confirm. That gives the phone a code that works once, for five minutes.
+2. The server uses the code to take TasteDiary off their Apple account. If that fails, it deletes the account all the same, as Apple asks.
+3. The server deletes their photos, then their row in `people`. Everything else about them goes with that row.
+4. The phone deletes its diary. Any other phone is signed out, and keeps what it has.
+
+## Secrets
+
+`APPLE_PRIVATE_KEY` is the only one the server has. It is the Sign in with Apple key, used only in `server/src/apple.ts`. Set it by hand on both `tastediary-staging` and `tastediary` with `npx cf workers secrets bulk-edit --worker NAME --file FILE`, and delete the file afterwards.
+
 ## Saving and restoring a copy
 
 Offered only on a phone that has no account.

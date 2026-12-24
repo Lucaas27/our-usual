@@ -35,6 +35,22 @@ async function askApple(code: string): Promise<Proof | undefined> {
   }
 }
 
+/**
+ * Asks someone to confirm with Apple that they are leaving, which gives our server the code it needs
+ * to take the app off their Apple account. Gives nothing if they changed their mind.
+ */
+export async function askAppleToLeave(): Promise<{ appleCode?: string } | undefined> {
+  try {
+    const { authorizationCode } = await Apple.signInAsync();
+    return { appleCode: authorizationCode ?? undefined };
+  } catch (error) {
+    if ((error as { code?: string }).code === "ERR_REQUEST_CANCELED") return undefined;
+    // Trouble at Apple's end mustn't keep someone here who wants to go.
+    console.error(error);
+    return {};
+  }
+}
+
 async function askGoogle(code: string): Promise<Proof | undefined> {
   const redirectUri = `${googleScheme}:/signed-in`;
   const request = new AuthRequest({

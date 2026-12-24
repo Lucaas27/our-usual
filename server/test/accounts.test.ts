@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { decodeJwt, decodeProtectedHeader, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import app from "../src/index.ts";
 
@@ -113,6 +113,7 @@ it("keeps everything about a person behind their own key", async () => {
 		["PUT", "/me/photo"],
 		["DELETE", "/me/photo"],
 		["POST", "/me/sign-ins"],
+		["POST", "/me/delete"],
 		["POST", "/sign-out"],
 	] as const) {
 		expect((await call(method, path)).status).toBe(401);
@@ -236,4 +237,101 @@ it("slows down someone who keeps trying", async () => {
 	vi.spyOn(env.SIGN_IN_LIMIT, "limit").mockResolvedValue({ success: false });
 	expect((await call("POST", "/sign-in/code")).status).toBe(429);
 	expect((await call("POST", "/sign-in", undefined, {})).status).toBe(429);
+});
+
+/** Answers as Apple does, and keeps what it was asked. */
+function apple(subject: string, refuse?: string) {
+	const asked: Array<[path: string, fields: Record<string, string>]> = [];
+	vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+		const { pathname } = new URL(String(input));
+		if (pathname === "/auth/keys") {
+			return Response.json(publicKeys);
+		}
+		const form = await new Request("https://example.com", init).text();
+		asked.push([pathname, Object.fromEntries(new URLSearchParams(form))]);
+		if (pathname === refuse) {
+			return Response.json({ error: "invalid_grant" }, { status: 400 });
+		}
+		return pathname === "/auth/token"
+			? Response.json({ refresh_token: "refresh", id_token: await tokenFor("apple", subject) })
+			: new Response();
+	});
+	return asked;
+}
+
+const rowsAbout = async (personId: string) => {
+	const tables = ["people WHERE id", "sign_ins WHERE person_id", "sessions WHERE person_id"];
+	const counts = await env.DB.batch<{ count: number }>(
+		[...tables, "diary WHERE person_id"].map((table) =>
+			env.DB.prepare(`SELECT count(*) AS count FROM ${table} = ?`).bind(personId),
+		),
+	);
+	return counts.map(({ results }) => results[0]?.count);
+};
+const filesOf = async (personId: string) =>
+	(await env.PHOTOS.list({ prefix: `people/${personId}/` })).objects.length;
+
+async function withDiary(subject: string) {
+	const account = await signIn("apple", subject);
+	const visit = { id: "v", kind: "visit", changedAt: 1, body: { photos: ["one.jpg"] } };
+	await call("POST", "/diary/changes", account.key, { changes: [visit] });
+	await call("PUT", "/diary/visits/v/photos/one.jpg", account.key, jpeg(1));
+	await call("PUT", "/me/photo", account.key, jpeg(2));
+	expect(await rowsAbout(account.profile.id)).toEqual([1, 1, 1, 1]);
+	expect(await filesOf(account.profile.id)).toBe(2);
+	return account;
+}
+
+it("deletes everything about a person, takes the app off their Apple account, and touches nobody else", async () => {
+	const other = await withDiary("stays");
+	const { key, profile } = await withDiary("leaves");
+	const asked = apple("leaves");
+	expect((await call("POST", "/me/delete", key, { appleCode: "fresh" })).status).toBe(204);
+	expect(asked).toMatchObject([
+		["/auth/token", { grant_type: "authorization_code", code: "fresh" }],
+		["/auth/revoke", { token: "refresh", client_id: "com.tastediary.app" }],
+	]);
+	const secret = asked[0]?.[1].client_secret ?? "";
+	expect(decodeProtectedHeader(secret)).toEqual({ alg: "ES256", kid: env.APPLE_KEY_ID });
+	expect(decodeJwt(secret)).toMatchObject({ iss: env.APPLE_TEAM_ID, sub: env.APPLE_CLIENT_ID });
+
+	expect(await rowsAbout(profile.id)).toEqual([0, 0, 0, 0]);
+	expect(await filesOf(profile.id)).toBe(0);
+	expect((await call("GET", "/me", key)).status).toBe(401);
+	expect(await rowsAbout(other.profile.id)).toEqual([1, 1, 1, 1]);
+	expect(await filesOf(other.profile.id)).toBe(2);
+	expect((await signIn("apple", "leaves")).profile.id).not.toBe(profile.id);
+});
+
+it("deletes the account even when Apple refuses, or nobody asked Apple", async () => {
+	const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+	const refused = await withDiary("refused");
+	apple("refused", "/auth/token");
+	expect((await call("POST", "/me/delete", refused.key, { appleCode: "old" })).status).toBe(204);
+	expect(await rowsAbout(refused.profile.id)).toEqual([0, 0, 0, 0]);
+	expect(String(logged.mock.lastCall?.[0])).toContain("invalid_grant");
+
+	const silent = await withDiary("silent");
+	const asked = apple("silent");
+	expect((await call("POST", "/me/delete", silent.key)).status).toBe(204);
+	expect(asked).toEqual([]);
+	expect(await filesOf(silent.profile.id)).toBe(0);
+});
+
+it("leaves someone else's Apple account connected", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => undefined);
+	const { key } = await withDiary("mine");
+	const asked = apple("someone-else");
+	expect((await call("POST", "/me/delete", key, { appleCode: "fresh" })).status).toBe(204);
+	expect(asked.map(([path]) => path)).toEqual(["/auth/token"]);
+});
+
+it("keeps the account when its photos couldn't be deleted, so that it can be tried again", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => undefined);
+	const { key, profile } = await withDiary("again");
+	vi.spyOn(env.PHOTOS, "delete").mockRejectedValueOnce(new Error("storage is down"));
+	expect((await call("POST", "/me/delete", key)).status).toBe(500);
+	expect(await rowsAbout(profile.id)).toEqual([1, 1, 1, 1]);
+	expect((await call("POST", "/me/delete", key)).status).toBe(204);
+	expect(await rowsAbout(profile.id)).toEqual([0, 0, 0, 0]);
 });

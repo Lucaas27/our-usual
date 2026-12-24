@@ -26,6 +26,10 @@ export default defineConfig(({ mode }) => {
 				PLACES: bindings.r2({ name: "places" }),
 				// Who a sign-in must be for. Both are public names, not secrets.
 				APPLE_CLIENT_ID: bindings.text("com.tastediary.app"),
+				APPLE_TEAM_ID: bindings.text("LT44KP8XJX"),
+				APPLE_KEY_ID: bindings.text("R8AFVNBN6F"),
+				// Set by hand on each server. See "Secrets" in docs/architecture.md.
+				APPLE_PRIVATE_KEY: bindings.secret(),
 				GOOGLE_CLIENT_ID: bindings.text(
 					"618847436398-9gsq0nv8ugo4chehnjc90dnrsmendjv0.apps.googleusercontent.com",
 				),
