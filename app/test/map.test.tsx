@@ -1,7 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import * as Location from "expo-location";
 import { renderRouter } from "expo-router/testing-library";
-import { AppState } from "react-native";
+import { AppState, Linking } from "react-native";
 import { db } from "../src/db";
 import { type PlaceRow, squareAt } from "../src/squares";
 import { type PlaceInfo, reloadPlaces, saveVisit, saveWant } from "../src/places";
@@ -71,6 +71,22 @@ it("shows the place whose pin you tap, and opens its page", async () => {
   expect(screen.getByText("Coffee, Next St")).toBeOnTheScreen();
   await press("See this place");
   expect(await screen.findByText("On your want to try list")).toBeOnTheScreen();
+});
+
+it("opens the chosen place in Google Maps, or in Apple Maps without it", async () => {
+  saveVisit({ place: place("Good"), score: 9 });
+  const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue();
+  const hasGoogle = jest.spyOn(Linking, "canOpenURL").mockResolvedValue(true);
+  await openMap();
+  await press("Open in Maps");
+  expect(openURL).toHaveBeenLastCalledWith(
+    "comgooglemaps://?q=Good%2C%20Good%20St&center=53.48,-2.24&zoom=17",
+  );
+  hasGoogle.mockResolvedValue(false);
+  await press("Open in Maps");
+  expect(openURL).toHaveBeenLastCalledWith("https://maps.apple.com/?q=Good&ll=53.48,-2.24");
+  openURL.mockRestore();
+  hasGoogle.mockRestore();
 });
 
 it('takes "Would go back" from the last visit, and hides it without an answer', async () => {
@@ -221,6 +237,7 @@ describe("places that aren't on your lists", () => {
     expect(screen.getByText(/Tap any place to log a visit/)).toBeOnTheScreen();
     await tapOther("Crumb");
     expect(screen.getByText("Bakery, Crumb Row")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Open in Maps" })).toBeOnTheScreen();
     await press("Log a visit here");
     await press("8");
     await press("Save visit");

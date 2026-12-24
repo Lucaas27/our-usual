@@ -1,11 +1,12 @@
 import { useRouter } from "expo-router";
-import { Bookmark, Plus } from "lucide-react-native";
+import { Bookmark, MapPin, Plus } from "lucide-react-native";
 import { View } from "react-native";
 import { countOf, type Kind, kindWords } from "../places";
 import { useTheme } from "../theme";
 import type { UkPlace } from "../uk-places";
 import { Button } from "./button";
 import type { Around } from "./diary-map";
+import { openInMaps } from "./place-actions";
 import type { Pinned } from "./places-map";
 import { Text } from "./text";
 
@@ -125,41 +126,51 @@ function ChosenPlace({ place }: { place: Pinned | UkPlace }) {
           {[place.kind, place.address].filter(Boolean).join(", ")}
         </Text>
       </View>
-      {"id" in place ? (
+      <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 10 }}>
+        {"id" in place ? (
+          <Button
+            label={
+              "visits" in place
+                ? `See your ${countOf(place.visits.length, "visit")}`
+                : "See this place"
+            }
+            tone="card"
+            height={46}
+            style={{ borderRadius: 14, paddingHorizontal: 22 }}
+            onPress={() => router.push({ pathname: "/place/[id]", params: { id: place.id } })}
+          />
+        ) : (
+          <>
+            <Button
+              label="Log a visit here"
+              icon={Plus}
+              height={46}
+              style={{ borderRadius: 14 }}
+              onPress={() =>
+                router.push({ pathname: "/log", params: { overtureId: place.overtureId } })
+              }
+            />
+            <Button
+              label="Want to try"
+              icon={Bookmark}
+              tone="highlight"
+              height={46}
+              style={{ borderRadius: 14 }}
+              onPress={() =>
+                router.push({ pathname: "/want", params: { overtureId: place.overtureId } })
+              }
+            />
+          </>
+        )}
         <Button
-          label={
-            "visits" in place
-              ? `See your ${countOf(place.visits.length, "visit")}`
-              : "See this place"
-          }
+          label="Open in Maps"
+          icon={MapPin}
           tone="card"
           height={46}
-          style={{ borderRadius: 14, paddingHorizontal: 22 }}
-          onPress={() => router.push({ pathname: "/place/[id]", params: { id: place.id } })}
+          style={{ borderRadius: 14 }}
+          onPress={() => void openInMaps(place)}
         />
-      ) : (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 10 }}>
-          <Button
-            label="Log a visit here"
-            icon={Plus}
-            height={46}
-            style={{ borderRadius: 14 }}
-            onPress={() =>
-              router.push({ pathname: "/log", params: { overtureId: place.overtureId } })
-            }
-          />
-          <Button
-            label="Want to try"
-            icon={Bookmark}
-            tone="highlight"
-            height={46}
-            style={{ borderRadius: 14 }}
-            onPress={() =>
-              router.push({ pathname: "/want", params: { overtureId: place.overtureId } })
-            }
-          />
-        </View>
-      )}
+      </View>
     </>
   );
 }
