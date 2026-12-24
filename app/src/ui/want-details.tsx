@@ -2,9 +2,10 @@ import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { putWantInList, removeWant, type Want } from "../places";
 import { useTheme } from "../theme";
+import { KindPicture } from "./kind-picture";
 import { ListTicks } from "./list-ticks";
 import { actionsHeight, PlaceActions } from "./place-actions";
-import { PictureTitle, RimWithSeat, Saucers, StatusBarOverPicture, usePastPicture } from "./rim";
+import { PictureTitle, RimWithSeat, StatusBarOverPicture, usePastPicture } from "./rim";
 import { Text } from "./text";
 import { WantMark } from "./want-mark";
 
@@ -51,14 +52,11 @@ export function WantDetails({ want, onRemoved }: { want: Want; onRemoved: () => 
       >
         <RimWithSeat
           height={height}
-          picture={<Saucers />}
+          picture={<KindPicture kind={want.kind} top={insets.top - 42} scale={1.1} />}
           colour={colours.highlight}
           seat={<WantMark size={84} />}
         >
-          <PictureTitle
-            title={want.name}
-            text={[want.kind, want.address].filter(Boolean).join(", ")}
-          />
+          <PictureTitle title={want.name} text={want.address} kind={want.kind} />
         </RimWithSeat>
         <View style={styles.body}>
           <Text weight={600} size={17} style={{ textAlign: "center" }}>

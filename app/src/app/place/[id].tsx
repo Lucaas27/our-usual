@@ -14,13 +14,13 @@ import {
   useWants,
 } from "../../places";
 import { onPicture, useTheme } from "../../theme";
+import { KindPicture } from "../../ui/kind-picture";
 import { Photo } from "../../ui/photo";
 import { actionsHeight, PlaceActions } from "../../ui/place-actions";
 import {
   PictureButton,
   PictureTitle,
   RimWithSeat,
-  Saucers,
   SideFact,
   StatusBarOverPicture,
   usePastPicture,
@@ -86,7 +86,13 @@ function PlaceDetails({ place }: { place: Place }) {
       >
         <RimWithSeat
           height={height}
-          picture={hasPhotos ? <Photos place={place} height={height + 60} /> : <Saucers />}
+          picture={
+            hasPhotos ? (
+              <Photos place={place} height={height + 60} />
+            ) : (
+              <KindPicture kind={place.kind} top={insets.top - 42} scale={1.1} />
+            )
+          }
           shaded={hasPhotos}
           seat={<ScoreCup score={place.score} size={92} />}
           left={
@@ -103,10 +109,7 @@ function PlaceDetails({ place }: { place: Place }) {
             />
           }
         >
-          <PictureTitle
-            title={place.name}
-            text={[place.kind, place.address].filter(Boolean).join(", ")}
-          />
+          <PictureTitle title={place.name} text={place.address} kind={place.kind} />
         </RimWithSeat>
         <Text size={14} colour={colours.muted} style={{ textAlign: "center" }}>
           {countOf(visits.length, "visit")}

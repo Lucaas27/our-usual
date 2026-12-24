@@ -38,6 +38,7 @@ import { onPicture, useTheme } from "../theme";
 import { MapCredit } from "../ui/base-map";
 import { Button, RoundButton } from "../ui/button";
 import { EntryRow } from "../ui/entry-row";
+import { KindPicture } from "../ui/kind-picture";
 import { readAccount } from "../account";
 import { readSetting, saveSetting } from "../settings";
 import { MapSummary } from "../ui/map-summary";
@@ -166,6 +167,8 @@ function Diary({
   const [latest] = entries;
   const [best] = places;
   const photo = isTry ? undefined : isLatest ? latest?.visit.photos[0] : best && photosOf(best)[0];
+  /** The place at the top of the screen. */
+  const lead = isTry ? undefined : isLatest ? latest?.place : best;
   // Big letters need the whole width, so the button goes below them.
   const isBigText = useWindowDimensions().fontScale > 1.2;
   const sections = useMemo(() => {
@@ -218,7 +221,15 @@ function Diary({
           <>
             <RimWithSeat
               height={height}
-              picture={photo ? <Photo name={photo} style={{ flex: 1 }} /> : <Saucers />}
+              picture={
+                photo ? (
+                  <Photo name={photo} style={{ flex: 1 }} />
+                ) : lead ? (
+                  <KindPicture kind={lead.kind} top={insets.top - 42} scale={1.1} />
+                ) : (
+                  <Saucers />
+                )
+              }
               shaded={photo !== undefined}
               colour={isTry ? colours.highlight : colours.accent}
               seat={

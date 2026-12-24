@@ -9,7 +9,9 @@ import {
   View,
 } from "react-native";
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
+import type { Kind } from "../places";
 import { onPicture, useTheme } from "../theme";
+import { KindPill } from "./kind-pill";
 import { Text } from "./text";
 
 /** The saucer's rim: an arc that meets both edges of the screen at `height` and dips between them. */
@@ -148,7 +150,7 @@ export function SideFact({
 }
 
 /** The name of a place, at the foot of its picture. */
-export function PictureTitle({ title, text }: { title: string; text?: string }) {
+export function PictureTitle({ title, text, kind }: { title: string; text?: string; kind?: Kind }) {
   return (
     <View pointerEvents="none" style={styles.title}>
       <Text
@@ -165,6 +167,11 @@ export function PictureTitle({ title, text }: { title: string; text?: string }) 
         <Text size={15} colour={onPicture.ink} numberOfLines={2}>
           {text}
         </Text>
+      ) : null}
+      {kind ? (
+        <View style={{ marginTop: 4 }}>
+          <KindPill kind={kind} />
+        </View>
       ) : null}
     </View>
   );

@@ -27,6 +27,7 @@ import { markSeen } from "../../../lists";
 import { capital, countOf, dateName, today } from "../../../places";
 import { onPicture, useTheme } from "../../../theme";
 import { Button } from "../../../ui/button";
+import { KindPicture } from "../../../ui/kind-picture";
 import { ListNotice } from "../../../ui/list-notice";
 import { FaceStack } from "../../../ui/member-face";
 import {
@@ -114,7 +115,13 @@ export default function SharedListScreen() {
                 <SharedPhoto
                   group={group}
                   shots={shots}
-                  fallback={<Saucers />}
+                  fallback={
+                    isTry || !latest ? (
+                      <Saucers />
+                    ) : (
+                      <KindPicture kind={latest.place.kind} top={insets.top - 42} scale={1.1} />
+                    )
+                  }
                   style={{ flex: 1 }}
                 />
               }

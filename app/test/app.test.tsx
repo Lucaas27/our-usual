@@ -1,6 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
-import { Alert, AppState } from "react-native";
+import { Alert, AppState, Dimensions } from "react-native";
+import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { db } from "../src/db";
 import { dayName, reloadPlaces, saveVisit, saveWant, today } from "../src/places";
 
@@ -28,7 +29,7 @@ it("saves a visit to a new place, then shows it in the list and on its own page"
   expect(screen.getByRole("button", { name: "Choose what kind of place" })).toBeDisabled();
   await press("Restaurant");
   await press("Next");
-  expect(screen.getByRole("button", { name: "Pick a score to save" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Pick a score to save" })).toBeOnTheScreen();
   // A whole number first, then its tenths. The cup goes back to whole numbers.
   await press("7");
   await press("7.4");
@@ -76,15 +77,52 @@ it("keeps your answers when you change the place, and asks about the new one afr
   await press("Add a place by hand");
   await byHand("Test Bakery");
   await press("8");
-  await press("Not right? Change “Bakery”");
+  await press("Kind of place, Bakery");
+  await press("Coffee");
+  // With no photo, the drawing at the top follows the kind.
+  expect(
+    screen.getByTestId("drawing of Coffee", { includeHiddenElements: true }),
+  ).toBeOnTheScreen();
   await press("Change place");
   await byHand("Another Test Bakery");
   expect(screen.getByRole("button", { name: "8" })).toBeSelected();
-  expect(screen.getByRole("button", { name: "Not right? Change “Bakery”" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Kind of place, Bakery" })).toBeOnTheScreen();
   await press("Save visit");
   expect(db.getAllSync("SELECT name, kind FROM places")).toEqual([
     { name: "Another Test Bakery", kind: "Bakery" },
   ]);
+});
+
+it("scores by sliding along the numbers, whole ones first and then tenths", async () => {
+  saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6 });
+  const [{ id }] = db.getAllSync("SELECT id FROM places") as [{ id: string }];
+  await open(`/log?placeId=${id}`);
+  const { width } = Dimensions.get("window");
+  /** Where the number at this place, from 0 to 9, is on the screen. */
+  const at = (index: number) => ({ absoluteX: 40 + (index * (width - 80)) / 9 });
+  const slide = async (...places: number[]) =>
+    act(() => fireGestureHandler(getByGestureTestId("score-slide"), places.map(at)));
+  await slide(2, 5, 7);
+  // The whole number is 8, so the same places now stand for its tenths.
+  expect(screen.getByRole("button", { name: "8" })).toBeSelected();
+  await slide(0, 4);
+  expect(screen.getByRole("button", { name: "8.4" })).toBeSelected();
+  await press("Save visit");
+  expect(db.getAllSync("SELECT score FROM visits ORDER BY score")).toEqual([
+    { score: 6 },
+    { score: 8.4 },
+  ]);
+});
+
+it("saves nothing while there is no score", async () => {
+  saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6 });
+  const [{ id }] = db.getAllSync("SELECT id FROM places") as [{ id: string }];
+  await open(`/log?placeId=${id}`);
+  // Its kind is shown, but only a new place can change it.
+  expect(screen.getByText("Coffee")).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Kind of place, Coffee" })).toBeNull();
+  await press("Pick a score to save");
+  expect(db.getAllSync("SELECT score FROM visits")).toEqual([{ score: 6 }]);
 });
 
 it("logs a visit for an earlier day, and never for one still to come", async () => {
