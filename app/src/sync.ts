@@ -1,6 +1,14 @@
 import { File } from "expo-file-system";
 import { AppState } from "react-native";
-import { call, readAccount, send, signOut, whenAccountChanges } from "./account";
+import {
+  call,
+  deleteAccount,
+  forgetAccount,
+  readAccount,
+  send,
+  signOut,
+  whenAccountChanges,
+} from "./account";
 import { db } from "./db";
 import {
   accountHere,
@@ -355,6 +363,20 @@ export async function signOutAndClear() {
   // Whatever is on its way finds that nobody is signed in, and stops. The diary goes without waiting
   // for the server, so that it can't be left behind for the next person, or take a new visit with it.
   const leaving = signOut();
+  clearDiary();
+  await leaving;
+}
+
+/** Deletes the account and the diary, there and here, for good. Says whether it did. */
+export async function deleteEverything() {
+  if (!(await deleteAccount())) return false;
+  const leaving = forgetAccount();
+  clearDiary();
+  await leaving;
+  return true;
+}
+
+function clearDiary() {
   clearTimeout(timer);
   db.withTransactionSync(() => {
     for (const table of [
@@ -371,7 +393,6 @@ export async function signOutAndClear() {
   });
   clearLeftoverPhotos();
   reloadPlaces();
-  await leaving;
 }
 
 /** Nothing would be lost if this phone were. */

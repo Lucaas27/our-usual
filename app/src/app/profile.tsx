@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { Check, ChevronLeft, ChevronRight, Moon, Sun, UserRound } from "lucide-react-native";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { connect, profilePhotoUri, useProfile } from "../account";
@@ -8,12 +8,13 @@ import { useCopyStatus } from "../backup";
 import { hasAccountHere, type Status, useStatus } from "../outbox";
 import { countOf } from "../places";
 import type { Provider } from "../sign-in";
-import { isAllSaved, signOutAndClear, sync } from "../sync";
+import { deleteEverything, isAllSaved, signOutAndClear, sync } from "../sync";
 import { onPicture, useTheme } from "../theme";
 import { Button } from "../ui/button";
 import { Face } from "../ui/face";
 import { PhotoWall } from "../ui/photo-wall";
 import { PictureButton, RimWithSeat, StatusBarOverPicture, usePastPicture } from "../ui/rim";
+import { Sheet } from "../ui/sheet";
 import { Text } from "../ui/text";
 import { useWork } from "../ui/work";
 
@@ -25,6 +26,7 @@ export default function ProfileScreen() {
   const { places, visits, photos } = useCopyStatus();
   const { busy, problem, run } = useWork();
   const status = useStatus();
+  const [isDeleting, setDeleting] = useState(false);
   const height = insets.top + 170;
   const { isPast, onScroll } = usePastPicture(height);
   const totals = [countOf(places, "place"), countOf(visits, "visit"), countOf(photos, "photo")];
@@ -111,7 +113,17 @@ export default function ProfileScreen() {
               <ChevronRight size={20} color={colours.muted} />
             </Row>
           )}
-          {profile ? <Row label="Sign out" disabled={busy} onPress={askToSignOut} /> : null}
+          {profile ? (
+            <>
+              <Row label="Sign out" disabled={busy} onPress={askToSignOut} />
+              <Row
+                label="Delete account"
+                isDanger
+                disabled={busy}
+                onPress={() => setDeleting(true)}
+              />
+            </>
+          ) : null}
         </View>
       </ScrollView>
       <View style={{ position: "absolute", left: 16, top: insets.top + 4 }}>
@@ -134,7 +146,68 @@ export default function ProfileScreen() {
           )}
         </PictureButton>
       </View>
+      {isDeleting ? (
+        <DeleteSheet
+          what={`${countOf(visits, "visit")} and ${countOf(photos, "photo")}`}
+          isWithApple={profile?.signIns.includes("apple") ?? false}
+          onClose={() => setDeleting(false)}
+        />
+      ) : null}
     </View>
+  );
+}
+
+function DeleteSheet({
+  what,
+  isWithApple,
+  onClose,
+}: {
+  what: string;
+  isWithApple: boolean;
+  onClose: () => void;
+}) {
+  const { colours } = useTheme();
+  const { busy, problem, run } = useWork();
+  const remove = () =>
+    run(async () => {
+      if (await deleteEverything()) onClose();
+    });
+  return (
+    <Sheet
+      title="Delete your account?"
+      // Once it has started, there is no going back.
+      onClose={busy ? () => undefined : onClose}
+      footer={
+        <View style={{ gap: 6 }}>
+          <Button
+            label={busy ? "Deleting…" : "Delete everything"}
+            tone="danger"
+            disabled={busy}
+            onPress={remove}
+            style={{ borderRadius: 18 }}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: busy }}
+            disabled={busy}
+            onPress={onClose}
+            style={[styles.keep, { opacity: busy ? 0.5 : 1 }]}
+          >
+            <Text weight={600}>Keep my account</Text>
+          </Pressable>
+        </View>
+      }
+    >
+      <Text colour={colours.muted} style={{ lineHeight: 24 }}>
+        This erases your {what} from your account and from this phone. Nobody can bring them back,
+        including us.{isWithApple ? " Apple will ask you to confirm." : ""}
+      </Text>
+      {problem ? (
+        <Text accessibilityRole="alert" weight={600}>
+          {problem}
+        </Text>
+      ) : null}
+    </Sheet>
   );
 }
 
@@ -215,11 +288,13 @@ function SignInRow({
 
 function Row({
   label,
+  isDanger = false,
   disabled,
   onPress,
   children,
 }: {
   label: string;
+  isDanger?: boolean;
   disabled?: boolean;
   onPress: () => void;
   children?: ReactNode;
@@ -232,7 +307,7 @@ function Row({
       onPress={onPress}
       style={[styles.row, { borderColor: colours.saucer, opacity: disabled ? 0.5 : 1 }]}
     >
-      <Text weight={500} style={{ flexShrink: 1 }}>
+      <Text weight={500} colour={isDanger ? colours.danger : colours.ink} style={{ flexShrink: 1 }}>
         {label}
       </Text>
       {children}
@@ -256,5 +331,6 @@ const styles = StyleSheet.create({
   },
   wrap: { flexWrap: "wrap", alignContent: "center", rowGap: 0 },
   saved: { flexDirection: "row", alignItems: "center", gap: 7, flexShrink: 1 },
+  keep: { minHeight: 48, alignItems: "center", justifyContent: "center" },
   connect: { minHeight: 44, justifyContent: "center", paddingLeft: 16 },
 });

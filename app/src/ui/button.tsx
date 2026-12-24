@@ -3,7 +3,7 @@ import { Pressable, type StyleProp, type ViewStyle } from "react-native";
 import { useTheme } from "../theme";
 import { Text } from "./text";
 
-type Tone = "accent" | "ink" | "card" | "float" | "highlight";
+type Tone = "accent" | "ink" | "card" | "float" | "highlight" | "danger";
 
 type ButtonProps = {
   label: string;
@@ -26,6 +26,7 @@ function useTone(tone: Tone) {
     card: [colours.card, colours.ink],
     float: [colours.float, colours.ink],
     highlight: [colours.highlight, colours.onHighlight],
+    danger: [colours.danger, colours.background],
   }[tone] as [background: string, text: string];
 }
 
