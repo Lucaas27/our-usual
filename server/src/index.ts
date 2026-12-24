@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { accounts } from "./accounts.ts";
 import { diary } from "./diary.ts";
+import { joinPage } from "./join-page.ts";
 import { listEntries } from "./list-entries.ts";
 import { listTalk } from "./list-talk.ts";
 import { lists } from "./lists.ts";
@@ -16,6 +17,7 @@ app.get("/health", async (c) => {
 
 app.route("/places", places);
 app.route("/diary", diary);
+app.route("/", joinPage);
 app.route("/", accounts);
 app.route("/", lists);
 app.route("/", listEntries);
