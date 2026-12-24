@@ -1,6 +1,6 @@
 # TasteDiary: product spec, first version
 
-Status: approved by the owner on 23 December 2026. "TasteDiary" is the working name, chosen by the owner the same day. It was "Our Usual" before.
+Status: approved by the owner on 23 December 2026. The part on sharing was rewritten on 24 December 2026, after the owner asked for lists that are public or for chosen people, with comments and reviews. "TasteDiary" is the working name, chosen by the owner the same day. It was "Our Usual" before.
 
 ## What it is
 
@@ -12,7 +12,7 @@ A beautiful, quick mobile app for logging the places you eat and drink, what you
 
 ## Who it's for
 
-People who enjoy eating and drinking out and want their own record, not strangers' reviews. It's complete for one person. Sharing with a partner or friend is optional. The first users are the owner and one other person.
+People who enjoy eating and drinking out and want their own record, not strangers' reviews. It's complete for one person. Sharing with friends is optional, and reviews come only from people you invite. The first users are the owner and one other person.
 
 ## The first version
 
@@ -52,11 +52,38 @@ People who enjoy eating and drinking out and want their own record, not stranger
 
 ### 4. Lists and sharing
 
-- Everyone starts with one private list. You can make more, such as "Us" or "Lisbon trip".
-- **View-only link:** opens a simple web page, with no app or account needed. It shows places, scores, photos and tags. Notes, prices and the names of who you were with are left out.
-- **Invite to add:** the other person joins with their own account and adds their own visits and scores. Up to 10 people per list.
-- Only the list's owner can invite people, remove them, or turn a link off. A turned-off link stops working straight away.
-- You can edit or delete only your own visits.
+**Lists**
+
+- Everything you log goes in **My diary**, which only you ever see. A list is a choice of visits and places to try from it, such as "Us" or "Best flat whites". One visit can be in several lists, or in none.
+- A visit is shared only when you put it in a list. The visit form offers your lists, and none is ticked for you.
+- Tap the list's name at the top of the first screen to switch or make another.
+
+**Who can see a list.** Its owner chooses, and can change it at any time:
+
+| Choice | Who can look | Who can take part |
+|---|---|---|
+| Only me | You | You |
+| People I choose | People you invited, up to 10 | The same people |
+| Public | Anyone, in the app or on a simple web page | You and the people you invited |
+
+- **Inviting someone new:** send them a link. They join with their own account, and the link works once.
+- **People you know:** anyone you share a list with now can be invited to another with one tap. The invitation waits in their lists until they accept it or say no.
+- The app never reads your contacts, and nobody can look you up.
+- A public list has a web address to share, and shows on your profile. There is no search for lists.
+- Making a list private, or removing someone, works straight away.
+
+**Doing it together.** People who take part in a list can:
+
+- add their own visits and places to try
+- review a place someone else added, starting from "I've been too", with the place already filled in
+- comment on a visit, and react to it with one tap: 😋 🔥 😂 👀
+- see what's new from the others since they last looked.
+
+You can change or delete only your own visits and comments. A list's owner can take any visit or comment out of the list.
+
+**What others see:** the place, score, date, dishes, photos, and whether you'd go back. **Never** your note, what you paid or who you were with. They stay in your diary.
+
+**Someone's profile:** tap a person to see their name, photo and the lists you're allowed to see. You can open the profile of anyone you share a list with, or whose public list you're looking at. The profile gets its own new look in a later version.
 
 ### 5. Account and settings
 
@@ -108,8 +135,8 @@ People who enjoy eating and drinking out and want their own record, not stranger
 
 | What | Where | Who can see it |
 |---|---|---|
-| Accounts, lists, visits, scores, notes | Database (Cloudflare D1) | Only members of the list. Our server checks every request. |
-| Photos | Private file storage (Cloudflare R2, `photos`) | The same people, through our server. View-only links show that list's photos until the link is turned off. |
+| Accounts, lists, visits, scores, notes | Database (Cloudflare D1) | Only the people you let see it. Our server checks every request. |
+| Photos | Private file storage (Cloudflare R2, `photos`) | The same people, through our server. A public list shows its photos to anyone until it's made private. |
 | UK places | Read-only files (Cloudflare R2, `places`), one per map square | Everyone. It's public data. |
 
 - The phone downloads only the squares near you or near the town you choose, and keeps them for poor signal.
@@ -127,7 +154,7 @@ OpenStreetMap is used for the map only. Its place data would bring share-alike r
 
 ## Left out
 
-**Not planned for the first version:** public profiles, following, comments, likes, public reviews, AI suggestions, ads, payments, table booking and accounts for businesses.
+**Not planned for the first version:** following, searching for people, reviews from strangers, AI suggestions, ads, payments, table booking and accounts for businesses.
 
 **Later, if wanted:** Android testing, sign-in by email, home cooking, a yearly summary, importing from Google Maps, and App Store launch.
 
@@ -139,7 +166,7 @@ OpenStreetMap is used for the map only. Its place data would bring share-alike r
 2. A visit with a place, score and one photo can be logged in under 20 seconds.
 3. One person can use everything except sharing without inviting anyone.
 4. Two people can add to the same list and see each other's scores.
-5. Someone without the app can open a view-only link, and can't once it's turned off.
+5. Someone without the app can open a public list, and can't once it's made private.
 6. Nobody can see a private list, or its photos, by guessing an address. A test proves this.
 7. A visit logged without signal is saved once the signal returns.
 8. Deleting an account removes its visits and photos.
@@ -152,10 +179,10 @@ Change any of these by number.
 1. **Scores go from 1 to 10, with one decimal if you want it.** A whole number is one tap. The owner asked for decimals on 23 December 2026.
 2. **Only the place and score are needed.** Everything else is optional, to keep logging quick.
 3. **"Would you go back?" is separate from the score.**
-4. **Each visit belongs to one list.** This is simpler to understand and to keep private.
-5. **Everything is private until you share it.**
-6. **View-only pages hide notes, prices and who you were with.**
-7. **Up to 10 people can add to a list.**
+4. **A visit can be in several lists, or in none.** It always stays in your diary. Changed on 24 December 2026: one list each would mean logging a meal twice to share it with two groups.
+5. **Everything is private until you share it,** one visit at a time.
+6. **Nobody else ever sees notes, prices or who you were with.** Notes are written to yourself. Comments are for the others.
+7. **Up to 10 people can take part in a list.** On a public list, everyone else can only look. That avoids strangers' comments.
 8. **An account is optional but offered first.** It is what brings everything back on a new phone. Apple also expects an app that works without an account not to demand one.
 9. **Sign in with Apple or Google.** No passwords to handle. The owner asked for Google on 24 December 2026.
 10. **iPhone first.** The code will also support Android, but we won't test it yet.
@@ -165,6 +192,7 @@ Change any of these by number.
 14. **For you and your testers only,** not the public store yet.
 15. **`sidequest-v3` is parked, not deleted.**
 16. **All food and drink, not only coffee.** Decided by the owner. Five simple kinds, one per place.
+17. **Two releases.** First lists for chosen people, with reviews, comments, reactions and what's new. Then public lists, their web page and profiles.
 
 ## Still open
 
