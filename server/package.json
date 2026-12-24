@@ -12,7 +12,8 @@
 		"typecheck": "cf workers types && vp check --no-fmt --no-lint"
 	},
 	"dependencies": {
-		"hono": "^5.0.5"
+		"hono": "^5.0.5",
+		"jose": "^6.3.1"
 	},
 	"devDependencies": {
 		"@cloudflare/oxlint-config": "0.3.0",

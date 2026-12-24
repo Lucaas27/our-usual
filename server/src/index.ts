@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { accounts } from "./accounts.ts";
 import { places } from "./places.ts";
 
 const app = new Hono<{ Bindings: Cloudflare.Env }>();
@@ -10,6 +11,7 @@ app.get("/health", async (c) => {
 });
 
 app.route("/places", places);
+app.route("/", accounts);
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 
