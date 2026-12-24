@@ -1,5 +1,5 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { ChevronLeft } from "lucide-react-native";
+import { ChevronLeft, Ellipsis } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, Image, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -13,15 +13,19 @@ import {
   useLists,
 } from "../../lists";
 import { countOf } from "../../places";
+import { block, leaveBehind } from "../../safety";
 import { onPicture, useTheme } from "../../theme";
+import { useConfirm } from "../../ui/confirm";
+import { useChoices } from "../../ui/dots";
 import { ListNotice } from "../../ui/list-notice";
 import { FoundListRow, ListRow } from "../../ui/list-row";
 import { ListsNeedAccount } from "../../ui/lists-need-account";
 import { MemberFace } from "../../ui/member-face";
 import { ProfileTop, useProfileHeight } from "../../ui/profile-top";
+import { ReportSheet } from "../../ui/report-sheet";
 import { PictureButton, StatusBarOverPicture, usePastPicture } from "../../ui/rim";
 import { Text } from "../../ui/text";
-import { wordsFor } from "../../ui/work";
+import { useWork, wordsFor } from "../../ui/work";
 
 /** Someone else, with the lists of theirs that this person may see. */
 export default function PersonScreen() {
@@ -65,6 +69,27 @@ export default function PersonScreen() {
       };
   const photo = photoOf(id, together, found);
 
+  const choose = useChoices();
+  const confirm = useConfirm();
+  const { busy, problem: notBlocked, run } = useWork();
+  const [isReporting, setIsReporting] = useState(false);
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace("/lists"));
+  const leave = async () => {
+    await leaveBehind(id);
+    goBack();
+  };
+  const askToBlock = (name: string) =>
+    confirm(
+      `Block ${name}?`,
+      `You won’t see each other’s lists, visits or comments anywhere in TasteDiary.\n\n${name} leaves your lists, and you leave ${name}’s. Unblocking doesn’t undo that.`,
+      "Block",
+      () =>
+        run(async () => {
+          await block(id);
+          await leave();
+        }),
+    );
+
   return (
     <View style={{ flex: 1, backgroundColor: colours.background }}>
       <StatusBarOverPicture isPast={isPast} />
@@ -94,6 +119,11 @@ export default function PersonScreen() {
           }
           face={person ? <MemberFace group={group} personId={id} size={76} /> : undefined}
         />
+        {notBlocked ? (
+          <Text accessibilityRole="alert" weight={600} style={{ margin: 20 }}>
+            {notBlocked}
+          </Text>
+        ) : null}
         <View style={styles.page}>
           {together.length + found.length > 0 ? (
             <View style={{ gap: 18 }}>
@@ -125,13 +155,41 @@ export default function PersonScreen() {
         ) : null}
       </ScrollView>
       <View style={{ position: "absolute", left: 16, top: insets.top + 4 }}>
-        <PictureButton
-          label="Back"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/lists"))}
-        >
+        <PictureButton label="Back" onPress={goBack}>
           <ChevronLeft size={22} color={onPicture.ink} />
         </PictureButton>
       </View>
+      {person && id !== me && !busy ? (
+        <View style={{ position: "absolute", right: 16, top: insets.top + 4 }}>
+          <PictureButton
+            label={`Report or block ${person.name}`}
+            onPress={() =>
+              choose([
+                { text: `Report ${person.name}`, onPress: () => setIsReporting(true) },
+                {
+                  text: `Block ${person.name}`,
+                  isDestructive: true,
+                  onPress: () => askToBlock(person.name),
+                },
+              ])
+            }
+          >
+            <Ellipsis size={22} color={onPicture.ink} />
+          </PictureButton>
+        </View>
+      ) : null}
+      {isReporting && person ? (
+        <ReportSheet
+          title={`Report ${person.name}`}
+          name={person.name}
+          what={{ personId: id }}
+          onClose={() => setIsReporting(false)}
+          onSent={(isBlocked) => {
+            setIsReporting(false);
+            if (isBlocked) run(leave);
+          }}
+        />
+      ) : null}
     </View>
   );
 }

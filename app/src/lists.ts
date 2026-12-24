@@ -110,7 +110,7 @@ function forget(path: string) {
 }
 
 /** Asks as whoever is signed in now, and gives up if that changes before the answer comes. */
-async function ask(method: string, path: string, body?: object) {
+export async function ask(method: string, path: string, body?: object) {
   const key = readAccount()?.key;
   if (!key) throw new AccountProblem("Sign in to share lists.");
   const answer = await call(method, path, body);
@@ -130,6 +130,33 @@ export async function refreshLists() {
     if (!answer.lists.some((list) => list.id === id)) forget(contentPath(id));
   }
   keep("/lists", answer);
+}
+
+/** Takes someone who was blocked out of what this phone keeps, as the server did with its own. */
+export function hidePerson(personId: string) {
+  const { lists, invitations } = readLists();
+  const isOther = (one: { personId: string }) => one.personId !== personId;
+  const others = (people: Member[]) => people.filter(({ id }) => id !== personId);
+  const left = lists.filter(({ ownerId }) => ownerId !== personId);
+  for (const { id, ownerId } of lists) {
+    const content = readListContent(id);
+    if (ownerId === personId) forget(contentPath(id));
+    else if (content) {
+      keep(contentPath(id), {
+        ...content,
+        entries: content.entries.filter(isOther).map((entry) => ({
+          ...entry,
+          comments: entry.comments.filter(isOther),
+          reactions: entry.reactions.filter(isOther),
+        })),
+        guests: content.guests && others(content.guests),
+      } satisfies ListContent);
+    }
+  }
+  keep("/lists", {
+    lists: left.map((list) => ({ ...list, people: others(list.people) })),
+    invitations,
+  } satisfies Lists);
 }
 
 /** Makes a list, or changes one. Ask `newListId` once for each new list, so that a second try after a lost answer doesn't make two. */
