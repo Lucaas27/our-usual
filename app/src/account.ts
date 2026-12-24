@@ -15,7 +15,15 @@ export type Profile = {
 type Account = { key: string; profile: Profile };
 
 /** Why something about the account didn't work, in words for the person. */
-export class AccountProblem extends Error {}
+export class AccountProblem extends Error {
+  constructor(
+    message: string,
+    /** The server's own name for it, for a screen that shows some of them differently. */
+    readonly reason?: string,
+  ) {
+    super(message);
+  }
+}
 
 // The key opens the whole diary, so it lives in the phone's keychain, not in our database.
 const slot = "account";
@@ -221,6 +229,7 @@ export async function call(method: string, path: string, body?: object): Promise
   }
   throw new AccountProblem(
     words[error ?? ""] ?? "Something went wrong on our side. Please try again in a little while.",
+    error,
   );
 }
 

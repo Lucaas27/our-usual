@@ -1,6 +1,13 @@
 import { useRef, useState } from "react";
 import { AccountProblem } from "../account";
 
+/** What went wrong, in words for the person. */
+export function wordsFor(error: unknown) {
+  if (error instanceof AccountProblem) return error.message;
+  console.error(error);
+  return "That didn’t work. Please try again.";
+}
+
 /** Runs one thing at a time, and keeps the words for what went wrong. */
 export function useWork() {
   const [busy, setBusy] = useState(false);
@@ -14,11 +21,7 @@ export function useWork() {
     try {
       await work();
     } catch (error) {
-      if (error instanceof AccountProblem) setProblem(error.message);
-      else {
-        console.error(error);
-        setProblem("That didn’t work. Please try again.");
-      }
+      setProblem(wordsFor(error));
     } finally {
       running.current = false;
       setBusy(false);

@@ -1,4 +1,4 @@
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -13,8 +13,12 @@ import { SignInButtons } from "../ui/sign-in-buttons";
 import { Text } from "../ui/text";
 import { useWork } from "../ui/work";
 
-/** One page for both: the first time makes an account, and after that it opens the same one. */
+/**
+ * One page for both: the first time makes an account, and after that it opens the same one. With
+ * `then` as "back", it returns to the screen that asked, which is waiting to carry on.
+ */
 export default function SignInScreen() {
+  const { then } = useLocalSearchParams<{ then?: "back" }>();
   const { colours } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -34,7 +38,7 @@ export default function SignInScreen() {
       } else {
         // Closed first, so that going back from the next page doesn’t offer to sign in again.
         close();
-        router.push("/welcome");
+        if (then !== "back") router.push("/welcome");
       }
     });
   };

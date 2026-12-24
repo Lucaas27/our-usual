@@ -1,0 +1,508 @@
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { Check, Clock, Lock, type LucideIcon, Plus, Users, X } from "lucide-react-native";
+import { type ReactNode, useState } from "react";
+import { Platform, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useProfile } from "../../account";
+import {
+  askToJoin,
+  type Audience,
+  deleteList,
+  facePhoto,
+  makeLink,
+  type Member,
+  newListId,
+  peopleYouKnow,
+  saveList,
+  type SharedList,
+  takeOut,
+} from "../../lists";
+import { useTheme } from "../../theme";
+import { Button, RoundButton } from "../../ui/button";
+import { useConfirm } from "../../ui/confirm";
+import { Face } from "../../ui/face";
+import { Field } from "../../ui/field";
+import { useFreshLists } from "../../ui/fresh-lists";
+import { ListsNeedAccount } from "../../ui/lists-need-account";
+import { TextButton } from "../../ui/place-search";
+import { Text } from "../../ui/text";
+import { useWork } from "../../ui/work";
+
+/** Counting its owner, and those who haven't answered yet. The server decides. */
+const mostPeople = 10;
+
+/** Who is in a list and who can see it. `/share/new` makes one. */
+export default function ShareScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  // Another list starts afresh, with nothing typed for the one before.
+  return <ShareList key={id} id={id} />;
+}
+
+function ShareList({ id }: { id: string }) {
+  const { colours } = useTheme();
+  const me = useProfile()?.id;
+  const { lists, asking, problem, refresh } = useFreshLists();
+  // Stays while the screen closes, after the list has gone from the phone.
+  const [leaving, setLeaving] = useState<SharedList>();
+  const list = lists.find((one) => one.id === id) ?? leaving;
+
+  if (!me) {
+    return (
+      <Page title={id === "new" ? "New list" : "Share a list"}>
+        <ListsNeedAccount />
+      </Page>
+    );
+  }
+  if (id === "new") return <OwnList onLeaving={setLeaving} />;
+  if (list) {
+    return list.ownerId === me ? (
+      <OwnList list={list} onLeaving={setLeaving} />
+    ) : (
+      <SomeoneElsesList list={list} me={me} onLeaving={setLeaving} />
+    );
+  }
+  return (
+    <Page title="Share a list">
+      <Text accessibilityLiveRegion="polite" colour={colours.muted} style={styles.words}>
+        {asking
+          ? "Getting this list…"
+          : (problem ?? "This list isn’t there any more, or you’re no longer in it.")}
+      </Text>
+      {!asking && problem ? <TextButton label="Try again" onPress={refresh} /> : null}
+    </Page>
+  );
+}
+
+function useClose() {
+  const router = useRouter();
+  return () => (router.canGoBack() ? router.back() : router.replace("/lists"));
+}
+
+function Page({
+  title,
+  problem,
+  footer,
+  children,
+}: {
+  title: string;
+  problem?: string;
+  footer?: ReactNode;
+  children: ReactNode;
+}) {
+  const { colours } = useTheme();
+  const insets = useSafeAreaInsets();
+  const close = useClose();
+  // On iPhone the screen is a card that already starts below the status bar.
+  const top = Platform.OS === "ios" ? 20 : insets.top + 12;
+  return (
+    <View style={{ flex: 1, backgroundColor: colours.background }}>
+      <ScrollView
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ padding: 20, paddingTop: top, gap: 24 }}
+      >
+        <View style={styles.header}>
+          <Text accessibilityRole="header" weight={600} size={28} style={{ flex: 1 }}>
+            {title}
+          </Text>
+          <RoundButton label="Close" icon={X} onPress={close} />
+        </View>
+        {children}
+      </ScrollView>
+      <View style={{ gap: 10, paddingHorizontal: 20, paddingBottom: Math.max(insets.bottom, 20) }}>
+        {/* Beside the button, because the page may be scrolled away from anything higher. */}
+        {problem ? (
+          <Text accessibilityRole="alert" weight={600} style={{ paddingTop: 10 }}>
+            {problem}
+          </Text>
+        ) : null}
+        {footer}
+      </View>
+    </View>
+  );
+}
+
+type Leaving = { onLeaving: (list: SharedList) => void };
+
+function OwnList({ list, onLeaving }: { list?: SharedList } & Leaving) {
+  const { colours } = useTheme();
+  const router = useRouter();
+  const close = useClose();
+  const confirm = useConfirm();
+  const { busy, problem, run } = useWork();
+  // Once for each new list, so that trying again after a lost answer doesn't make two.
+  const [id] = useState(() => list?.id ?? newListId());
+  const [name, setName] = useState(list?.name ?? "");
+  const [audience, setAudience] = useState<Audience>(list?.audience ?? "people");
+  const others = list?.people.filter((person) => person.id !== list.ownerId) ?? [];
+
+  const save = () =>
+    run(async () => {
+      if (name !== list?.name || audience !== list.audience) {
+        await saveList({ id, name, audience });
+      }
+      if (audience === "me" || list?.audience === "people") close();
+      // Letting people in is only half done until someone is asked.
+      else if (!list) router.replace({ pathname: "/share/[id]", params: { id } });
+    });
+  const askToSave = () =>
+    list?.audience === "people" && audience === "me" && others.length > 0
+      ? confirm(
+          "Keep this list to yourself?",
+          "Nobody else can open it from now on, and invitations stop working. Everyone stays in the list, so they can open it again if you change this back. To take someone out for good, remove them instead.",
+          "Only me",
+          save,
+        )
+      : save();
+
+  const askToDelete = (gone: SharedList) =>
+    confirm(
+      `Delete “${gone.name}”?`,
+      others.length > 0
+        ? "It goes for everyone in it, with its comments and reactions. The visits stay in the diaries they came from. This can’t be undone."
+        : "The visits in it stay in your diary. This can’t be undone.",
+      "Delete list",
+      () =>
+        run(async () => {
+          onLeaving(gone);
+          await deleteList(gone.id);
+          router.dismissTo("/lists");
+        }),
+    );
+
+  return (
+    <Page
+      title={list ? "Share a list" : "New list"}
+      problem={problem}
+      footer={
+        <Button
+          label={list ? "Save" : "Make the list"}
+          disabled={busy || name.trim() === ""}
+          onPress={askToSave}
+          style={{ borderRadius: 18 }}
+        />
+      }
+    >
+      <Field
+        label="Name"
+        value={name}
+        onChangeText={setName}
+        maxLength={50}
+        returnKeyType="done"
+        autoFocus={!list}
+      />
+      <View accessibilityRole="radiogroup" style={{ gap: 10 }}>
+        <Text accessibilityRole="header" weight={600} size={20}>
+          Who can see it?
+        </Text>
+        <Choice
+          icon={Lock}
+          label="Only me"
+          text="Nobody else can open it"
+          isChosen={audience === "me"}
+          onPress={() => setAudience("me")}
+        />
+        <Choice
+          icon={Users}
+          label="People I choose"
+          text="They can review, comment and add places"
+          isChosen={audience === "people"}
+          onPress={() => setAudience("people")}
+        />
+      </View>
+      {audience === "me" ? null : list?.audience === "people" ? (
+        <People list={list} others={others} busy={busy} run={run} />
+      ) : (
+        <Text colour={colours.muted} style={styles.words}>
+          You choose who to invite once this is saved.
+        </Text>
+      )}
+      <Text size={15} colour={colours.muted} style={{ lineHeight: 22 }}>
+        Your notes, prices and who you were with are never shared.
+      </Text>
+      {list ? <Danger label="Delete list" busy={busy} onPress={() => askToDelete(list)} /> : null}
+    </Page>
+  );
+}
+
+/** The people in someone's own list, and the ways to ask more. */
+function People({
+  list,
+  others,
+  busy,
+  run,
+}: {
+  list: SharedList;
+  others: Member[];
+  busy: boolean;
+  run: ReturnType<typeof useWork>["run"];
+}) {
+  const { colours } = useTheme();
+  const confirm = useConfirm();
+  const known = peopleYouKnow(list.id);
+  const isFull = list.people.length >= mostPeople;
+
+  const askToRemove = ({ id, name, joined }: Member) =>
+    confirm(
+      joined ? `Remove ${name}?` : `Take back the invitation to ${name}?`,
+      joined
+        ? `They can’t open this list any more. Their visits and comments leave it, along with what others said about those visits. The visits stay in their diary.`
+        : "They can’t join unless you ask them again.",
+      joined ? "Remove" : "Take back",
+      () => run(() => takeOut(list.id, id)),
+    );
+  const sendLink = () =>
+    run(async () => {
+      const link = await makeLink(list.id);
+      await Share.share({ message: `Join my list “${list.name}” in TasteDiary: ${link}` });
+    });
+
+  return (
+    <>
+      <View style={{ gap: 14 }}>
+        <Text accessibilityRole="header" weight={600} size={20}>
+          People in it
+        </Text>
+        {others.length === 0 ? <Text colour={colours.muted}>Only you so far.</Text> : null}
+        {others.map((person) => (
+          <PersonRow
+            key={person.id}
+            person={person}
+            text={person.joined ? "Joined" : "Invited, hasn’t answered yet"}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Remove ${person.name}`}
+              accessibilityState={{ disabled: busy }}
+              disabled={busy}
+              onPress={() => askToRemove(person)}
+              style={styles.remove}
+            >
+              <Text weight={600} size={15} colour={colours.muted}>
+                Remove
+              </Text>
+            </Pressable>
+          </PersonRow>
+        ))}
+        {isFull ? (
+          <Text colour={colours.muted} style={styles.words}>
+            This list is full. It has room for ten people, counting you and anyone who hasn’t
+            answered yet.
+          </Text>
+        ) : (
+          <View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: busy }}
+              disabled={busy}
+              onPress={sendLink}
+              style={[styles.invite, { opacity: busy ? 0.5 : 1 }]}
+            >
+              <Plus size={20} color={colours.accent} strokeWidth={2.5} />
+              <Text weight={600} colour={colours.accent} style={{ flexShrink: 1 }}>
+                Invite someone with a link
+              </Text>
+            </Pressable>
+            <Text size={15} colour={colours.muted} style={{ lineHeight: 22 }}>
+              Each link lets one person in, once, within 14 days.
+            </Text>
+          </View>
+        )}
+      </View>
+      {known.length > 0 && !isFull ? (
+        <View style={{ gap: 14 }}>
+          <Text accessibilityRole="header" weight={600} size={20}>
+            People you know
+          </Text>
+          <View style={styles.known}>
+            {known.map((person) => (
+              <Pressable
+                key={person.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Invite ${person.name}`}
+                accessibilityState={{ disabled: busy }}
+                disabled={busy}
+                onPress={() => run(() => askToJoin(list.id, person.id))}
+                style={[styles.knownPerson, { opacity: busy ? 0.5 : 1 }]}
+              >
+                <View>
+                  <Face name={person.name} photo={facePhoto(person)} size={56} />
+                  <View
+                    style={[
+                      styles.badge,
+                      { backgroundColor: colours.ink, borderColor: colours.background },
+                    ]}
+                  >
+                    <Plus size={14} color={colours.background} strokeWidth={3} />
+                  </View>
+                </View>
+                <Text size={15} numberOfLines={2} style={{ textAlign: "center" }}>
+                  {person.name}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      ) : null}
+    </>
+  );
+}
+
+/** Someone who was invited sees who else is in the list, and can leave. */
+function SomeoneElsesList({ list, me, onLeaving }: { list: SharedList; me: string } & Leaving) {
+  const { colours } = useTheme();
+  const router = useRouter();
+  const confirm = useConfirm();
+  const { busy, problem, run } = useWork();
+  const askToLeave = () =>
+    confirm(
+      `Leave “${list.name}”?`,
+      "Your visits and comments leave the list too, along with what others said about those visits. The visits stay in your diary. To come back, you need a new invitation.",
+      "Leave list",
+      () =>
+        run(async () => {
+          onLeaving(list);
+          await takeOut(list.id, me);
+          router.dismissTo("/lists");
+        }),
+    );
+  return (
+    <Page title={list.name} problem={problem}>
+      <View style={{ gap: 14 }}>
+        <Text accessibilityRole="header" weight={600} size={20}>
+          People in it
+        </Text>
+        {list.people.map((person) => (
+          <PersonRow
+            key={person.id}
+            person={person.id === me ? { ...person, name: `${person.name} (you)` } : person}
+            text={person.id === list.ownerId ? "Made this list" : "Joined"}
+          />
+        ))}
+      </View>
+      <Text size={15} colour={colours.muted} style={{ lineHeight: 22 }}>
+        They see the visits you put in this list, but never your notes, prices or who you were with.
+      </Text>
+      <Danger label="Leave list" busy={busy} onPress={askToLeave} />
+    </Page>
+  );
+}
+
+function PersonRow({
+  person,
+  text,
+  children,
+}: {
+  person: Member;
+  text: string;
+  children?: ReactNode;
+}) {
+  const { colours } = useTheme();
+  return (
+    <View style={styles.person}>
+      <View accessible accessibilityLabel={`${person.name}, ${text}`} style={styles.who}>
+        <Face name={person.name} photo={facePhoto(person)} size={44} />
+        <View style={{ flex: 1, gap: 1 }}>
+          <Text weight={600}>{person.name}</Text>
+          <View style={{ flexDirection: "row", gap: 6 }}>
+            {person.joined ? null : (
+              <Clock size={15} color={colours.muted} style={{ marginTop: 2 }} />
+            )}
+            <Text size={15} colour={colours.muted} style={{ flexShrink: 1 }}>
+              {text}
+            </Text>
+          </View>
+        </View>
+      </View>
+      {children}
+    </View>
+  );
+}
+
+function Choice({
+  icon: Icon,
+  label,
+  text,
+  isChosen,
+  onPress,
+}: {
+  icon: LucideIcon;
+  label: string;
+  text: string;
+  isChosen: boolean;
+  onPress: () => void;
+}) {
+  const { colours } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityLabel={`${label}. ${text}`}
+      accessibilityState={{ checked: isChosen }}
+      onPress={onPress}
+      style={[
+        styles.choice,
+        { backgroundColor: colours.card, borderColor: isChosen ? colours.accent : colours.card },
+      ]}
+    >
+      <Icon size={22} color={isChosen ? colours.accent : colours.muted} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text weight={600}>{label}</Text>
+        <Text size={15} colour={colours.muted}>
+          {text}
+        </Text>
+      </View>
+      {isChosen ? <Check size={20} color={colours.accent} strokeWidth={2.5} /> : null}
+    </Pressable>
+  );
+}
+
+function Danger({ label, busy, onPress }: { label: string; busy: boolean; onPress: () => void }) {
+  const { colours } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled: busy }}
+      disabled={busy}
+      onPress={onPress}
+      style={[styles.danger, { opacity: busy ? 0.5 : 1 }]}
+    >
+      <Text weight={600} colour={colours.danger}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  words: { lineHeight: 24 },
+  choice: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 16,
+    minHeight: 72,
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    borderRadius: 20,
+    borderWidth: 2,
+  },
+  person: { flexDirection: "row", alignItems: "center", gap: 12 },
+  who: { flex: 1, flexDirection: "row", alignItems: "center", gap: 14 },
+  remove: { minHeight: 44, justifyContent: "center", paddingLeft: 12 },
+  invite: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 10 },
+  known: { flexDirection: "row", flexWrap: "wrap", gap: 16 },
+  knownPerson: { width: 76, alignItems: "center", gap: 8 },
+  badge: {
+    position: "absolute",
+    right: -5,
+    bottom: -3,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  danger: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
+});

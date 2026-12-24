@@ -1,6 +1,14 @@
 import type { CameraRef, LngLatBounds } from "@maplibre/maplibre-react-native";
 import { Link, useRouter } from "expo-router";
-import { CalendarDays, List, Map as MapIcon, Plus, Search, UserRound } from "lucide-react-native";
+import {
+  CalendarDays,
+  ChevronDown,
+  List,
+  Map as MapIcon,
+  Plus,
+  Search,
+  UserRound,
+} from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Pressable,
@@ -238,14 +246,17 @@ function Diary({
                 />
               }
             >
-              <Text
-                weight={600}
-                size={17}
-                colour={onPicture.ink}
-                style={{ position: "absolute", left: 20, top: insets.top + 14 }}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityHint="Opens your lists"
+                onPress={() => router.push("/lists")}
+                style={[styles.switcher, { top: insets.top + 4 }]}
               >
-                My diary
-              </Text>
+                <Text weight={600} size={17} colour={onPicture.ink}>
+                  My diary
+                </Text>
+                <ChevronDown size={18} color={onPicture.ink} strokeWidth={2.5} />
+              </Pressable>
               {isTry ? (
                 <View pointerEvents="box-none" style={[styles.next, isBigText && styles.stacked]}>
                   <PictureTitle
@@ -553,6 +564,16 @@ function BottomBar({
 const styles = StyleSheet.create({
   next: { flex: 1, flexDirection: "row", alignItems: "flex-end", paddingRight: 20 },
   stacked: { flexDirection: "column", alignItems: "flex-start" },
+  // Above the picture's own button, which fills all of it.
+  switcher: {
+    position: "absolute",
+    zIndex: 1,
+    left: 20,
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
   corner: { position: "absolute", right: 16, flexDirection: "row", gap: 8 },
   clock: { position: "absolute", left: 0, right: 0, top: 0 },
   empty: { textAlign: "center", paddingHorizontal: 20 },
