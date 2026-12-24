@@ -2,7 +2,14 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { photoUri } from "../../photos";
-import { changeVisit, deleteVisit, type Place, usePlaces, type Visit } from "../../places";
+import {
+  changeKind,
+  changeVisit,
+  deleteVisit,
+  type Place,
+  usePlaces,
+  type Visit,
+} from "../../places";
 import { useTheme } from "../../theme";
 import { Button } from "../../ui/button";
 import { Text } from "../../ui/text";
@@ -34,6 +41,7 @@ export default function VisitScreen() {
 
 function EditVisit({ place, visit, onClose }: { place: Place; visit: Visit; onClose: () => void }) {
   const draft = useVisitDraft(visit);
+  const [kind, setKind] = useState(place.kind);
   const [failed, setFailed] = useState(false);
   const { colours } = useTheme();
   const router = useRouter();
@@ -45,6 +53,7 @@ function EditVisit({ place, visit, onClose }: { place: Place; visit: Visit; onCl
     const { photos } = draft.photos;
     const before = visit.photos.map(photoUri);
     try {
+      changeKind(place.id, kind);
       changeVisit(visit.id, {
         ...draft.details,
         score: draft.score,
@@ -87,7 +96,8 @@ function EditVisit({ place, visit, onClose }: { place: Place; visit: Visit; onCl
   return (
     <VisitForm
       draft={draft}
-      place={place}
+      place={{ ...place, kind }}
+      onKind={setKind}
       subtitle="Editing your visit"
       onClose={onClose}
       action="Save changes"

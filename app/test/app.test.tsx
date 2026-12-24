@@ -119,9 +119,8 @@ it("saves nothing while there is no score", async () => {
   saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6 });
   const [{ id }] = db.getAllSync("SELECT id FROM places") as [{ id: string }];
   await open(`/log?placeId=${id}`);
-  // Its kind is shown, but only a new place can change it.
   expect(screen.getByText("Coffee")).toBeOnTheScreen();
-  expect(screen.queryByRole("button", { name: "Kind of place, Coffee" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Kind of place, Coffee" })).toBeOnTheScreen();
   await press("Pick a score to save");
   expect(db.getAllSync("SELECT score FROM visits")).toEqual([{ score: 6 }]);
 });
@@ -490,5 +489,48 @@ describe("the diary", () => {
     await fireEvent.press(screen.getByRole("tab", { name: "Want to try" }));
     expect(screen.queryByRole("button", { name: "Month" })).toBeNull();
     expect(screen.getByRole("button", { name: "Map" })).toBeOnTheScreen();
+  });
+});
+
+describe("the kind of a saved place", () => {
+  const cafe = { name: "Test Café", kind: "Coffee" as const };
+  const kinds = () => db.getAllSync<{ kind: string }>("SELECT kind FROM places");
+  const pick = async (from: string, to: string) => {
+    await press(`Kind of place, ${from}`);
+    await press(to);
+  };
+
+  it("changes on its own page at once, for a place to try as well", async () => {
+    saveVisit({ place: cafe, score: 7 });
+    db.runSync("DELETE FROM unsent");
+    const { id } = db.getAllSync<{ id: string }>("SELECT id FROM places")[0]!;
+    await open(`/place/${id}`);
+    await pick("Coffee", "Bakery");
+    expect(await screen.findByRole("button", { name: "Kind of place, Bakery" })).toBeOnTheScreen();
+    expect(kinds()).toEqual([{ kind: "Bakery" }]);
+    // So that the account hears of it.
+    expect(db.getAllSync("SELECT kind FROM unsent")).toEqual([{ kind: "visit" }]);
+  });
+
+  it("changes with the visit being edited, and not before it is saved", async () => {
+    saveVisit({ place: cafe, score: 7 });
+    const { id } = db.getAllSync<{ id: string }>("SELECT id FROM visits")[0]!;
+    await open(`/visit/${id}`);
+    await pick("Coffee", "Restaurant");
+    expect(kinds()).toEqual([{ kind: "Coffee" }]);
+    await press("Save changes");
+    expect(kinds()).toEqual([{ kind: "Restaurant" }]);
+  });
+
+  it("changes with another visit to it", async () => {
+    saveVisit({ place: cafe, score: 7 });
+    const { id } = db.getAllSync<{ id: string }>("SELECT id FROM places")[0]!;
+    await open(`/log?placeId=${id}`);
+    await pick("Coffee", "Takeaway");
+    await press("9");
+    expect(kinds()).toEqual([{ kind: "Coffee" }]);
+    await press("Save visit");
+    expect(kinds()).toEqual([{ kind: "Takeaway" }]);
+    expect(db.getAllSync("SELECT id FROM visits")).toHaveLength(2);
   });
 });

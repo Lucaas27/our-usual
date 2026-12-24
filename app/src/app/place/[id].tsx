@@ -15,11 +15,11 @@ import {
 } from "../../places";
 import { onPicture, useTheme } from "../../theme";
 import { KindPicture } from "../../ui/kind-picture";
+import { KindTitle } from "../../ui/kind-title";
 import { Photo } from "../../ui/photo";
 import { actionsHeight, PlaceActions } from "../../ui/place-actions";
 import {
   PictureButton,
-  PictureTitle,
   RimWithSeat,
   SideFact,
   StatusBarOverPicture,
@@ -109,7 +109,7 @@ function PlaceDetails({ place }: { place: Place }) {
             />
           }
         >
-          <PictureTitle title={place.name} text={place.address} kind={place.kind} />
+          <KindTitle place={place} />
         </RimWithSeat>
         <Text size={14} colour={colours.muted} style={{ textAlign: "center" }}>
           {countOf(visits.length, "visit")}

@@ -255,7 +255,7 @@ function applyVisit({ id, changedAt, body }: Change): string[] | undefined {
     .map(({ file }) => file);
   db.runSync("DELETE FROM visits WHERE id = ?", [id]);
   if (visit) {
-    const placeId = placeFinder().findOrAdd(visit.place);
+    const placeId = placeFinder().findOrAdd(visit.place, changedAt);
     // The same as logging a visit: somewhere you've been is no longer somewhere to try.
     takeOffWants(placeId);
     insertRecord(visit, placeId, changedAt);
@@ -292,7 +292,7 @@ function applyWant({ id, changedAt, body }: Change): string[] | undefined {
       db.runSync(
         "INSERT INTO wants (place_id, note, lists, created_at, changed_at) VALUES (?, ?, ?, ?, ?)",
         [
-          placeFinder().findOrAdd(want.place),
+          placeFinder().findOrAdd(want.place, changedAt),
           want.note ?? null,
           fromLists(want.lists),
           want.createdAt,

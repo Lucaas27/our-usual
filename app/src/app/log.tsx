@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { readListContent } from "../lists";
-import { saveVisit } from "../places";
+import { changeKind, type Kind, saveVisit } from "../places";
 import { useTheme } from "../theme";
 import { Button, RoundButton } from "../ui/button";
 import { type PlaceChoice, PlacePicker, useChosenPlace } from "../ui/place-picker";
@@ -35,6 +35,8 @@ export default function LogVisitScreen() {
   const chosen = useChosenPlace(choice);
   // Kept here, so that changing the place loses nothing else.
   const draft = useVisitDraft(undefined, { fromList: start.listId });
+  /** Another kind for a place that is already saved, kept until the visit is. */
+  const [newKind, setNewKind] = useState<{ id: string; kind: Kind }>();
   const [failed, setFailed] = useState(false);
   const router = useRouter();
   const close = () => (router.canGoBack() ? router.back() : router.replace("/"));
@@ -44,6 +46,7 @@ export default function LogVisitScreen() {
   const save = () => {
     if (saved.current || draft.missing || !chosen.place || draft.score === undefined) return;
     try {
+      if (newKind && newKind.id === chosen.saved?.id) changeKind(newKind.id, newKind.kind);
       saveVisit({
         ...draft.details,
         // By hand, the pin may be new even when the place isn't.
@@ -73,14 +76,21 @@ export default function LogVisitScreen() {
     );
   }
 
-  const place = chosen.saved ?? chosen.place;
+  const { saved: known } = chosen;
+  const place = known
+    ? { ...known, kind: newKind?.id === known.id ? newKind.kind : known.kind }
+    : chosen.place;
   const isNew = choice.step === "found" && !chosen.saved;
   return (
     <VisitForm
       draft={draft}
       place={place}
       subtitle={place.address}
-      onKind={isNew ? (kind) => setChoice({ step: "found", place: { ...place, kind } }) : undefined}
+      onKind={(kind) =>
+        known
+          ? setNewKind({ id: known.id, kind })
+          : setChoice({ step: "found", place: { ...place, kind } })
+      }
       onChangePlace={() => {
         setChoice(
           isNew && !place.overtureId ? { step: "hand", ...place } : { step: "search", text: "" },

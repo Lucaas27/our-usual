@@ -3,9 +3,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { putWantInList, removeWant, type Want } from "../places";
 import { useTheme } from "../theme";
 import { KindPicture } from "./kind-picture";
+import { KindTitle } from "./kind-title";
 import { ListTicks } from "./list-ticks";
 import { actionsHeight, PlaceActions } from "./place-actions";
-import { PictureTitle, RimWithSeat, StatusBarOverPicture, usePastPicture } from "./rim";
+import { RimWithSeat, StatusBarOverPicture, usePastPicture } from "./rim";
 import { Text } from "./text";
 import { WantMark } from "./want-mark";
 
@@ -56,7 +57,7 @@ export function WantDetails({ want, onRemoved }: { want: Want; onRemoved: () => 
           colour={colours.highlight}
           seat={<WantMark size={84} />}
         >
-          <PictureTitle title={want.name} text={want.address} kind={want.kind} />
+          <KindTitle place={want} />
         </RimWithSeat>
         <View style={styles.body}>
           <Text weight={600} size={17} style={{ textAlign: "center" }}>

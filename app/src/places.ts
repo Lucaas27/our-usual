@@ -363,6 +363,32 @@ export function putWantInList(id: string, listId: string, isIn: boolean) {
   reloadPlaces();
 }
 
+/**
+ * Changes what kind of place a saved one is. Every visit to it goes to the account again, because
+ * each of them carries its place.
+ */
+export function changeKind(id: string, kind: Kind) {
+  const place = [...places, ...wants].find((candidate) => candidate.id === id);
+  if (!place) throw new Error("No longer on the list");
+  if (place.kind === kind) return;
+  db.withTransactionSync(() => {
+    db.runSync("UPDATE places SET kind = ? WHERE id = ?", [kind, id]);
+    for (const visit of "visits" in place ? place.visits : []) {
+      db.runSync("UPDATE visits SET changed_at = ? WHERE id = ?", [
+        noteChange("visit", visit.id),
+        visit.id,
+      ]);
+    }
+    for (const want of readWantRows().filter(({ place_id }) => place_id === id)) {
+      db.runSync("UPDATE wants SET changed_at = ? WHERE place_id = ?", [
+        noteChange("want", want.key, { after: want.changed_at }),
+        id,
+      ]);
+    }
+  });
+  reloadPlaces();
+}
+
 export function removeWant(id: string) {
   db.withTransactionSync(() => {
     takeOffWants(id);

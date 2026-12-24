@@ -126,8 +126,7 @@ export function VisitForm({
   draft: VisitDraft;
   place: PlaceInfo;
   subtitle?: string;
-  /** Only for a place that is still new. */
-  onKind?: (kind: Kind) => void;
+  onKind: (kind: Kind) => void;
   onChangePlace?: () => void;
   onClose: () => void;
   action: string;
@@ -245,10 +244,7 @@ export function VisitForm({
                   {place.name}
                 </Text>
                 <View style={{ marginVertical: 4 }}>
-                  <KindPill
-                    kind={place.kind}
-                    onPress={onKind ? () => openSheet("kind") : undefined}
-                  />
+                  <KindPill kind={place.kind} onPress={() => openSheet("kind")} />
                 </View>
                 <View style={styles.where}>
                   {subtitle ? (
@@ -489,7 +485,7 @@ export function VisitForm({
           onClose={() => setOpen(undefined)}
         />
       ) : null}
-      {open === "kind" && onKind ? (
+      {open === "kind" ? (
         <KindSheet kind={place.kind} onKind={onKind} onClose={() => setOpen(undefined)} />
       ) : null}
     </AboveKeyboard>
