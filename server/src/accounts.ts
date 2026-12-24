@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { Context, MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { disconnectApple } from "./apple.ts";
 import { newSignInCode, readToken } from "./identity.ts";
 import type { Identity, Provider } from "./identity.ts";
 import { hashOf, newKey } from "./keys.ts";
@@ -65,6 +66,41 @@ accounts.patch("/me", signedIn, smallBody, async (c) => {
 	return c.json(await profileOf(c.env.DB, c.get("personId")));
 });
 
+/** Deletes the account and everything in it, for good. */
+accounts.post("/me/delete", signedIn, smallBody, async (c) => {
+	const personId = c.get("personId");
+	const { appleCode } = await bodyOf(c);
+	const subject = await c.env.DB.prepare(
+		"SELECT subject FROM sign_ins WHERE person_id = ? AND provider = 'apple'",
+	)
+		.bind(personId)
+		.first<string>("subject");
+	if (subject && typeof appleCode === "string") {
+		// Apple says that the account must be deleted even when this doesn't work.
+		await disconnectApple(c.env, subject, appleCode).catch((error: unknown) =>
+			// As text, because the logs keep only where an error happened, not what it said.
+			console.error(String(error)),
+		);
+	}
+	// The files go first: once the person is gone, nobody could ask again after a problem.
+	await deleteFiles(c.env.PHOTOS, personId);
+	// The rest of what we keep about them goes with this row.
+	await c.env.DB.prepare("DELETE FROM people WHERE id = ?").bind(personId).run();
+	// Another phone may have sent a photo in between.
+	await deleteFiles(c.env.PHOTOS, personId).catch((error: unknown) => console.error(error));
+	return c.body(null, 204);
+});
+
+async function deleteFiles(bucket: R2Bucket, personId: string) {
+	for (;;) {
+		const { objects } = await bucket.list({ prefix: `people/${personId}/` });
+		if (objects.length === 0) {
+			return;
+		}
+		await bucket.delete(objects.map(({ key }) => key));
+	}
+}
+
 /** Adds the other way to sign in. It never moves one away from another account. */
 accounts.post("/me/sign-ins", signedIn, notTooOften, smallBody, async (c) => {
 	const identity = await identityFrom(c);
@@ -111,7 +147,11 @@ accounts.put(
 		const personId = c.get("personId");
 		const name = `people/${personId}/${crypto.randomUUID()}.jpg`;
 		await c.env.PHOTOS.put(name, photo);
-		await changePhoto(c, personId, name);
+		if (!(await changePhoto(c, personId, name))) {
+			// The account was deleted from another phone while the photo was on its way.
+			await c.env.PHOTOS.delete(name);
+			return c.json({ error: "signed_out" }, 401);
+		}
 		return c.json(await profileOf(c.env.DB, personId));
 	},
 );
@@ -123,10 +163,13 @@ accounts.delete("/me/photo", signedIn, async (c) => {
 
 async function changePhoto(c: Context<SignedIn>, personId: string, name: string | null) {
 	const old = await photoOf(c.env.DB, personId);
-	await c.env.DB.prepare("UPDATE people SET photo = ? WHERE id = ?").bind(name, personId).run();
+	const { meta } = await c.env.DB.prepare("UPDATE people SET photo = ? WHERE id = ?")
+		.bind(name, personId)
+		.run();
 	if (old) {
 		await c.env.PHOTOS.delete(old);
 	}
+	return meta.changes > 0;
 }
 
 async function photoOf(db: D1Database, personId: string) {
@@ -186,7 +229,7 @@ async function identityFrom(c: Context<SignedIn>) {
 }
 
 /** What a phone may send. Anything could be in it until it is checked. */
-type Body = { provider?: unknown; token?: unknown; name?: unknown };
+type Body = { provider?: unknown; token?: unknown; name?: unknown; appleCode?: unknown };
 
 async function bodyOf(c: Context<SignedIn>): Promise<Body> {
 	const body: unknown = await c.req.json().catch(() => undefined);
