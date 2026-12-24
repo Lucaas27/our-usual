@@ -19,7 +19,10 @@ import { Text } from "./text";
 /** Space at each side of a visit's card, and the same between two of them. */
 const gap = 16;
 
-/** One visit in the diary, on a card: a wide photo that ends in a saucer's rim, or a slim row. */
+/**
+ * One visit in the diary, on a card: a wide photo, or a drawing until there is one, that ends in a
+ * saucer's rim.
+ */
 export function EntryRow({ entry }: { entry: Entry }) {
   const { colours } = useTheme();
   const { width } = useWindowDimensions();
@@ -27,22 +30,6 @@ export function EntryRow({ entry }: { entry: Entry }) {
   const card = [styles.card, { backgroundColor: colours.card }];
   const [photo] = photos;
   const date = toDate(visitedOn);
-  if (!photo) {
-    return (
-      <EntryLink entry={entry} style={[card, styles.row, { padding: 18 }]}>
-        <View style={{ width: 44 }}>
-          <Text weight={600} size={26} maxFontSizeMultiplier={1.2} style={{ lineHeight: 32 }}>
-            {date.getDate()}
-          </Text>
-          <Text size={14} colour={colours.muted} maxFontSizeMultiplier={1.2}>
-            {weekday(visitedOn, "short")}
-          </Text>
-        </View>
-        <Words entry={entry} withNote />
-        <ScoreCup score={score} size={48} />
-      </EntryLink>
-    );
-  }
   return (
     <EntryLink entry={entry} style={card}>
       <View>
@@ -51,7 +38,13 @@ export function EntryRow({ entry }: { entry: Entry }) {
           width={width - gap * 2}
           background={colours.card}
           shaded
-          picture={<Photo name={photo} style={{ flex: 1 }} />}
+          picture={
+            photo ? (
+              <Photo name={photo} style={{ flex: 1 }} />
+            ) : (
+              <Drawing kind={entry.place.kind} style={{ flex: 1 }} />
+            )
+          }
         >
           <View style={{ flex: 1 }} />
           <View style={styles.date}>
@@ -65,7 +58,7 @@ export function EntryRow({ entry }: { entry: Entry }) {
               {date.getDate()}
             </Text>
             <Text weight={600} colour={onPicture.ink} maxFontSizeMultiplier={1.2}>
-              {weekday(visitedOn, "long")}
+              {weekday(visitedOn)}
             </Text>
           </View>
         </Rim>
@@ -101,8 +94,8 @@ export function SmallEntryRow({ entry }: { entry: Entry }) {
   );
 }
 
-const weekday = (day: string, length: "long" | "short") =>
-  day === today() ? "Today" : toDate(day).toLocaleDateString("en-GB", { weekday: length });
+const weekday = (day: string) =>
+  day === today() ? "Today" : toDate(day).toLocaleDateString("en-GB", { weekday: "long" });
 
 /** All of a visit can be tapped, and opens its place. */
 function EntryLink({

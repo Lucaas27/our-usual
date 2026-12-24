@@ -444,6 +444,13 @@ describe("the diary", () => {
     expect(pictures).toHaveLength(2);
   });
 
+  it("shows the drawing for its kind on a visit without a photo", async () => {
+    saveVisit({ place: cafe, score: 9 });
+    await open("/");
+    const drawing = { includeHiddenElements: true };
+    expect(await screen.findByTestId("still drawing of Coffee", drawing)).toBeOnTheScreen();
+  });
+
   it("still ranks places, each once, under Best", async () => {
     saveVisit({ place: cafe, score: 9, visitedOn: "2020-01-01" });
     saveVisit({

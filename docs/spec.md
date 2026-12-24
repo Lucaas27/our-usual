@@ -20,7 +20,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 
 - Two tabs: **Been** and **Want to try**.
 - Your latest visit, best place or "Where next?" fills the top of the screen, and the two tabs sit either side of its score. It is in the list below as well, with its photo.
-- **Been** opens on **Latest**: every visit by date, newest first and grouped by month, each on its own card with its photo, what you had, who with and the note.
+- **Been** opens on **Latest**: every visit by date, newest first and grouped by month, each on its own card with its photo (or the drawing for its kind of place), what you had, who with and the note.
 - **Best** shows each place once, with your best photo, score, last visit and distance. Highest score first.
 - **Month** is a calendar with your photos on the days you went out. A day with several visits shows how many. Tap a day to see its visits. Places to try have no day, so that tab has no Month.
 - **Search**, at the top right, finds visits and places to try by place, kind, dish, person or note. It ignores capitals and accents, and runs on the phone.
