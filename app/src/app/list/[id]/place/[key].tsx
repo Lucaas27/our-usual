@@ -24,6 +24,7 @@ import {
   shotsOf,
 } from "../../../../list-places";
 import { readListContent, type SharedEntry } from "../../../../lists";
+import { dateName } from "../../../../places";
 import { onPicture, useTheme } from "../../../../theme";
 import { Button } from "../../../../ui/button";
 import { CommentBox } from "../../../../ui/comment-box";
@@ -45,7 +46,8 @@ import {
   pairWidth,
 } from "../../../../ui/score-pair";
 import { useSharedList } from "../../../../ui/shared-list";
-import { SharedPhoto } from "../../../../ui/shared-photo";
+import { PhotoViewer } from "../../../../ui/photo-viewer";
+import { SharedPhoto, type Shot } from "../../../../ui/shared-photo";
 import { beenTooLink } from "../../../../ui/shared-place-row";
 import { SharedReview } from "../../../../ui/shared-review";
 import { Text } from "../../../../ui/text";
@@ -137,6 +139,12 @@ function Details({
   const { mine, other } = cupsOf(place, group.me);
   const hasVisits = place.visits.length > 0;
   const shots = shotsOf(place);
+  const [opened, setOpened] = useState<Shot>();
+  const captionOf = (shot: Shot) => {
+    const visit = entries.find(({ id, personId }) => id === shot.id && personId === shot.personId);
+    const day = visit?.visit && dateName(visit.visit.visitedOn);
+    return [nameOf(group, shot.personId), day].filter(Boolean).join(", ");
+  };
   const addVisit = () => router.push(beenTooLink(group, place));
   // What was just said would otherwise be hidden below, as if nothing had happened.
   const showWhatWasSaid = () => {
@@ -145,7 +153,7 @@ function Details({
     // Once the new words have been given their room.
     if (index >= 0) setTimeout(() => list.current?.scrollToIndex({ index, viewPosition: 1 }), 150);
   };
-  const beenLabel = hasVisits ? "I’ve been too" : "I’ve been";
+  const addLabel = mine !== undefined ? "Log a visit" : hasVisits ? "I’ve been too" : "I’ve been";
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       <StatusBarOverPicture isPast={isPast} />
@@ -182,6 +190,8 @@ function Details({
                   fallback={
                     <KindPicture kind={place.place.kind} top={insets.top - 42} scale={1.1} />
                   }
+                  label={`Photos of ${place.place.name}`}
+                  onPress={setOpened}
                   style={{ flex: 1 }}
                 />
               }
@@ -213,15 +223,13 @@ function Details({
             </RimWithSeat>
             <View style={{ height: 16 }} />
             {problem ? <ListNotice problem={problem} asOf={group.asOf} onRetry={onRetry} /> : null}
-            {mine === undefined ? (
-              <Button
-                label={beenLabel}
-                icon={Plus}
-                height={48}
-                onPress={addVisit}
-                style={{ alignSelf: "center", marginBottom: 22 }}
-              />
-            ) : null}
+            <Button
+              label={addLabel}
+              icon={Plus}
+              height={48}
+              onPress={addVisit}
+              style={{ alignSelf: "center", marginBottom: 22 }}
+            />
             {/* With an average, this says who gave what. */}
             {other && "people" in other ? <Everyone group={group} place={place} /> : null}
           </>
@@ -238,6 +246,16 @@ function Details({
         onStart={() => setChosen((now) => now ?? entryKey(usual))}
         onSent={showWhatWasSaid}
       />
+      {opened ? (
+        <PhotoViewer
+          group={group}
+          shots={shots}
+          first={opened}
+          title={place.place.name}
+          captionOf={captionOf}
+          onClose={() => setOpened(undefined)}
+        />
+      ) : null}
     </KeyboardAvoidingView>
   );
 }

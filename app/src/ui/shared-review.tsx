@@ -16,7 +16,8 @@ import { useTheme } from "../theme";
 import { MemberFace } from "./member-face";
 import { ScoreCup } from "./score-cup";
 import { myScoreLabel, otherScoreLabel } from "./score-pair";
-import { SharedPhoto } from "./shared-photo";
+import { PhotoViewer } from "./photo-viewer";
+import { SharedPhoto, type Shot } from "./shared-photo";
 import { Text } from "./text";
 import { useWork } from "./work";
 
@@ -42,6 +43,7 @@ export function SharedReview({
 }) {
   const { colours } = useTheme();
   const router = useRouter();
+  const [opened, setOpened] = useState<Shot>();
   const { busy, problem, run } = useWork();
   const { listId, me, ownerId } = group;
   const { personId, visit } = entry;
@@ -121,10 +123,21 @@ export function SharedReview({
               group={group}
               shots={[{ personId, id: entry.id, photo }]}
               label={`Photo ${index + 1} from ${isMine ? "your" : `${name}’s`} visit`}
+              onPress={setOpened}
               style={styles.photo}
             />
           ))}
         </View>
+      ) : null}
+      {opened && visit ? (
+        <PhotoViewer
+          group={group}
+          shots={visit.photos.map((photo) => ({ personId, id: entry.id, photo }))}
+          first={opened}
+          title={entry.place.name}
+          captionOf={() => `${name}, ${dateName(visit.visitedOn)}`}
+          onClose={() => setOpened(undefined)}
+        />
       ) : null}
       <Reactions group={group} entry={entry} />
       <View style={styles.actions}>
