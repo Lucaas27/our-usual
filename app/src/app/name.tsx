@@ -1,9 +1,10 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { profilePhotoUri, saveName, useProfile } from "../account";
 import { useTheme } from "../theme";
+import { AboveKeyboard } from "../ui/above-keyboard";
 import { Button } from "../ui/button";
 import { Face } from "../ui/face";
 import { Field } from "../ui/field";
@@ -29,10 +30,7 @@ export default function NameScreen() {
   const close = () => (router.canGoBack() ? router.back() : router.replace("/"));
 
   return (
-    <KeyboardAvoidingView
-      behavior="padding"
-      style={{ flex: 1, backgroundColor: colours.background }}
-    >
+    <AboveKeyboard>
       <StatusBarOverPicture isPast={false} />
       <ScrollView
         contentInsetAdjustmentBehavior="never"
@@ -101,7 +99,7 @@ export default function NameScreen() {
           </View>
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </AboveKeyboard>
   );
 }
 
