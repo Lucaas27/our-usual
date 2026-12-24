@@ -1,5 +1,11 @@
 # What's new in TasteDiary
 
+## 1.19.1 (2026-12-24)
+
+### Fixed
+
+- Say why a list, an invitation or a comment could not be added
+
 ## 1.19.0 (2026-12-24)
 
 ### New
