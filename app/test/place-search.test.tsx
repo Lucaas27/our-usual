@@ -118,10 +118,15 @@ it("logs a visit to the branch you picked, with a kind you can change", async ()
   expect(await screen.findByText("2 Far Rd")).toBeOnTheScreen();
   expect(screen.getByText("Bakery")).toBeOnTheScreen();
 
+  const spot = `${places[1]![5]},${places[1]![4]}`;
   const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue();
+  const hasGoogle = jest.spyOn(Linking, "canOpenURL").mockResolvedValue(false);
   await press("Find on map");
-  expect(openURL).toHaveBeenCalledWith(
-    `https://maps.apple.com/?q=Test%20Chain&ll=${places[1]![5]},${places[1]![4]}`,
+  expect(openURL).toHaveBeenLastCalledWith(`https://maps.apple.com/?q=Test%20Chain&ll=${spot}`);
+  hasGoogle.mockResolvedValue(true);
+  await press("Find on map");
+  expect(openURL).toHaveBeenLastCalledWith(
+    `comgooglemaps://?q=Test%20Chain%2C%202%20Far%20Rd&center=${spot}&zoom=17`,
   );
 });
 
