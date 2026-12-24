@@ -1,11 +1,9 @@
 # Build status
 
 - **Step:** live
-- **Latest on TestFlight:** v1.13.0, since 24 December 2026, with a new look for the profile and a Settings page.
-- **Goes out with the next one:** the version and credits in Settings, Google Maps, more nearby places, the new map and the new menu.
-- **Change in progress:** the rest of Settings, asked for by the owner on 24 December 2026: reporting, blocking, softened swear words, contact and a privacy policy (Apple requires these), then notifications. The mockups are approved, and the server's part is live. The app's screens come next.
-- **Just built:** the new menu and map, approved on 24 December 2026, in `design/v1.14/`.
-- **Asked for after that:** an easier way to choose a dish than typing it.
+- **Latest on TestFlight:** v1.14.0, since 24 December 2026, with the new menu and map, places on the map to tap, more nearby places, Google Maps, and the version and credits in Settings.
+- **Change in progress:** the rest of Settings, asked for by the owner on 24 December 2026: reporting, blocking, softened swear words, contact and a privacy policy (Apple requires these), then notifications. The mockups are approved, and the server's part is live. The app's screens come after the dishes.
+- **Also in progress:** choosing a dish without typing, approved on 24 December 2026, in `design/v1.15/` but without "Common at". First the dishes that you and others had there, then reading a menu from the camera or a photo.
 - **Before that:** sharing, in two releases. The design was approved by the owner on 24 December 2026.
   1. Lists for people you choose, with reviews, comments, reactions and what's new. Released as v1.6.0.
   2. Public lists, released as v1.10.0, then other people's profiles, released as v1.11.0.

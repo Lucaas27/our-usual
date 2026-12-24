@@ -321,6 +321,12 @@ export async function findPublicLists(town: Town, kind?: Kind) {
 type RawFound = Omit<FoundList, "owner"> & { owner: string | null };
 const withOwner = (list: RawFound): FoundList => ({ ...list, owner: list.owner ?? "Someone" });
 
+/** What others had at a real place, from the public lists it is in. Never says who. */
+export async function findDishes(overtureId: string) {
+  const path = `/public/dishes?place=${encodeURIComponent(overtureId)}`;
+  return ((await ask("GET", path)) as { dishes: { name: string; people: number }[] }).dishes;
+}
+
 /** Someone with the public lists where they show themselves. Undefined if there are none. */
 export async function readPublicPerson(personId: string) {
   try {

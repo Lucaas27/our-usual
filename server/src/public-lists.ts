@@ -25,6 +25,8 @@ const page = 200;
 const widestKm = 25;
 const kmInADegree = 111.32;
 const longestKind = 50;
+const longestPlace = 100;
+const mostDishes = 20;
 
 /** Whether the person in `who` is shown to person ?1 in the public list in `lists`. */
 const isShown = `lists.audience = 'public' AND who.joined_at IS NOT NULL
@@ -149,6 +151,29 @@ publicLists.get("/public/people/:person", async (c) => {
 		photo: person.photo && (await hashOf(person.photo)),
 		...foundFrom(results),
 	});
+});
+
+/**
+ * What others had at a real place, by how many of them had it, for the phone to suggest. It says
+ * nothing about who they are. The phone knows by itself what is in the lists this person is in.
+ */
+publicLists.get("/public/dishes", async (c) => {
+	const place = c.req.query("place");
+	if (!place || place.length > longestPlace) {
+		return c.json({ error: "invalid_place" }, 400);
+	}
+	const { results } = await c.env.DB.prepare(
+		`SELECT min(trim(dish.value)) AS name, count(DISTINCT entry.person_id) AS people
+		FROM (SELECT DISTINCT entry.person_id, entry.entry_id, diary.body ${shownVisits}
+			AND diary.body ->> '$.place.overtureId' = ?2 AND entry.person_id <> ?1) AS entry,
+			json_each(entry.body, '$.dishes') AS dish
+		WHERE trim(dish.value) <> ''
+		GROUP BY lower(trim(dish.value)) ORDER BY people DESC, name LIMIT ${mostDishes}`,
+	)
+		.bind(c.get("personId"), place)
+		.all<{ name: string; people: number }>();
+	// A suggestion with a letter missing would be no use, so those with a swear word are left out.
+	return c.json({ dishes: results.filter(({ name }) => mild(name) === name) });
 });
 
 /** One public list: the people in it who agreed to be shown, their visits, and what was said. */

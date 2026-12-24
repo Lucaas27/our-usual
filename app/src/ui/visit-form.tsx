@@ -1,4 +1,4 @@
-import { CalendarDays, ImageMinus, Plus, Users, X } from "lucide-react-native";
+import { CalendarDays, ImageMinus, Plus, Search, Users, X } from "lucide-react-native";
 import { type ReactNode, useRef, useState } from "react";
 import {
   Image,
@@ -13,11 +13,13 @@ import {
 } from "react-native";
 import { GestureDetector, useNativeGesture } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useDishIdeas } from "../dishes";
 import { photoUri } from "../photos";
 import {
   dayName,
   type Kind,
   type PlaceInfo,
+  sameName,
   toPence,
   today,
   toPounds,
@@ -27,6 +29,7 @@ import { onPicture, useTheme } from "../theme";
 import { AboveKeyboard } from "./above-keyboard";
 import { Button } from "./button";
 import { DaySheet } from "./day-sheet";
+import { DishChip, DishSheet, maxDishes } from "./dish-sheet";
 import { KindPicture } from "./kind-picture";
 import { KindPill } from "./kind-pill";
 import { KindSheet } from "./kind-sheet";
@@ -37,7 +40,8 @@ import { PictureButton } from "./rim";
 import { ScoreHero } from "./score-hero";
 import { Text } from "./text";
 
-const maxDishes = 20;
+/** How many ideas show before opening the sheet with all of them. */
+const fewIdeas = 4;
 
 /**
  * Everything typed and picked so far, for a new visit or one being changed. A list is ticked for
@@ -47,8 +51,6 @@ export function useVisitDraft(visit?: Visit, { fromList }: { fromList?: string }
   const [score, setScore] = useState(visit?.score);
   const [wouldGoBack, setWouldGoBack] = useState(visit?.wouldGoBack);
   const [dishes, setDishes] = useState(visit?.dishes ?? []);
-  /** A dish still being typed. Undefined while its box is closed. */
-  const [typing, setTyping] = useState<string>();
   const [price, setPrice] = useState(
     visit?.pricePence === undefined ? "" : toPounds(visit.pricePence),
   );
@@ -63,7 +65,6 @@ export function useVisitDraft(visit?: Visit, { fromList }: { fromList?: string }
 
   const pricePence = toPence(price);
   const badPrice = price.trim() !== "" && pricePence === undefined;
-  const last = typing?.trim();
   return {
     score,
     setScore,
@@ -71,8 +72,6 @@ export function useVisitDraft(visit?: Visit, { fromList }: { fromList?: string }
     setWouldGoBack,
     dishes,
     setDishes,
-    typing,
-    setTyping,
     price,
     setPrice,
     badPrice,
@@ -97,8 +96,7 @@ export function useVisitDraft(visit?: Visit, { fromList }: { fromList?: string }
             : undefined,
     details: {
       wouldGoBack,
-      // Someone can tap Save without closing the box first.
-      dishes: last ? [...dishes, last] : dishes,
+      dishes,
       pricePence,
       visitedOn,
       people,
@@ -135,7 +133,7 @@ export function VisitForm({
   children?: ReactNode;
 }) {
   const [picked, setPicked] = useState(0);
-  const [open, setOpen] = useState<"day" | "people" | "kind">();
+  const [open, setOpen] = useState<"day" | "people" | "kind" | "dishes">();
   const [writing, setWriting] = useState(false);
   const { colours, isDark } = useTheme();
   const insets = useSafeAreaInsets();
@@ -151,12 +149,16 @@ export function VisitForm({
     keyboardAppearance: isDark ? ("dark" as const) : ("light" as const),
     maxFontSizeMultiplier: 1.6,
   };
-  const addDish = (name: string | undefined, another: boolean) => {
-    const dish = name?.trim();
-    if (dish) draft.setDishes([...draft.dishes, dish]);
-    draft.setTyping(dish && another && draft.dishes.length + 1 < maxDishes ? "" : undefined);
-  };
-  const openSheet = (sheet: "day" | "people" | "kind") => {
+  const ideas = useDishIdeas(place);
+  // The first few that aren't on the visit yet.
+  const likely =
+    draft.dishes.length < maxDishes
+      ? [...ideas.mine, ...ideas.others]
+          .map(({ name }) => name)
+          .filter((name) => !draft.dishes.some((dish) => sameName(dish, name)))
+          .slice(0, fewIdeas)
+      : [];
+  const openSheet = (sheet: "day" | "people" | "kind" | "dishes") => {
     Keyboard.dismiss();
     setOpen(sheet);
   };
@@ -305,56 +307,39 @@ export function VisitForm({
             </View>
             <View style={styles.dishes}>
               {draft.dishes.map((dish, index) => (
-                <Pressable
+                <DishChip
                   // Two of the same dish are fine, and nothing else tells them apart.
                   key={`${index} ${dish}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove ${dish}`}
+                  name={dish}
+                  isPicked
                   onPress={() =>
                     draft.setDishes(draft.dishes.filter((_, other) => other !== index))
                   }
-                  style={[styles.dish, { backgroundColor: colours.card }]}
-                >
-                  <Text weight={500} style={{ flexShrink: 1 }}>
-                    {dish}
-                  </Text>
-                  <X size={15} color={colours.muted} />
-                </Pressable>
-              ))}
-              {draft.typing !== undefined ? (
-                <TextInput
-                  autoFocus
-                  accessibilityLabel="Dish"
-                  placeholder="Type a dish"
-                  value={draft.typing}
-                  onChangeText={draft.setTyping}
-                  // Quick typing can reach here before the last letter reaches the draft.
-                  onSubmitEditing={({ nativeEvent }) => addDish(nativeEvent.text, true)}
-                  onBlur={() => addDish(draft.typing, false)}
-                  submitBehavior="submit"
-                  returnKeyType="done"
-                  autoCapitalize="sentences"
-                  maxLength={100}
-                  {...typed}
-                  style={[
-                    styles.dish,
-                    styles.typing,
-                    { color: colours.ink, borderColor: colours.accent },
-                  ]}
                 />
-              ) : draft.dishes.length < maxDishes ? (
+              ))}
+              {likely.map((name) => (
+                <DishChip
+                  key={name}
+                  name={name}
+                  isPicked={false}
+                  onPress={() => draft.setDishes([...draft.dishes, name])}
+                />
+              ))}
+              {draft.dishes.length < maxDishes ? (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Add a dish"
-                  onPress={() => draft.setTyping("")}
-                  style={[styles.dish, styles.add, { borderColor: colours.muted }]}
+                  onPress={() => openSheet("dishes")}
+                  style={[styles.add, { borderColor: colours.muted }]}
                 >
-                  <Plus size={18} color={colours.accent} strokeWidth={2.5} />
-                  {draft.dishes.length === 0 ? (
-                    <Text weight={600} colour={colours.accent}>
-                      Add a dish
-                    </Text>
-                  ) : null}
+                  {likely.length > 0 ? (
+                    <Search size={17} color={colours.accent} strokeWidth={2.5} />
+                  ) : (
+                    <Plus size={18} color={colours.accent} strokeWidth={2.5} />
+                  )}
+                  <Text weight={600} colour={colours.accent}>
+                    {likely.length > 0 ? "More" : "Add a dish"}
+                  </Text>
                 </Pressable>
               ) : null}
             </View>
@@ -478,6 +463,14 @@ export function VisitForm({
       {open === "day" ? (
         <DaySheet day={day} onDay={draft.setVisitedOn} onClose={() => setOpen(undefined)} />
       ) : null}
+      {open === "dishes" ? (
+        <DishSheet
+          dishes={draft.dishes}
+          onDishes={draft.setDishes}
+          ideas={ideas}
+          onClose={() => setOpen(undefined)}
+        />
+      ) : null}
       {open === "people" ? (
         <PeopleSheet
           people={people}
@@ -556,18 +549,17 @@ const styles = StyleSheet.create({
   },
   price: { minWidth: 100, minHeight: 44, textAlign: "right", fontSize: 17 },
   dishes: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  dish: {
+  add: {
     minHeight: 44,
-    maxWidth: "100%",
     paddingHorizontal: 13,
     paddingVertical: 8,
-    borderRadius: 13,
+    borderRadius: 15,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
   },
-  add: { borderWidth: 1.5, borderStyle: "dashed" },
-  typing: { minWidth: 150, borderWidth: 1.5, fontFamily: "Onest_500Medium", fontSize: 16 },
   choice: { flexDirection: "row", padding: 3, borderRadius: 14 },
   option: {
     minWidth: 68,

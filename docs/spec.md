@@ -33,7 +33,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 ### 2. Log a visit
 
 - **Needed:** the place and a score from 1 to 10. After a whole number you can add one decimal, such as 9.2.
-- **Optional, on the same screen:** photos (up to 6), what you had (one dish at a time), price, "Would I go back?" (yes or no), the date, who you were with, and a note for future you.
+- **Optional, on the same screen:** photos (up to 6), what you had (tap a dish that you, or people in your lists and in public lists, had there before, or type it), price, "Would I go back?" (yes or no), the date, who you were with, and a note for future you.
 - The date starts as today. It can be any earlier day, never one still to come.
 - People are only names. You type a name once, and it's offered again, most recent first. The app never reads your contacts.
 - "Good for" tags (a date, a group, a quick bite, working, a special occasion) come later, with the filters.
