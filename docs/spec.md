@@ -97,7 +97,7 @@ You can change or delete only your own visits and comments. A list's owner can t
 - **One page to sign in or sign up,** with Apple or Google. There are no passwords. The first time, it makes an account; after that, it opens the one you have.
 - **A new account** asks what to call you, filled in from Apple or Google if they share it, and you can add a photo. Only you see them until you share a list.
 - **Your profile** shows your name, photo and totals, your three best-scored places, your lists, and the people you share them with.
-- **Settings,** a button on the profile, has your name and photo, dark mode, the map and data credits, the app's version, signing out and, at the foot of the page, deleting your account.
+- **Settings,** a button on the profile, has your name and photo, dark mode, contacting us by email, the privacy policy, the map and data credits, the app's version, signing out and, at the foot of the page, deleting your account.
 - An account opens with the one that made it, Apple or Google. Using the other one makes a new account. Accounts are never joined by matching email addresses. We don't store your email address.
 - Signing in is offered on first opening and from the profile button, and "Not now" is always there. Without an account the app works as before, but only on that phone, and it says so.
 - Once you're signed in, visits, places to try and photos save to your account by themselves. Logging never waits for a signal: what couldn't be sent is sent later. Signing out warns you if anything is still waiting.
