@@ -8,6 +8,8 @@ export type List = {
 	name: string;
 	audience: string;
 	ownerId: string;
+	/** What others added since this person last looked. */
+	news: number;
 	people: Array<{ id: string; name: string | null; photo: string | null; joined: boolean }>;
 };
 type Answer = {

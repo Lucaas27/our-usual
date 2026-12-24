@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { accounts } from "./accounts.ts";
 import { diary } from "./diary.ts";
 import { listEntries } from "./list-entries.ts";
+import { listTalk } from "./list-talk.ts";
 import { lists } from "./lists.ts";
 import { places } from "./places.ts";
 
@@ -18,6 +19,7 @@ app.route("/diary", diary);
 app.route("/", accounts);
 app.route("/", lists);
 app.route("/", listEntries);
+app.route("/", listTalk);
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 

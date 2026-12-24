@@ -28,6 +28,15 @@ export const mayOpen = `(lists.owner_id = ?1 OR (lists.audience <> 'me' AND EXIS
 /** Whether the list in `lists` has room. Those who were asked count too. */
 const hasRoom = `(SELECT count(*) FROM list_people WHERE list_id = lists.id) < ${mostPeople}`;
 
+/** How much others have added to the list in `lists` since person ?1 last looked. */
+const news = `(SELECT count(*) FROM list_people AS me JOIN (
+		SELECT list_id, person_id AS who, added_at AS at FROM list_entries WHERE taken_out = 0
+		UNION ALL SELECT list_id, author_id, created_at FROM list_comments
+		UNION ALL SELECT list_id, author_id, created_at FROM list_reactions
+	) AS added ON added.list_id = me.list_id
+	WHERE me.list_id = lists.id AND me.person_id = ?1 AND added.who <> ?1
+		AND added.at > coalesce(me.seen_at, me.joined_at))`;
+
 export const lists = new Hono<SignedIn>();
 lists.use(noStore);
 lists.use("/lists/*", signedIn);
@@ -38,7 +47,7 @@ lists.get("/lists", async (c) => {
 	const personId = c.get("personId");
 	const [open, people, asked] = await c.env.DB.batch<Record<string, string | number | null>>([
 		c.env.DB.prepare(
-			`SELECT id, name, audience, owner_id FROM lists WHERE ${mayOpen}
+			`SELECT id, name, audience, owner_id, ${news} AS news FROM lists WHERE ${mayOpen}
 			ORDER BY owner_id <> ?1, created_at, id`,
 		).bind(personId),
 		c.env.DB.prepare(
@@ -63,11 +72,12 @@ lists.get("/lists", async (c) => {
 		})),
 	);
 	return c.json({
-		lists: (open?.results ?? []).map(({ id, name, audience, owner_id }) => ({
+		lists: (open?.results ?? []).map(({ id, name, audience, owner_id, news: added }) => ({
 			id,
 			name,
 			audience,
 			ownerId: owner_id,
+			news: added,
 			people: inLists.filter(({ listId }) => listId === id).map(({ listId: _, ...who }) => who),
 		})),
 		invitations: (asked?.results ?? []).map(({ id, name, owner }) => ({ id, name, from: owner })),
@@ -176,6 +186,14 @@ lists.delete("/lists/:list/people/:person", async (c) => {
 		c.env.DB.prepare("DELETE FROM list_people WHERE list_id = ? AND person_id = ?").bind(id, other),
 		// So that joining again later doesn't share it all by surprise.
 		c.env.DB.prepare("DELETE FROM list_entries WHERE list_id = ? AND person_id = ?").bind(
+			id,
+			other,
+		),
+		c.env.DB.prepare("DELETE FROM list_comments WHERE list_id = ? AND author_id = ?").bind(
+			id,
+			other,
+		),
+		c.env.DB.prepare("DELETE FROM list_reactions WHERE list_id = ? AND author_id = ?").bind(
 			id,
 			other,
 		),

@@ -9,7 +9,7 @@ const page = 200;
  * What is in the list in `lists` for person ?1. Someone's visits leave when they do, and the
  * list's owner can take any of them out.
  */
-const inList = `FROM list_entries AS entry
+export const inList = `FROM list_entries AS entry
 	JOIN lists ON lists.id = entry.list_id
 	JOIN list_people AS author ON author.list_id = lists.id
 		AND author.person_id = entry.person_id AND author.joined_at IS NOT NULL
@@ -20,32 +20,59 @@ export const listEntries = new Hono<SignedIn>();
 listEntries.use(noStore);
 listEntries.use("/lists/*", signedIn);
 
-type Row = { person_id: string; id: string; kind: string; added_at: number; body: string };
+type Row = {
+	person_id: string;
+	id: string;
+	kind: string;
+	added_at: number;
+	body: string;
+	comments: string;
+	reactions: string;
+	now: number;
+};
+
+// What was said about the entry in the outer query, oldest first.
+const comments = `(SELECT json_group_array(json_object(
+		'id', id, 'personId', author_id, 'words', words, 'at', created_at) ORDER BY created_at, rowid)
+	FROM list_comments WHERE list_id = entry.list_id AND person_id = entry.person_id
+		AND entry_id = entry.entry_id)`;
+const reactions = `(SELECT json_group_array(json_object(
+		'personId', author_id, 'reaction', reaction, 'at', created_at) ORDER BY created_at, author_id)
+	FROM list_reactions WHERE list_id = entry.list_id AND person_id = entry.person_id
+		AND entry_id = entry.entry_id)`;
 
 listEntries.get("/lists/:list/entries", async (c) => {
 	const [afterPerson = "", afterId = ""] = [c.req.query("person"), c.req.query("after")];
 	const bound = [c.get("personId"), c.req.param("list")];
 	const [list, entries] = await c.env.DB.batch<Row>([
-		c.env.DB.prepare(`SELECT id FROM lists WHERE id = ?2 AND ${mayOpen}`).bind(...bound),
+		c.env.DB.prepare(`SELECT unixepoch() AS now FROM lists WHERE id = ?2 AND ${mayOpen}`).bind(
+			...bound,
+		),
 		c.env.DB.prepare(
-			`SELECT diary.person_id, diary.id, diary.kind, entry.added_at, diary.body ${inList}
+			`SELECT diary.person_id, diary.id, diary.kind, entry.added_at, diary.body,
+				${comments} AS comments, ${reactions} AS reactions ${inList}
 				AND (entry.person_id, entry.entry_id) > (?3, ?4)
 			ORDER BY entry.person_id, entry.entry_id LIMIT ${page}`,
 		).bind(...bound, afterPerson, afterId),
 	]);
-	if (!list?.results.length) {
+	const now = list?.results[0]?.now;
+	if (now === undefined) {
 		return c.json({ error: "no_list" }, 404);
 	}
 	const rows = entries?.results ?? [];
 	return c.json({
-		entries: rows.map(({ person_id, id, kind, added_at, body }) => ({
+		entries: rows.map(({ person_id, id, kind, added_at, body, ...talk }) => ({
 			personId: person_id,
 			id,
 			kind,
 			addedAt: added_at,
 			body: forOthers(body),
+			comments: readRows(talk.comments),
+			reactions: readRows(talk.reactions),
 		})),
 		more: rows.length === page,
+		// A second early, because more could still be added within this one.
+		asOf: now - 1,
 	});
 });
 
@@ -107,6 +134,12 @@ listEntries.get("/lists/:list/people/:person/visits/:visit/photos/:photo", async
 		"X-Content-Type-Options": "nosniff",
 	});
 });
+
+/** Rows that our own query put into JSON. */
+function readRows(text: string) {
+	const rows: unknown = JSON.parse(text);
+	return rows;
+}
 
 /** The list's owner takes something out of it. It stays in its author's diary. */
 listEntries.delete("/lists/:list/people/:person/entries/:entry", async (c) => {
