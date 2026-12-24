@@ -51,11 +51,11 @@ Write every commit as `type(scope): summary`. A check on each pull request enfor
 | `docs:` `test:` `refactor:` `build:` `ci:` `chore:` | Everything else | Stays the same |
 
 - Use the scope `server` or `place-data` for a change to only that part. It never raises the app's version. For the app, leave the scope out or use `app`.
-- The summary of a `feat` or `fix` appears in the release notes, so write it for the people using the app.
+- The summary of a `feat` or `fix` appears in the release notes, and later in the App Store, so write it for the people using the app. Each release adds them to `CHANGELOG.md` by itself. Never edit that by hand for a new version.
 
 ## Pull Requests
 
-- Never push to `main`. Put each piece of work on its own branch and open a pull request. Merge it once its checks pass and you are confident in it; otherwise leave it for Lucas and say why. Merging deploys the server.
+- Never push to `main`. Only a release does, to add its notes. Put each piece of work on its own branch and open a pull request. Merge it once its checks pass and you are confident in it; otherwise leave it for Lucas and say why. Merging deploys the server.
 - Keep each pull request to one change. Start the description with what changed and how to try it, in a few short lines.
 - When a screen changes, show simulator screenshots in dark and light in the description. `gh` can't upload images, so push them to the `screenshots` branch, which is never merged, in a folder named after the work branch. Embed them with their `raw.githubusercontent.com` URLs.
 - The repo is public. Screenshots must show only made-up data.

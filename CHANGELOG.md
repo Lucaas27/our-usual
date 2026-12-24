@@ -1,0 +1,55 @@
+# What's new in TasteDiary
+
+## 1.6.1 (2026-12-24)
+
+### Fixed
+
+- Keep the button in sight while you type a list's name
+
+## 1.6.0 (2026-12-24)
+
+### New
+
+- See everyone’s scores, photos and comments in a shared list
+- Make lists, share them with people you choose and join with a link
+- Choose which lists a visit or a place to try is in
+
+## 1.5.0 (2026-12-24)
+
+### New
+
+- Your account keeps your diary, so there is no copy to save by hand
+
+## 1.4.0 (2026-12-24)
+
+### New
+
+- Delete your account and everything in it, from your profile
+- Save your diary to your account, and get it back on any phone
+- Switch between light and dark with one button on your profile
+- Sign in with Apple or Google, and see your profile
+
+## 1.3.0 (2026-12-23)
+
+### New
+
+- Search your diary by place, dish, person or note
+- Open on your diary, with visits by date and a calendar of your photos
+
+## 1.2.0 (2026-12-23)
+
+### New
+
+- Save a copy of everything you have logged, and restore it on any iPhone
+- See your visits to a place on a timeline, with a new look for lists and the map
+- Log past visits with decimal scores, dishes and who was there, and edit them later
+
+## 1.1.0 (2026-12-23)
+
+### New
+
+- Delete a visit you logged
+
+## 1.0.0 (2026-12-23)
+
+The first version.

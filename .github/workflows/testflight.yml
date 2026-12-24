@@ -41,11 +41,14 @@ jobs:
           cache-dependency-path: release/package-lock.json
       - run: npm ci
       - id: next
-        run: node src/next-version.js "$RUNNER_TEMP/notes.md" >> "$GITHUB_OUTPUT"
+        run: |
+          mkdir "$RUNNER_TEMP/notes"
+          node src/next-version.js "$RUNNER_TEMP/notes" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
+        if: steps.next.outputs.new == 'true'
         with:
           name: release-notes
-          path: ${{ runner.temp }}/notes.md
+          path: ${{ runner.temp }}/notes
           retention-days: 1
 
   # Runs code from many packages, so it gets no secrets and signs nothing.
@@ -204,9 +207,24 @@ jobs:
         with:
           name: release-notes
           path: ${{ runner.temp }}
-      - name: Tag the version and publish its notes
+      - name: Add the notes to the changelog, then tag that
+        # The new commit sits right on top of what was built, so the tag holds that code and its notes.
+        # Through GitHub's API, because a checkout would bring code from the repository here.
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.version.outputs.version }}
-        run: gh release create "v$VERSION" --target "$GITHUB_SHA" --title "TasteDiary $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+        run: |
+          api="repos/$GH_REPO/git"
+          built="$(gh api "$api/commits/$GITHUB_SHA" --jq .tree.sha)"
+          tree="$(gh api "$api/trees" -f base_tree="$built" \
+            -f 'tree[][path]=CHANGELOG.md' -f 'tree[][mode]=100644' -f 'tree[][type]=blob' \
+            -F "tree[][content]=@$RUNNER_TEMP/CHANGELOG.md" --jq .sha)"
+          commit="$(gh api "$api/commits" -f message="chore: release $VERSION" \
+            -f tree="$tree" -f 'parents[]='"$GITHUB_SHA" --jq .sha)"
+          # If something was merged during the build, the new commit is merged in beside it.
+          gh api -X PATCH "$api/refs/heads/$GITHUB_REF_NAME" -f sha="$commit" --silent ||
+            gh api "repos/$GH_REPO/merges" -f base="$GITHUB_REF_NAME" -f head="$commit" \
+              -f commit_message="chore: bring in release $VERSION" --silent
+          gh release create "v$VERSION" --target "$commit" --title "TasteDiary $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md"

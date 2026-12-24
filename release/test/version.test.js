@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { nextVersion, notes } from "../src/version.js";
+import { addToChangelog, nextVersion, notes } from "../src/version.js";
 
 const commits = (...messages) =>
   messages.map((message, index) => ({
@@ -26,15 +26,34 @@ for (const [name, messages, expected] of cases) {
   });
 }
 
-test("the notes list what changed in the app, and nothing else", async () => {
-  const text = await notes(
-    "1.2.3",
-    "1.3.0",
-    commits("feat: sort by distance", "fix(app): keep the photo", "feat(server): accounts", "ci: x"),
+test("the notes list what changed in the app, in plain words, and nothing else", () => {
+  const text = notes(
+    commits(
+      "feat: sort by distance\n\nWith a longer story.",
+      "fix(app): keep the photo",
+      "feat(app)!: iPhone calendars show your visits",
+      "feat(server): accounts",
+      "fix(place-data)!: towns",
+      "ci: x",
+      "Merge pull request #1 from a/b",
+    ),
   );
-  assert.match(text, /1\.3\.0/);
-  assert.match(text, /v1\.2\.3\.\.\.v1\.3\.0/);
-  assert.match(text, /sort by distance/);
-  assert.match(text, /keep the photo/);
-  assert.doesNotMatch(text, /accounts|ci: x/);
+  assert.equal(
+    text,
+    "### New\n\n- Sort by distance\n- iPhone calendars show your visits\n\n### Fixed\n\n- Keep the photo\n",
+  );
+});
+
+test("a version always has some notes", () => {
+  assert.equal(notes(commits("refactor!: a new shape")), "Small improvements.\n");
+});
+
+test("the changelog keeps every earlier version, below the new one", () => {
+  const before = "# What's new in TasteDiary\n\n## 1.0.0 (2026-12-23)\n\nThe first version.\n";
+  const after = addToChangelog(before, "1.1.0", "2026-12-24", "### New\n\n- A map\n");
+  assert.equal(
+    after,
+    "# What's new in TasteDiary\n\n## 1.1.0 (2026-12-24)\n\n### New\n\n- A map\n\n## 1.0.0 (2026-12-23)\n\nThe first version.\n",
+  );
+  assert.throws(() => addToChangelog("", "1.1.0", "2026-12-24", "x"), /doesn't start/);
 });
