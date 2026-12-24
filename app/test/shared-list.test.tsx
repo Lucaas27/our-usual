@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-
 import * as Apple from "expo-apple-authentication";
 import { router } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
-import { Alert, AppState, Dimensions, FlatList } from "react-native";
+import { ActionSheetIOS, Alert, AppState, Dimensions, FlatList } from "react-native";
 import { signIn } from "../src/account";
 import { db } from "../src/db";
 import { refreshListContent, refreshLists } from "../src/lists";
@@ -574,11 +574,16 @@ describe("a place in the list", () => {
     await press(/^2 comments on/);
     expect(await screen.findByLabelText("Sam, 2 hours ago, From sam")).toBeOnTheScreen();
     expect(button("Delete your comment, From alex")).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: /^Delete Sam’s/ })).toBeNull();
+    const choices = jest
+      .spyOn(ActionSheetIOS, "showActionSheetWithOptions")
+      .mockImplementation(() => undefined);
+    await press("More about Sam’s comment, From sam");
+    expect(choices.mock.lastCall?.[0].options).toEqual(["Report this comment", "Cancel"]);
     expect(screen.queryByRole("button", { name: /out of the list/ })).toBeNull();
     list = { ...list, ownerId: "alex" };
     await act(refreshLists);
-    await press("Delete Sam’s comment, From sam");
+    await press("More about Sam’s comment, From sam");
+    await act(async () => choices.mock.lastCall?.[1](1));
     expect(changes()).toEqual([]);
     answers["DELETE /lists/us/comments/c-sam"] = () => {
       entries[0]!.comments = comments.slice(0, 1);

@@ -1,15 +1,16 @@
 import Constants from "expo-constants";
-import { useRouter } from "expo-router";
-import { ChevronLeft, ChevronRight } from "lucide-react-native";
-import { Children, type ReactNode, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useFocusEffect, useRouter } from "expo-router";
+import { ChevronRight } from "lucide-react-native";
+import { type ReactNode, useCallback, useState } from "react";
+import { Alert, Pressable, StyleSheet, Switch, View } from "react-native";
 import { useProfile } from "../account";
 import { type Status, useStatus } from "../outbox";
 import { countOf, useTotals } from "../places";
+import { readBlocked } from "../safety";
 import { deleteEverything, isAllSaved, signOutAndClear } from "../sync";
 import { useTheme } from "../theme";
-import { Button, RoundButton } from "../ui/button";
+import { Button } from "../ui/button";
+import { SettingsGroup, SettingsPage } from "../ui/settings-page";
 import { Sheet } from "../ui/sheet";
 import { Text } from "../ui/text";
 import { useWork } from "../ui/work";
@@ -17,13 +18,13 @@ import { useWork } from "../ui/work";
 /** What isn't about the person: the look, what the app is made of, and leaving. */
 export default function SettingsScreen() {
   const { colours, isDark, setLook } = useTheme();
-  const insets = useSafeAreaInsets();
   const router = useRouter();
   const profile = useProfile();
   const { visits, photos } = useTotals();
   const { busy, problem, run } = useWork();
   const status = useStatus();
   const [isDeleting, setDeleting] = useState(false);
+  const blocked = useBlockedCount(profile?.id);
   const toProfile = () => router.dismissTo("/profile");
 
   const askToSignOut = () =>
@@ -48,28 +49,14 @@ export default function SettingsScreen() {
     );
 
   return (
-    <View style={{ flex: 1, backgroundColor: colours.background }}>
-      <ScrollView
-        contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={[
-          styles.body,
-          { paddingTop: insets.top + 4, paddingBottom: insets.bottom + 24 },
-        ]}
-      >
-        <RoundButton
-          label="Back"
-          icon={ChevronLeft}
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/profile"))}
-        />
-        <Text accessibilityRole="header" weight={600} size={30} style={{ lineHeight: 36 }}>
-          Settings
-        </Text>
+    <>
+      <SettingsPage title="Settings" backTo="/profile">
         {problem ? (
           <Text accessibilityRole="alert" weight={600}>
             {problem}
           </Text>
         ) : null}
-        <Group>
+        <SettingsGroup>
           {profile ? (
             <Row label="Name and photo" onPress={() => router.push("/name")}>
               <View style={styles.value}>
@@ -91,8 +78,16 @@ export default function SettingsScreen() {
               style={{ alignSelf: "center" }}
             />
           </View>
-        </Group>
-        <Group>
+          {profile ? (
+            <Row label="Blocked people" onPress={() => router.push("/blocked")}>
+              <View style={styles.value}>
+                {blocked ? <Text colour={colours.muted}>{blocked}</Text> : null}
+                <ChevronRight size={18} color={colours.muted} />
+              </View>
+            </Row>
+          ) : null}
+        </SettingsGroup>
+        <SettingsGroup>
           <Row label="Map and data credits" onPress={() => router.push("/credits")}>
             <ChevronRight size={18} color={colours.muted} />
           </Row>
@@ -100,12 +95,12 @@ export default function SettingsScreen() {
             <Text weight={500}>Version</Text>
             <Text colour={colours.muted}>{Constants.expoConfig?.version}</Text>
           </View>
-        </Group>
+        </SettingsGroup>
         {profile ? (
           <>
-            <Group>
+            <SettingsGroup>
               <Row label="Sign out" disabled={busy} onPress={askToSignOut} />
-            </Group>
+            </SettingsGroup>
             {/* At the foot of the page, well away from signing out. */}
             <Pressable
               accessibilityRole="button"
@@ -119,7 +114,7 @@ export default function SettingsScreen() {
             </Pressable>
           </>
         ) : null}
-      </ScrollView>
+      </SettingsPage>
       {isDeleting ? (
         <DeleteSheet
           what={`${countOf(visits, "visit")} and ${countOf(photos, "photo")}`}
@@ -128,22 +123,23 @@ export default function SettingsScreen() {
           onDeleted={toProfile}
         />
       ) : null}
-    </View>
+    </>
   );
 }
 
-/** Rows on one card, with a line between them. */
-function Group({ children }: { children: ReactNode }) {
-  const { colours } = useTheme();
-  return (
-    <View style={[styles.group, { backgroundColor: colours.card }]}>
-      {Children.toArray(children).map((row, index) => (
-        <View key={index} style={index > 0 && { borderTopWidth: 1, borderColor: colours.saucer }}>
-          {row}
-        </View>
-      ))}
-    </View>
+/** How many people someone blocked. Undefined until the server says, or without signal. */
+function useBlockedCount(me?: string) {
+  const [count, setCount] = useState<number>();
+  useFocusEffect(
+    useCallback(() => {
+      if (!me) return;
+      readBlocked().then(
+        (people) => setCount(people.length),
+        () => undefined,
+      );
+    }, [me]),
   );
+  return count;
 }
 
 function DeleteSheet({
@@ -241,8 +237,6 @@ function Row({
 }
 
 const styles = StyleSheet.create({
-  body: { flexGrow: 1, gap: 16, paddingHorizontal: 20 },
-  group: { borderRadius: 22, paddingHorizontal: 16 },
   row: {
     minHeight: 56,
     paddingVertical: 6,

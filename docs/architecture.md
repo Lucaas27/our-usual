@@ -78,7 +78,7 @@ The server keeps lists and who is in them. The app shows them to people with an 
 
 Everyone else finds public lists by town, in `app/src/app/public/`. The towns come with the app, in `app/src/towns.json`. The server's part is `server/src/public-lists.ts`, where `isShown` is the one rule for what they see: the owner's visits, those of anyone who agreed, and what was said about them while the list was public. They can comment and react too, through the same addresses as the people in the list (`server/src/list-talk.ts`). The phone never keeps these lists, so one that is made private is gone at once.
 
-Blocking, reporting and the softer words are in `server/src/safety.ts` and `server/src/mild-words.ts`. Anything new that shows one person something of another's must use `areApart`, and `mild` too if everyone can read it.
+Blocking, reporting and the softer words are in `server/src/safety.ts` and `server/src/mild-words.ts`. The app asks for them in `app/src/safety.ts`, and takes someone who was blocked out of the lists it keeps. Anything new that shows one person something of another's must use `areApart`, and `mild` too if everyone can read it.
 
 ## Deleting an account
 

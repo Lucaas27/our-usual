@@ -8,13 +8,17 @@ import {
   react,
   type Reaction,
   reactions,
+  refreshListContent,
   type SharedEntry,
   takeOutEntry,
 } from "../lists";
 import { capital, countOf, dateName, today } from "../places";
+import { leaveBehind, type Reported } from "../safety";
 import { useTheme } from "../theme";
+import { Dots } from "./dots";
 import { MemberFace } from "./member-face";
 import { PersonLink } from "./person-link";
+import { ReportSheet } from "./report-sheet";
 import { ScoreCup } from "./score-cup";
 import { myScoreLabel, otherScoreLabel } from "./score-pair";
 import { PhotoViewer } from "./photo-viewer";
@@ -49,6 +53,7 @@ export function SharedReview({
   const { colours } = useTheme();
   const router = useRouter();
   const [opened, setOpened] = useState<Shot>();
+  const [reporting, setReporting] = useState<{ title: string; name: string; what: Reported }>();
   const { busy, problem, run } = useWork();
   const { listId, me, ownerId, isPublic } = group;
   const { personId, visit } = entry;
@@ -77,6 +82,22 @@ export function SharedReview({
       ? myScoreLabel(visit.score)
       : otherScoreLabel(group, { personId, score: visit.score });
 
+  /** The server leaves out what they reported, and everything from someone they blocked. */
+  const afterReport = (isBlocked: boolean) => {
+    const from = reporting?.what.personId;
+    setReporting(undefined);
+    run(async () => {
+      if (isBlocked && from) await leaveBehind(from);
+      try {
+        if (group.reload) await group.reload();
+        else await refreshListContent(listId);
+      } finally {
+        // Goes back if nothing is left, or if the whole list was theirs.
+        onTakenOut();
+      }
+    });
+  };
+
   const takeOut = () =>
     Alert.alert(
       "Take this out of the list?",
@@ -96,121 +117,157 @@ export function SharedReview({
     );
 
   return (
-    // Screen readers have the button with the number of comments for this.
-    <Pressable
-      accessible={false}
-      disabled={comments === 0}
-      onPress={onToggle}
-      style={[styles.review, { borderColor: colours.saucer }]}
-    >
-      <View style={styles.head}>
-        <PersonLink personId={personId} label={`${name}, ${about}`}>
-          <MemberFace group={group} personId={personId} size={42} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text weight={600} size={17}>
-              {name}
+    <>
+      {/* Screen readers have the button with the number of comments for this. */}
+      <Pressable
+        accessible={false}
+        disabled={comments === 0}
+        onPress={onToggle}
+        style={[styles.review, { borderColor: colours.saucer }]}
+      >
+        <View style={styles.head}>
+          <PersonLink personId={personId} label={`${name}, ${about}`}>
+            <MemberFace group={group} personId={personId} size={42} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text weight={600} size={17}>
+                {name}
+              </Text>
+              <Text size={15} colour={colours.muted}>
+                {about}
+              </Text>
+            </View>
+          </PersonLink>
+          {!visit ? null : group.people.length > 2 ? (
+            <Text weight={600} size={20} accessibilityLabel={scoreLabel}>
+              {visit.score}
             </Text>
-            <Text size={15} colour={colours.muted}>
-              {about}
-            </Text>
-          </View>
-        </PersonLink>
-        {!visit ? null : group.people.length > 2 ? (
-          <Text weight={600} size={20} accessibilityLabel={scoreLabel}>
-            {visit.score}
-          </Text>
-        ) : (
-          <ScoreCup
-            score={visit.score}
-            size={46}
-            tone={isMine ? "accent" : "highlight"}
-            label={scoreLabel}
-          />
-        )}
-      </View>
-      {visit?.note ? <Text>{visit.note}</Text> : null}
-      {visit && visit.photos.length > 0 ? (
-        <View style={styles.photos}>
-          {visit.photos.map((photo, index) => (
-            <SharedPhoto
-              key={photo}
-              group={group}
-              shots={[{ personId, id: entry.id, photo }]}
-              label={`Photo ${index + 1} from ${isMine ? "your" : `${name}’s`} visit`}
-              onPress={setOpened}
-              style={styles.photo}
+          ) : (
+            <ScoreCup
+              score={visit.score}
+              size={46}
+              tone={isMine ? "accent" : "highlight"}
+              label={scoreLabel}
             />
-          ))}
+          )}
         </View>
-      ) : null}
-      {opened && visit ? (
-        <PhotoViewer
-          group={group}
-          shots={visit.photos.map((photo) => ({ personId, id: entry.id, photo }))}
-          first={opened}
-          title={entry.place.name}
-          captionOf={() => `${name}, ${dateName(visit.visitedOn)}`}
-          onClose={() => setOpened(undefined)}
-        />
-      ) : null}
-      <Reactions group={group} entry={entry} />
-      <View style={styles.actions}>
-        {comments > 0 ? (
-          <Action
-            icon={isOpen ? ChevronUp : ChevronDown}
-            text={countOf(comments, "comment")}
-            label={`${countOf(comments, "comment")} on ${isMine ? "your" : `${name}’s`} ${visit ? `visit, ${day}` : "wish to go"}`}
-            isOpen={isOpen}
-            onPress={onToggle}
+        {visit?.note ? <Text>{visit.note}</Text> : null}
+        {visit && visit.photos.length > 0 ? (
+          <View style={styles.photos}>
+            {visit.photos.map((photo, index) => (
+              <SharedPhoto
+                key={photo}
+                group={group}
+                shots={[{ personId, id: entry.id, photo }]}
+                label={`Photo ${index + 1} from ${isMine ? "your" : `${name}’s`} visit`}
+                onPress={setOpened}
+                style={styles.photo}
+              />
+            ))}
+          </View>
+        ) : null}
+        {opened && visit ? (
+          <PhotoViewer
+            group={group}
+            shots={visit.photos.map((photo) => ({ personId, id: entry.id, photo }))}
+            first={opened}
+            title={entry.place.name}
+            captionOf={() => `${name}, ${dateName(visit.visitedOn)}`}
+            onClose={() => setOpened(undefined)}
           />
         ) : null}
-        <Action
-          icon={MessageCircle}
-          text="Comment"
-          label={isMine ? "Comment on your own" : `Comment to ${name}`}
-          onPress={onComment}
-        />
-        {isMine && visit ? (
+        <Reactions group={group} entry={entry} />
+        <View style={styles.actions}>
+          {comments > 0 ? (
+            <Action
+              icon={isOpen ? ChevronUp : ChevronDown}
+              text={countOf(comments, "comment")}
+              label={`${countOf(comments, "comment")} on ${isMine ? "your" : `${name}’s`} ${visit ? `visit, ${day}` : "wish to go"}`}
+              isOpen={isOpen}
+              onPress={onToggle}
+            />
+          ) : null}
           <Action
-            icon={Pencil}
-            text="Edit"
-            label={`Edit your visit, ${day}`}
-            onPress={() => router.push({ pathname: "/visit/[id]", params: { id: entry.id } })}
+            icon={MessageCircle}
+            text="Comment"
+            label={isMine ? "Comment on your own" : `Comment to ${name}`}
+            onPress={onComment}
           />
+          {isMine && visit ? (
+            <Action
+              icon={Pencil}
+              text="Edit"
+              label={`Edit your visit, ${day}`}
+              onPress={() => router.push({ pathname: "/visit/[id]", params: { id: entry.id } })}
+            />
+          ) : null}
+          {isOwner && !isMine && !isPublic ? (
+            <Action
+              icon={X}
+              text="Take out"
+              label={`Take ${name}’s out of the list`}
+              disabled={busy}
+              onPress={takeOut}
+            />
+          ) : null}
+          {isMine ? null : (
+            <View style={styles.dots}>
+              <Dots
+                label={`More about ${name}’s ${visit ? `visit, ${day}` : "wish to go"}`}
+                choices={[
+                  {
+                    text: visit ? "Report this visit" : "Report this",
+                    onPress: () =>
+                      setReporting({
+                        title: visit ? `Report ${name}’s visit` : `Report what ${name} added`,
+                        name,
+                        what: { personId, listId, entryId: entry.id },
+                      }),
+                  },
+                ]}
+              />
+            </View>
+          )}
+        </View>
+        {problem ? (
+          <Text accessibilityRole="alert" size={15}>
+            {problem}
+          </Text>
         ) : null}
-        {isOwner && !isMine && !isPublic ? (
-          <Action
-            icon={X}
-            text="Take out"
-            label={`Take ${name}’s out of the list`}
+        {(isOpen ? entry.comments : []).map((comment) => (
+          <Comment
+            key={comment.id}
+            group={group}
+            comment={comment}
             disabled={busy}
-            onPress={takeOut}
+            onReport={() => {
+              const from = nameOf(group, comment.personId);
+              setReporting({
+                title: `Report ${from}’s comment`,
+                name: from,
+                what: {
+                  personId: comment.personId,
+                  listId,
+                  entryId: entry.id,
+                  commentId: comment.id,
+                },
+              });
+            }}
+            onDelete={
+              comment.personId === me || isOwner
+                ? () =>
+                    run(async () => {
+                      await deleteComment(listId, comment.id, group);
+                      await group.reload?.();
+                    })
+                : undefined
+            }
           />
-        ) : null}
-      </View>
-      {problem ? (
-        <Text accessibilityRole="alert" size={15}>
-          {problem}
-        </Text>
+        ))}
+      </Pressable>
+      {reporting ? (
+        <ReportSheet {...reporting} onClose={() => setReporting(undefined)} onSent={afterReport} />
       ) : null}
-      {(isOpen ? entry.comments : []).map((comment) => (
-        <Comment
-          key={comment.id}
-          group={group}
-          comment={comment}
-          disabled={busy}
-          onDelete={
-            comment.personId === me || isOwner
-              ? () =>
-                  run(async () => {
-                    await deleteComment(listId, comment.id, group);
-                    await group.reload?.();
-                  })
-              : undefined
-          }
-        />
-      ))}
-    </Pressable>
+    </>
   );
 }
 
@@ -322,11 +379,13 @@ function Comment({
   comment: { personId, words, at },
   disabled,
   onDelete,
+  onReport,
 }: {
   group: Group;
   comment: SharedEntry["comments"][number];
   disabled: boolean;
   onDelete?: () => void;
+  onReport: () => void;
 }) {
   const { colours } = useTheme();
   const name = nameOf(group, personId);
@@ -352,10 +411,23 @@ function Comment({
         </Text>
         <Text>{words}</Text>
       </View>
-      {onDelete ? (
+      {personId !== group.me ? (
+        <View style={styles.beside}>
+          <Dots
+            label={`More about ${name}’s comment, ${words}`}
+            disabled={disabled}
+            choices={[
+              { text: "Report this comment", onPress: onReport },
+              ...(onDelete
+                ? [{ text: "Delete this comment", isDestructive: true, onPress: confirm }]
+                : []),
+            ]}
+          />
+        </View>
+      ) : onDelete ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Delete ${personId === group.me ? "your" : `${name}’s`} comment, ${words}`}
+          accessibilityLabel={`Delete your comment, ${words}`}
           accessibilityState={{ disabled }}
           disabled={disabled}
           onPress={confirm}
@@ -410,5 +482,8 @@ const styles = StyleSheet.create({
   },
   actions: { flexDirection: "row", flexWrap: "wrap", columnGap: 20, marginVertical: -6 },
   action: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 },
+  // To the right edge, whatever else is in the row.
+  dots: { marginLeft: "auto", marginRight: -12 },
+  beside: { marginTop: -8, marginRight: -12 },
   delete: { width: 44, height: 44, marginTop: -8, marginRight: -12, padding: 13 },
 });

@@ -36,6 +36,7 @@ function Screens() {
       <Stack.Screen name="list/[id]/index" />
       <Stack.Screen name="list/[id]/place/[key]" />
       <Stack.Screen name="settings" />
+      <Stack.Screen name="blocked" />
       <Stack.Screen name="welcome" options={{ animation: "fade" }} />
       <Stack.Screen name="sign-in" options={{ presentation: "modal" }} />
       <Stack.Screen name="name" options={{ presentation: "modal" }} />
