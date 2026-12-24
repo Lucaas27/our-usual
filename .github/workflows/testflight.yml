@@ -92,6 +92,11 @@ jobs:
             -destination "generic/platform=iOS" -archivePath "$RUNNER_TEMP/TasteDiary.xcarchive" \
             CODE_SIGNING_ALLOWED=NO GCC_WARN_INHIBIT_ALL_WARNINGS=YES SWIFT_SUPPRESS_WARNINGS=YES \
             COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$RUNNER_TEMP/compiled"
+      - name: Mark what the app may use
+        # The real signing copies this list, such as Sign in with Apple, from the app. It holds no key.
+        run: |
+          codesign --force --sign - --entitlements ios/TasteDiary/TasteDiary.entitlements \
+            "$RUNNER_TEMP/TasteDiary.xcarchive/Products/Applications/TasteDiary.app"
       - name: Pack
         # As one file, because an artifact loses links and permissions.
         run: |
@@ -162,7 +167,9 @@ jobs:
           unzip -q "$RUNNER_TEMP/export/TasteDiary.ipa" -d "$RUNNER_TEMP/ipa"
           app="$RUNNER_TEMP/ipa/Payload/TasteDiary.app"
           codesign --verify --deep --strict "$app"
-          codesign -d --entitlements - --xml "$app" 2> /dev/null | grep "LT44KP8XJX.com.tastediary.app" > /dev/null
+          codesign -d --entitlements - --xml "$app" 2> /dev/null > "$RUNNER_TEMP/entitlements.plist"
+          grep "LT44KP8XJX.com.tastediary.app" "$RUNNER_TEMP/entitlements.plist" > /dev/null
+          grep "com.apple.developer.applesignin" "$RUNNER_TEMP/entitlements.plist" > /dev/null
       - name: Send to TestFlight
         env:
           KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
