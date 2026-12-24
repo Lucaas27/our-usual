@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { join, person, request } from "./people.ts";
 import type { Person } from "./people.ts";
 
@@ -441,4 +441,30 @@ it("suggests what others had at a place, most people first, without saying who",
 	expect(await eve.status("GET", "/public/dishes")).toBe(400);
 	expect(await eve.status("GET", `/public/dishes?place=${"x".repeat(101)}`)).toBe(400);
 	expect((await request("GET", "/public/dishes?place=x")).status).toBe(401);
+});
+
+it("never reads everyone's visits or lists to answer one person", async () => {
+	const alex = await person("Alex");
+	const prepare = vi.spyOn(env.DB, "prepare");
+	for (const path of [
+		"/lists",
+		"/public/lists?latitude=53&longitude=-2&km=5",
+		"/public/dishes?place=x",
+	]) {
+		expect(await alex.status("GET", path)).toBe(200);
+	}
+	const asked = prepare.mock.calls.map(([sql]) => sql);
+	prepare.mockRestore();
+	const plans = await Promise.all(
+		asked.map((sql) => {
+			const values = new Set(sql.match(/\?\d+/g) ?? ["?"]);
+			return env.DB.prepare(`EXPLAIN QUERY PLAN ${sql}`)
+				.bind(...Array.from(values, () => "x"))
+				.all<{ detail: string }>();
+		}),
+	);
+	const steps = plans.flatMap(({ results }) => results.map(({ detail }) => detail));
+	expect(steps.filter((step) => step.includes("diary_by_"))).toHaveLength(2);
+	const whole = /^SCAN (?:lists|diary|entry|who|list_\w+)\b/;
+	expect(steps.filter((step) => whole.test(step))).toEqual([]);
 });

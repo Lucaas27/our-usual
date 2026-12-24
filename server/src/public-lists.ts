@@ -163,10 +163,10 @@ publicLists.get("/public/dishes", async (c) => {
 		return c.json({ error: "invalid_place" }, 400);
 	}
 	const { results } = await c.env.DB.prepare(
-		`SELECT min(trim(dish.value)) AS name, count(DISTINCT entry.person_id) AS people
+		`SELECT min(trim(dish.value)) AS name, count(DISTINCT had.person_id) AS people
 		FROM (SELECT DISTINCT entry.person_id, entry.entry_id, diary.body ${shownVisits}
-			AND diary.body ->> '$.place.overtureId' = ?2 AND entry.person_id <> ?1) AS entry,
-			json_each(entry.body, '$.dishes') AS dish
+			AND diary.body ->> '$.place.overtureId' = ?2 AND entry.person_id <> ?1) AS had,
+			json_each(had.body, '$.dishes') AS dish
 		WHERE trim(dish.value) <> ''
 		GROUP BY lower(trim(dish.value)) ORDER BY people DESC, name LIMIT ${mostDishes}`,
 	)
