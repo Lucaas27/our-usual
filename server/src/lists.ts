@@ -30,14 +30,27 @@ export const mayOpen = `(lists.owner_id = ?1 OR (lists.audience <> 'me' AND EXIS
 /** Whether the list in `lists` has room. Those who were asked count too. */
 const hasRoom = `(SELECT count(*) FROM list_people WHERE list_id = lists.id) < ${mostPeople}`;
 
-/** How much others have added to the list in `lists` since person ?1 last looked. */
-const news = `(SELECT count(*) FROM list_people AS me JOIN (
-		SELECT list_id, person_id AS who, added_at AS at FROM list_entries WHERE taken_out = 0
-		UNION ALL SELECT list_id, author_id, created_at FROM list_comments
-		UNION ALL SELECT list_id, author_id, created_at FROM list_reactions
-	) AS added ON added.list_id = me.list_id
-	WHERE me.list_id = lists.id AND me.person_id = ?1 AND added.who <> ?1 AND NOT ${areApart("?1", "added.who")}
-		AND added.at > coalesce(me.seen_at, me.joined_at))`;
+/** Every list person ?1 made or is in. Starting from these keeps everyone else's from being read. */
+const mine = `(SELECT id FROM lists WHERE owner_id = ?1
+	UNION SELECT list_id FROM list_people WHERE person_id = ?1)`;
+
+const newIn = (
+	table: string,
+	who: string,
+	at: string,
+	more = "",
+) => `(SELECT count(*) FROM ${table} AS added
+	WHERE added.list_id = lists.id AND added.${who} <> ?1 AND NOT ${areApart("?1", `added.${who}`)} ${more}
+		AND added.${at} > coalesce(me.seen_at, me.joined_at))`;
+
+/**
+ * How much others have added to the list in `lists` since person ?1 last looked. Each kind is counted
+ * by itself, because the database would read all of them for everyone if they were joined first.
+ */
+const news = `coalesce((SELECT ${newIn("list_entries", "person_id", "added_at", "AND added.taken_out = 0")}
+		+ ${newIn("list_comments", "author_id", "created_at")}
+		+ ${newIn("list_reactions", "author_id", "created_at")}
+	FROM list_people AS me WHERE me.list_id = lists.id AND me.person_id = ?1), 0)`;
 
 export const lists = new Hono<SignedIn>();
 lists.use(noStore);
@@ -50,13 +63,14 @@ lists.get("/lists", async (c) => {
 	const [open, people, asked] = await c.env.DB.batch<Record<string, string | number | null>>([
 		c.env.DB.prepare(
 			`SELECT id, name, audience, owner_id, ${news} AS news, (SELECT shown FROM list_people
-				WHERE list_id = lists.id AND person_id = ?1) AS shown FROM lists WHERE ${mayOpen}
+				WHERE list_id = lists.id AND person_id = ?1) AS shown FROM lists
+			WHERE lists.id IN ${mine} AND ${mayOpen}
 			ORDER BY owner_id <> ?1, created_at, id`,
 		).bind(personId),
 		c.env.DB.prepare(
 			`SELECT list_id, people.id, people.name, people.photo, joined_at
 			FROM list_people JOIN lists ON lists.id = list_id JOIN people ON people.id = person_id
-			WHERE ${mayOpen} AND (joined_at IS NOT NULL OR lists.owner_id = ?1)
+			WHERE lists.id IN ${mine} AND ${mayOpen} AND (joined_at IS NOT NULL OR lists.owner_id = ?1)
 				AND NOT ${areApart("?1", "people.id")}
 			ORDER BY joined_at IS NULL, joined_at, people.id`,
 		).bind(personId),
