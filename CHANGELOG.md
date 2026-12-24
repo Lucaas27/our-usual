@@ -1,5 +1,17 @@
 # What's new in TasteDiary
 
+## 1.12.0 (2026-12-24)
+
+### New
+
+- Keep comments folded away until you tap a visit
+- Comment on and react to the places in anyone's public list
+
+### Fixed
+
+- Show a picture for the kind of place on visits without a photo in the diary
+- Give each visit in the diary its own card, and the latest one its photo back
+
 ## 1.11.0 (2026-12-24)
 
 ### New
