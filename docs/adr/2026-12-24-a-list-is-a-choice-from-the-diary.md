@@ -10,7 +10,10 @@
 - Someone else signing in on a phone that still holds a diary takes its visits, but not which lists they were in.
 - Prices and the names of who was there never leave the server for anyone but their owner. Nor does a note, unless its author shares it, one visit at a time. The server takes them out. The phone isn't trusted to hide them.
 - Every note starts private, including those written before they could be shared. A visit that leaves its lists stops sharing its note. An app too old to know the choice makes the note private again when it changes the visit.
-- One rule in `server/src/lists.ts`, `mayOpen`, decides who can open a list. Everything that reads from a list must use it.
+- One rule in `server/src/lists.ts`, `mayOpen`, decides who is in a list. Everything for its people must use it.
+- Anyone else reads a public list only through `server/src/public-lists.ts`, which has one rule of its own, `isShown`. It shows visits only: no comments, reactions or places to try.
+- Making a list public shows only its owner. Everyone else in it is hidden until they agree, and making it private forgets their answers. An app too old to ask leaves them hidden.
+- Looking at public lists needs an account, and the phone sends the middle of the town someone chose, not where they are.
 - Someone who may not see a list gets the same answer as for one that doesn't exist.
 - People join by a link that lets one person in, once, within 14 days. Only a hash of its code is stored. Afterwards, people who share a list can be asked straight into another.
 - A list has room for ten people, counting its owner and those who haven't answered yet.
@@ -21,6 +24,8 @@ Sharing the whole diary would make people careful about what they write in it. C
 
 ## Rejected
 
+- **Showing everyone's visits once the owner makes a list public.** People joined a list for a few friends, and one of them shouldn't decide for the rest.
+- **A web page for each public list.** The owner wanted lists to be found by town inside the app instead.
 - **One list for each visit.** Simpler, but sharing a meal with two groups would mean logging it twice.
 - **Finding people by contacts, email or name.** We don't store emails or phone numbers, and being findable is a choice nobody made.
 - **One link for the whole group.** Anyone it was forwarded to could get in.

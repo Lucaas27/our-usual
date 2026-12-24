@@ -65,14 +65,16 @@ People who enjoy eating and drinking out and want their own record, not stranger
 |---|---|---|
 | Only me | You | You |
 | People I choose | People you invited, up to 10 | The same people |
-| Public | Anyone, in the app or on a simple web page | You and the people you invited |
+| Public | Anyone signed in to the app | You and the people you invited |
 
 - **Inviting someone new:** the app makes a link, and you send it with WhatsApp, Messages or anything else on your phone. It works for one person, once, within 14 days.
 - **While making a list,** you can invite people straight away. The first invitation saves the list.
 - **Opening the link:** they see who invited them and to which list, sign in if they haven't, then join or say no. Without the app, the link opens a web page that says how to get it.
 - **People you know:** anyone you share a list with now can be invited to another with one tap. The invitation waits in their lists until they accept it or say no.
 - The app never reads your contacts, and nobody can look you up.
-- A public list has a web address to share, and shows on your profile. There is no search for lists.
+- **Public lists** are found by town and kind of place, on a page reached from "Your lists". They also show on your profile. Someone looking can save a place to try, and nothing else.
+- **Going public is each person's own choice.** The owner is asked first, and told how many shared notes anyone could then read. Everyone else in the list stays hidden, with their visits, name and photo, until they say yes. They can change their mind, and are asked again if the list is made public a second time.
+- Someone looking at a public list never sees its comments, reactions or places to try.
 - Making a list private, or removing someone, works straight away.
 
 **Doing it together.** People who take part in a list can:
@@ -139,7 +141,7 @@ You can change or delete only your own visits and comments. A list's owner can t
 | What | Where | Who can see it |
 |---|---|---|
 | Accounts, lists, visits, scores, notes | Database (Cloudflare D1) | Only the people you let see it. Our server checks every request. |
-| Photos | Private file storage (Cloudflare R2, `photos`) | The same people, through our server. A public list shows its photos to anyone until it's made private. |
+| Photos | Private file storage (Cloudflare R2, `photos`) | The same people, through our server. A public list shows its photos to anyone signed in until it's made private. |
 | UK places | Read-only files (Cloudflare R2, `places`), one per map square | Everyone. It's public data. |
 
 - The phone downloads only the squares near you or near the town you choose, and keeps them for poor signal.
@@ -171,7 +173,7 @@ OpenStreetMap is used for the map only. Its place data would bring share-alike r
 2. A visit with a place, score and one photo can be logged in under 20 seconds.
 3. One person can use everything except sharing without inviting anyone.
 4. Two people can add to the same list and see each other's scores.
-5. Someone without the app can open a public list, and can't once it's made private.
+5. Someone who isn't in a public list can find and open it, and can't once it's made private.
 6. Nobody can see a private list, or its photos, by guessing an address. A test proves this.
 7. A visit logged without signal is saved once the signal returns.
 8. Deleting an account removes its visits and photos.
@@ -197,7 +199,7 @@ Change any of these by number.
 14. **For you and your testers only,** not the public store yet.
 15. **`sidequest-v3` is parked, not deleted.**
 16. **All food and drink, not only coffee.** Decided by the owner. Five simple kinds, one per place.
-17. **Two releases.** First lists for chosen people, with reviews, comments, reactions and what's new. Then public lists, their web page and profiles.
+17. **Two releases.** First lists for chosen people, with reviews, comments, reactions and what's new. Then public lists and profiles. The owner chose browsing inside the app over a web page for each list on 24 December 2026.
 
 ## Still open
 

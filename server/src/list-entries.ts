@@ -77,11 +77,11 @@ listEntries.get("/lists/:list/entries", async (c) => {
 });
 
 /**
- * What the others in a list may see. It names what is shared, not what is hidden, so that anything
+ * What the others in a list, or anyone in a public one, may see. It names what is shared, not what is hidden, so that anything
  * the app adds to a visit later stays private until someone decides otherwise. Never add a price or
  * who was there. A note goes only with a visit whose author said so.
  */
-function forOthers(text: string) {
+export function forOthers(text: string) {
 	const body: unknown = JSON.parse(text);
 	const { place, visitedOn, score, wouldGoBack, dishes, photos, note, noteShared }: Shared =
 		fieldsOf(body);

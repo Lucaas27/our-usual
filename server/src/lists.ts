@@ -18,8 +18,9 @@ const noInvitation = (c: Context) => c.json({ error: "no_invitation" }, 404);
 const isFull = (c: Context) => c.json({ error: "list_full" }, 409);
 
 /**
- * Whether person ?1 may open the list in `lists`. Every way to read something in a list must use
- * this, so that there is one rule to get right.
+ * Whether person ?1 is in the list in `lists` and may open it. Everything for the people in a list
+ * must use this, so that there is one rule to get right. Anyone else goes through `public-lists.ts`,
+ * which shows less.
  */
 export const mayOpen = `(lists.owner_id = ?1 OR (lists.audience <> 'me' AND EXISTS (
 	SELECT 1 FROM list_people AS me
@@ -47,7 +48,8 @@ lists.get("/lists", async (c) => {
 	const personId = c.get("personId");
 	const [open, people, asked] = await c.env.DB.batch<Record<string, string | number | null>>([
 		c.env.DB.prepare(
-			`SELECT id, name, audience, owner_id, ${news} AS news FROM lists WHERE ${mayOpen}
+			`SELECT id, name, audience, owner_id, ${news} AS news, (SELECT shown FROM list_people
+				WHERE list_id = lists.id AND person_id = ?1) AS shown FROM lists WHERE ${mayOpen}
 			ORDER BY owner_id <> ?1, created_at, id`,
 		).bind(personId),
 		c.env.DB.prepare(
@@ -57,7 +59,7 @@ lists.get("/lists", async (c) => {
 			ORDER BY joined_at IS NULL, joined_at, people.id`,
 		).bind(personId),
 		c.env.DB.prepare(
-			`SELECT lists.id, lists.name, owner.name AS owner FROM list_people
+			`SELECT lists.id, lists.name, audience, owner.name AS owner FROM list_people
 			JOIN lists ON lists.id = list_id JOIN people AS owner ON owner.id = lists.owner_id
 			WHERE person_id = ?1 AND joined_at IS NULL AND audience <> 'me' ORDER BY lists.id`,
 		).bind(personId),
@@ -72,15 +74,22 @@ lists.get("/lists", async (c) => {
 		})),
 	);
 	return c.json({
-		lists: (open?.results ?? []).map(({ id, name, audience, owner_id, news: added }) => ({
+		lists: (open?.results ?? []).map(({ id, name, audience, owner_id, news: added, shown }) => ({
 			id,
 			name,
 			audience,
 			ownerId: owner_id,
 			news: added,
+			// Whether this person lets everyone see their visits here. Null until they answer.
+			shown: shown === null ? null : shown === 1,
 			people: inLists.filter(({ listId }) => listId === id).map(({ listId: _, ...who }) => who),
 		})),
-		invitations: (asked?.results ?? []).map(({ id, name, owner }) => ({ id, name, from: owner })),
+		invitations: (asked?.results ?? []).map(({ id, name, audience, owner }) => ({
+			id,
+			name,
+			audience,
+			from: owner,
+		})),
 	});
 });
 
@@ -108,8 +117,31 @@ lists.put("/lists/:list", bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
 			SELECT id, owner_id, unixepoch() FROM lists WHERE id = ?1 AND owner_id = ?2
 			ON CONFLICT DO NOTHING`,
 		).bind(id, personId),
+		// Made public again later, it is a new question to everyone else in it.
+		c.env.DB.prepare(
+			`UPDATE list_people SET shown = NULL WHERE list_id = ?1 AND EXISTS (
+				SELECT 1 FROM lists WHERE id = ?1 AND owner_id = ?2 AND audience <> 'public')`,
+		).bind(id, personId),
 	]);
 	return saved?.meta.changes ? c.body(null, 204) : noList(c);
+});
+
+/** Someone in a public list says whether everyone may see their visits, name and photo there. */
+lists.put("/lists/:list/shown", bodyLimit({ maxSize: 1024 }), async (c) => {
+	const sent: unknown = await c.req.json().catch(() => undefined);
+	const shown =
+		typeof sent === "object" && sent !== null && "shown" in sent ? sent.shown : undefined;
+	if (typeof shown !== "boolean") {
+		return c.json({ error: "invalid_answer" }, 400);
+	}
+	const { meta } = await c.env.DB.prepare(
+		`UPDATE list_people SET shown = ?3 WHERE list_id = ?1 AND person_id = ?2
+			AND joined_at IS NOT NULL AND EXISTS (SELECT 1 FROM lists
+				WHERE id = ?1 AND audience = 'public' AND owner_id <> ?2)`,
+	)
+		.bind(c.req.param("list"), c.get("personId"), shown ? 1 : 0)
+		.run();
+	return meta.changes ? c.body(null, 204) : noList(c);
 });
 
 lists.delete("/lists/:list", async (c) => {
@@ -207,10 +239,11 @@ const linkedList = `FROM list_links JOIN lists ON lists.id = list_id
 /** Who a link is from. It works before signing in, because the link itself is the proof. */
 lists.get("/invitations/:code", notTooOften, async (c) => {
 	const found = await c.env.DB.prepare(
-		`SELECT lists.name, (SELECT name FROM people WHERE id = owner_id) AS "from" ${linkedList}`,
+		`SELECT lists.name, audience, (SELECT name FROM people WHERE id = owner_id) AS "from"
+		${linkedList}`,
 	)
 		.bind(await hashOf(c.req.param("code")))
-		.first<{ name: string; from: string | null }>();
+		.first<{ name: string; audience: string; from: string | null }>();
 	return found ? c.json(found) : noInvitation(c);
 });
 
@@ -299,8 +332,9 @@ function listFrom(sent: unknown) {
 	}
 	const { name, audience } = sent;
 	const tidy = typeof name === "string" ? name.replaceAll(/\s+/g, " ").trim() : "";
-	// Public lists come with their own release.
-	return tidy !== "" && tidy.length <= longestName && (audience === "me" || audience === "people")
+	return tidy !== "" &&
+		tidy.length <= longestName &&
+		(audience === "me" || audience === "people" || audience === "public")
 		? { name: tidy, audience }
 		: undefined;
 }

@@ -10,8 +10,8 @@ const mostComments = 200;
 const reactions = new Set(["yum", "fire", "laugh", "eyes"]);
 
 /**
- * The visit ?4 of person ?3 in list ?2, if person ?1 is in that list. Looking is not enough, because
- * a public list will be open to people who aren't in it.
+ * The visit ?4 of person ?3 in list ?2, if person ?1 is in that list. Looking is not enough:
+ * anyone can look at a public list.
  */
 const entryToTalkAbout = `SELECT lists.id, entry.person_id, entry.entry_id, ?1 ${inList}
 	AND entry.person_id = ?3 AND entry.entry_id = ?4
