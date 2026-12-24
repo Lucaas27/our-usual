@@ -72,9 +72,10 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - **Opening the link:** they see who invited them and to which list, sign in if they haven't, then join or say no. Without the app, the link opens a web page that says how to get it.
 - **People you know:** anyone you share a list with now can be invited to another with one tap. The invitation waits in their lists until they accept it or say no.
 - The app never reads your contacts, and nobody can look you up.
-- **Public lists** are found by town and kind of place, on a page reached from "Your lists". They also show on your profile. Someone looking can save a place to try, and nothing else.
-- **Going public is each person's own choice.** The owner is asked first, and told how many shared notes anyone could then read. Everyone else in the list stays hidden, with their visits, name and photo, until they say yes. They can change their mind, and are asked again if the list is made public a second time.
-- Someone looking at a public list never sees its comments, reactions or places to try.
+- **Public lists** are found by town and kind of place, on a page reached from "Your lists". They also show on your profile. Anyone signed in can look, save a place to try, comment and react. Only the owner and the people they invite can add visits.
+- **Going public is each person's own choice.** The owner is asked first, and told how many shared notes anyone could then read. Everyone else in the list stays hidden, with their visits, name and photo, until they say yes. They can change their mind, and are asked again if the list is made public a second time. Someone invited to a list that is already public is told before they join that everyone will see what they add, so they aren't asked again.
+- Everyone sees the comments and reactions on a public list, with the name and photo of whoever left them. What was said while the list was private stays between the people in it. So do places to try.
+- One person who isn't in the list can leave up to 20 comments on a visit.
 - Making a list private, or removing someone, works straight away.
 
 **Doing it together.** People who take part in a list can:
@@ -189,7 +190,7 @@ Change any of these by number.
 4. **A visit can be in several lists, or in none.** It always stays in your diary. Changed on 24 December 2026: one list each would mean logging a meal twice to share it with two groups.
 5. **Everything is private until you share it,** one visit at a time.
 6. **Nobody else ever sees prices or who you were with, and a note only if you share it.** Notes start private, because they are written to yourself. Changed on 24 December 2026: the owner found that a list without notes leaves out what someone thought.
-7. **Up to 10 people can take part in a list.** On a public list, everyone else can only look. That avoids strangers' comments.
+7. **Up to 10 people can take part in a list.** On a public list, everyone else can look, comment and react, but not add visits. The owner asked for this on 24 December 2026.
 8. **An account is optional but offered first.** It is what brings everything back on a new phone. Apple also expects an app that works without an account not to demand one.
 9. **Sign in with Apple or Google.** No passwords to handle. The owner asked for Google on 24 December 2026.
 10. **iPhone first.** The code will also support Android, but we won't test it yet.

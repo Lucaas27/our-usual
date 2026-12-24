@@ -11,8 +11,10 @@
 - Prices and the names of who was there never leave the server for anyone but their owner. Nor does a note, unless its author shares it, one visit at a time. The server takes them out. The phone isn't trusted to hide them.
 - Every note starts private, including those written before they could be shared. A visit that leaves its lists stops sharing its note. An app too old to know the choice makes the note private again when it changes the visit.
 - One rule in `server/src/lists.ts`, `mayOpen`, decides who is in a list. Everything for its people must use it.
-- Anyone else reads a public list only through `server/src/public-lists.ts`, which has one rule of its own, `isShown`. It shows visits only: no comments, reactions or places to try.
-- Making a list public shows only its owner. Everyone else in it is hidden until they agree, and making it private forgets their answers. An app too old to ask leaves them hidden.
+- Anyone else reads a public list only through `server/src/public-lists.ts`, which has one rule of its own, `isShown`. It shows visits and what was said about them in public, and no places to try.
+- Anyone signed in can comment on and react to what they see in a public list. Only its owner and the people they invite can add visits. The server marks each comment and reaction with whether the list was public at that moment, and what was said in private stays between the people in the list.
+- Making a list public shows only its owner. Everyone else in it is hidden, with what they say there, until they agree, and making it private forgets their answers. An app too old to ask leaves them hidden.
+- Someone who joins a list that is already public shows at once, but only if their app told them so before they joined. Older apps promised to ask first, so the phone says which it was.
 - Looking at public lists needs an account, and the phone sends the middle of the town someone chose, not where they are.
 - Someone who may not see a list gets the same answer as for one that doesn't exist.
 - People join by a link that lets one person in, once, within 14 days. Only a hash of its code is stored. Afterwards, people who share a list can be asked straight into another.

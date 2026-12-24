@@ -16,7 +16,14 @@ type Found = {
 };
 type Open = {
 	people: Array<{ id: string; name: string }>;
-	entries: Array<{ personId: string; id: string; body: { note?: string } }>;
+	entries: Array<{
+		personId: string;
+		id: string;
+		body: { note?: string };
+		comments: Array<{ id: string; personId: string; words: string }>;
+		reactions: Array<{ personId: string; reaction: string }>;
+	}>;
+	guests: Array<{ id: string; name: string; photo: string | null }>;
 };
 
 // Each test has a town of its own, because they share one database.
@@ -141,9 +148,10 @@ it("shows nothing of a list that isn't public, and stops as soon as it's made pr
 	expect((await eve.read()).lists).toEqual([]);
 	expect(await eve.status("GET", `/lists/${list}/entries`)).toBe(404);
 	const comment = `/lists/${list}/people/${alex.id}/entries/a/comments/c`;
-	expect(await eve.status("PUT", comment, { words: "Hi" })).toBe(404);
+	expect(await eve.status("PUT", comment, { words: "Hi" })).toBe(204);
 	expect(await change(alex, list, "me")).toBe(204);
 	await expectAll(404);
+	expect(await eve.status("PUT", `${comment}2`, { words: "Hi" })).toBe(404);
 });
 
 it("hides everyone else in a public list until they agree, and asks again next time", async () => {
@@ -200,7 +208,7 @@ it("hides everyone else in a public list until they agree, and asks again next t
 	await expectSam(false);
 });
 
-it("never shows prices, who was there, a private note, comments or places to try", async () => {
+it("never shows prices, who was there, a private note, a hidden person's words or places to try", async () => {
 	const { alex, sam, eve, list, town } = await shared("public");
 	const place = { name: "Secret plan", kind: "Pub or bar", position: town };
 	await send(alex, visit("b", list, town, { note: "Sit by the window", noteShared: true }), {
@@ -265,4 +273,134 @@ it("shows someone's public lists only where they agreed to be shown", async () =
 	await change(alex, list, "people");
 	expect((await profile(eve, alex)).status).toBe(404);
 	expect((await profile(eve, sam)).status).toBe(404);
+});
+
+const inside = async (who: Person, list: string) =>
+	(await who.call("GET", `/lists/${list}/entries`)).json<Open>();
+const wordsIn = ({ entries }: Open) =>
+	entries.flatMap(({ comments }) => comments.map((one) => one.words));
+
+it("lets anyone comment and react in a public list, but not add to it", async () => {
+	const { alex, sam, eve, list, town } = await shared("public");
+	const about = (who: Person, id: string) => `/lists/${list}/people/${who.id}/entries/${id}`;
+	await env.PHOTOS.put(`face-${eve.id}`, "face");
+	await env.DB.prepare("UPDATE people SET photo = ? WHERE id = ?")
+		.bind(`face-${eve.id}`, eve.id)
+		.run();
+	const kim = await person("Kim");
+	const face = `/public/lists/${list}/people/${eve.id}/photo`;
+	expect(await kim.status("GET", face)).toBe(404);
+	// As if Alex last looked a while ago, because the server counts in whole seconds.
+	await env.DB.prepare("UPDATE list_people SET seen_at = 1 WHERE list_id = ? AND person_id = ?")
+		.bind(list, alex.id)
+		.run();
+	const before = (await alex.read()).lists[0]?.news ?? 0;
+	const said = `${about(alex, "a")}/comments/eve-${list}`;
+	expect(await eve.status("PUT", said, { words: "Try the bun" })).toBe(204);
+	expect(await eve.status("PUT", said, { words: "Try the bun" })).toBe(204);
+	expect(await eve.status("PUT", `${about(alex, "a")}/reactions/yum`)).toBe(204);
+	// Sam hasn't agreed to be shown, so nobody outside the list can say anything about his visit.
+	expect(await eve.status("PUT", `${about(sam, "s")}/comments/x-${list}`, { words: "Hi" })).toBe(
+		404,
+	);
+	expect(await eve.status("PUT", `${about(sam, "s")}/reactions/yum`)).toBe(404);
+
+	for (const seen of [await look(kim, list), await inside(alex, list)]) {
+		const entry = seen.entries.find(({ id }) => id === "a");
+		expect(entry?.comments).toMatchObject([{ personId: eve.id, words: "Try the bun" }]);
+		expect(entry?.reactions).toMatchObject([{ personId: eve.id, reaction: "yum" }]);
+		expect(seen.guests).toMatchObject([{ id: eve.id, name: "Eve", photo: expect.any(String) }]);
+		expect(seen.people?.some(({ id }) => id === eve.id) ?? false).toBe(false);
+	}
+	expect(await kim.status("GET", face)).toBe(200);
+	expect((await alex.read()).lists[0]?.news).toBe(before + 2);
+
+	await send(eve, visit("e", list, town));
+	expect((await look(kim, list)).entries.map(({ id }) => id)).toEqual(["a"]);
+	expect((await inside(alex, list)).entries).toHaveLength(2);
+
+	// Someone else can't delete it. Whoever wrote it can, and so can the list's owner.
+	const comment = `/lists/${list}/comments/eve-${list}`;
+	expect(await kim.status("DELETE", comment)).toBe(404);
+	expect(await eve.status("DELETE", comment)).toBe(204);
+	expect(await eve.status("PUT", said, { words: "Again" })).toBe(204);
+	expect(await alex.status("DELETE", comment)).toBe(204);
+	expect(await eve.status("DELETE", `${about(alex, "a")}/reactions/yum`)).toBe(204);
+	expect(await look(kim, list)).toMatchObject({ guests: [] });
+	expect(await kim.status("GET", face)).toBe(404);
+});
+
+it("keeps what was said in private, or by someone hidden, between the people in the list", async () => {
+	const { alex, sam, eve, list } = await shared("people");
+	const say = (who: Person, words: string) =>
+		who.status("PUT", `/lists/${list}/people/${alex.id}/entries/a/comments/${words}-${list}`, {
+			words,
+		});
+	await say(alex, "before");
+	await say(sam, "sam-before");
+	await change(alex, list, "public");
+	await say(alex, "after");
+	await say(sam, "sam-after");
+	await say(eve, "eve");
+	const all = ["before", "sam-before", "after", "sam-after", "eve"];
+	expect(wordsIn(await look(eve, list))).toEqual(["after", "eve"]);
+	expect(wordsIn(await look(sam, list))).toEqual(["after", "sam-after", "eve"]);
+	expect(JSON.stringify(await look(eve, list))).not.toContain(sam.id);
+	expect(wordsIn(await inside(sam, list))).toEqual(all);
+	await sam.status("PUT", `/lists/${list}/shown`, { shown: true });
+	expect(wordsIn(await look(eve, list))).toEqual(["after", "sam-after", "eve"]);
+
+	await change(alex, list, "people");
+	expect(await eve.status("GET", `/public/lists/${list}`)).toBe(404);
+	const kept = await inside(sam, list);
+	expect(wordsIn(kept)).toEqual(all);
+	expect(kept.guests).toEqual([{ id: eve.id, name: "Eve", photo: null }]);
+	// They can still take back what they said.
+	expect(await eve.status("DELETE", `/lists/${list}/comments/eve-${list}`)).toBe(204);
+});
+
+it("lets one outsider say only so much about a visit", async () => {
+	const { alex, sam, eve, list } = await shared("public");
+	const say = (who: Person, n: number) =>
+		who.status("PUT", `/lists/${list}/people/${alex.id}/entries/a/comments/${n}-${list}`, {
+			words: "Hi",
+		});
+	for (let n = 0; n < 20; n += 1) {
+		expect(await say(eve, n)).toBe(204);
+	}
+	expect(await say(eve, 20)).toBe(404);
+	expect(await say(sam, 21)).toBe(204);
+});
+
+const accept = (who: Person, code: string, shown?: unknown) =>
+	who.status("POST", `/invitations/${code}/join`, { shown });
+
+it("shows whoever joins a public list at once, if their app told them so", async () => {
+	const [alex, sam] = [await person("Alex"), await person("Sam")];
+	const [kim, eve] = [await person("Kim"), await person("Eve")];
+	const [first, list] = [await alex.make("First"), await alex.make("Open", "public")];
+	await join(kim, await alex.link(first));
+	const town = newTown();
+	const names = async () => (await look(eve, list)).people.map(({ name }) => name).toSorted();
+
+	expect(await accept(sam, await alex.link(list), true)).toBe(200);
+	await send(sam, visit("s", list, town));
+	expect(await names()).toEqual(["Alex", "Sam"]);
+	expect((await look(eve, list)).entries.map(({ id }) => id)).toEqual(["s"]);
+
+	await alex.status("PUT", `/lists/${list}/people/${kim.id}`);
+	expect(await kim.status("POST", `/lists/${list}/join`, { shown: true })).toBe(204);
+	expect(await names()).toEqual(["Alex", "Kim", "Sam"]);
+	// Saying yes twice doesn't undo a change of mind.
+	await kim.status("PUT", `/lists/${list}/shown`, { shown: false });
+	await kim.status("POST", `/lists/${list}/join`, { shown: true });
+	expect(await names()).toEqual(["Alex", "Sam"]);
+
+	// An older app promised to ask first, and a list that isn't public has nothing to agree to.
+	expect(await join(eve, await alex.link(list))).toBe(200);
+	expect(await accept(sam, await alex.link(first), true)).toBe(200);
+	expect((await eve.read()).lists).toMatchObject([{ shown: null }]);
+	const sams = (await sam.read()).lists;
+	expect(sams.find(({ id }) => id === first)).toMatchObject({ shown: null });
+	expect(sams.find(({ id }) => id === list)).toMatchObject({ shown: true });
 });
