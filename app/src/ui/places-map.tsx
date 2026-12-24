@@ -34,10 +34,9 @@ export const isWithin = (
   position.latitude >= south &&
   position.latitude <= north;
 
-// Keeps pins and their names clear of the edges, the buttons and the rim.
-const padding = { top: 140, right: 72, bottom: 150, left: 72 };
+type Padding = { top: number; right: number; bottom: number; left: number };
 
-function viewOf(places: Pinned[]) {
+function viewOf(places: Pinned[], padding: Padding) {
   const [first] = places;
   if (!first) return undefined;
   const longitudes = places.map(({ position }) => position.longitude);
@@ -56,8 +55,8 @@ function viewOf(places: Pinned[]) {
 const centreOf = ({ longitude, latitude }: Position): [number, number] => [longitude, latitude];
 
 /** Moves the map so that every pin can be seen. */
-export function showAll(camera: CameraRef | null, places: Pinned[]) {
-  const view = viewOf(places);
+export function showAll(camera: CameraRef | null, places: Pinned[], padding: Padding) {
+  const view = viewOf(places, padding);
   if (!view) return;
   if (view.bounds) camera?.fitBounds(view.bounds, { padding: view.padding, duration: 600 });
   else camera?.easeTo({ center: view.center, zoom: view.zoom, duration: 600 });
@@ -93,6 +92,7 @@ export function PlacesMap({
   onSettle,
   onFailed,
   startAtYou,
+  padding,
   camera,
 }: {
   places: Pinned[];
@@ -104,11 +104,13 @@ export function PlacesMap({
   onSettle: (bounds: LngLatBounds) => void;
   onFailed: (failed: boolean) => void;
   startAtYou: boolean;
+  /** Keeps pins and their names clear of the edges, the buttons and the rim. */
+  padding: Padding;
   camera: RefObject<CameraRef | null>;
 }) {
   const { colours } = useTheme();
   const [start] = useState<InitialViewState>(
-    () => viewOf(places) ?? { center: centreOf(mapStart()), zoom: 13 },
+    () => viewOf(places, padding) ?? { center: centreOf(mapStart()), zoom: 13 },
   );
   const isChosen = (place: Pinned | UkPlace) => place === chosen;
   const named = chosen && !("id" in chosen) ? [...places, chosen] : places;

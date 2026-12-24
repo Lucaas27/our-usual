@@ -14,6 +14,15 @@ import type { Position } from "./squares";
 export const kinds = ["Coffee", "Restaurant", "Pub or bar", "Bakery", "Takeaway"] as const;
 export type Kind = (typeof kinds)[number];
 
+/** More than one of each, as in "No bakeries here". */
+export const kindWords: Record<Kind, string> = {
+  Coffee: "coffee places",
+  Restaurant: "restaurants",
+  "Pub or bar": "pubs or bars",
+  Bakery: "bakeries",
+  Takeaway: "takeaways",
+};
+
 export type Visit = {
   id: string;
   /** The day of the visit, like 2026-12-23. */

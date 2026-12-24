@@ -1,10 +1,11 @@
 import { useRouter } from "expo-router";
 import { Bookmark, Plus } from "lucide-react-native";
 import { View } from "react-native";
-import { countOf } from "../places";
+import { countOf, type Kind, kindWords } from "../places";
 import { useTheme } from "../theme";
 import type { UkPlace } from "../uk-places";
 import { Button } from "./button";
+import type { Around } from "./diary-map";
 import type { Pinned } from "./places-map";
 import { Text } from "./text";
 
@@ -12,6 +13,9 @@ import { Text } from "./text";
 export function MapSummary({
   hasPins,
   hasOthers,
+  kind,
+  onEveryKind,
+  around,
   chosen,
   withoutPosition,
   failed,
@@ -20,12 +24,17 @@ export function MapSummary({
   hasPins: boolean;
   /** Whether there are other places in view to tap. */
   hasOthers: boolean;
+  /** The only kind that is shown. */
+  kind?: Kind;
+  onEveryKind: () => void;
+  around: Around;
   chosen?: Pinned | UkPlace;
   withoutPosition: number;
   failed: boolean;
   onShowAll: () => void;
 }) {
   const { colours } = useTheme();
+  const isEmpty = !hasOthers && around === "ready";
   return (
     <View style={{ gap: 14, alignItems: "center" }}>
       {chosen ? (
@@ -38,11 +47,13 @@ export function MapSummary({
           size={20}
           style={{ textAlign: "center" }}
         >
-          {!hasPins
-            ? "No places on the map yet"
-            : failed
-              ? "Your places are still in the list"
-              : "None of your places are in this area"}
+          {failed
+            ? "Your places are still in the list"
+            : kind
+              ? noneOf(kind, hasOthers ? "yours" : around)
+              : hasPins
+                ? "None of your places are in this area"
+                : "No places on the map yet"}
         </Text>
       )}
       {!chosen && hasOthers && !failed ? (
@@ -50,7 +61,21 @@ export function MapSummary({
           Tap any place to log a visit, or to save it for later.
         </Text>
       ) : null}
-      {!chosen && hasPins && !failed ? (
+      {!chosen && kind && isEmpty && !failed ? (
+        <Text colour={colours.muted} style={{ textAlign: "center" }}>
+          Move the map to look somewhere else.
+        </Text>
+      ) : null}
+      {!chosen && kind && !failed ? (
+        <Button
+          label="Show every kind"
+          tone="card"
+          height={48}
+          onPress={onEveryKind}
+          style={{ borderRadius: 14 }}
+        />
+      ) : null}
+      {!chosen && !kind && hasPins && !failed ? (
         <Button
           label="Show all my places"
           tone="card"
@@ -59,7 +84,7 @@ export function MapSummary({
           style={{ borderRadius: 14 }}
         />
       ) : null}
-      {!chosen && !hasPins && !hasOthers && withoutPosition === 0 ? (
+      {!chosen && !kind && !hasPins && !hasOthers && withoutPosition === 0 ? (
         <Text size={15} colour={colours.muted} style={{ textAlign: "center" }}>
           Log a visit, or add somewhere you want to try, and its pin will show here.
         </Text>
@@ -73,6 +98,18 @@ export function MapSummary({
       ) : null}
     </View>
   );
+}
+
+/** Why none of a kind are under the map. It only says there are none once it has looked. */
+function noneOf(kind: Kind, why: Around | "yours") {
+  const words = kindWords[kind];
+  return {
+    yours: `None of your ${words} are in this area`,
+    far: `Zoom in to see ${words} around here`,
+    looking: `Looking for ${words}`,
+    missing: `Couldn’t load all the ${words} here`,
+    ready: `No ${words} here`,
+  }[why];
 }
 
 function ChosenPlace({ place }: { place: Pinned | UkPlace }) {
