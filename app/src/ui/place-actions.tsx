@@ -8,7 +8,7 @@ import { Button } from "./button";
 import { Fade } from "./rim";
 
 /** Google Maps if it's on the phone, and Apple Maps if not. */
-async function openInMaps({ name, address, position }: PlaceInfo) {
+export async function openInMaps({ name, address, position }: PlaceInfo) {
   const spot = position && `${position.latitude},${position.longitude}`;
   // The phone answers only for the apps named in `app.json`.
   const hasGoogle = await Linking.canOpenURL("comgooglemaps://").catch(() => false);
