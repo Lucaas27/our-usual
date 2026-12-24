@@ -45,7 +45,8 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - Photos, score, address, small map and a button for directions.
 - Your first and last visit, and what you ordered most.
 - Every visit, newest first, on a timeline with the time between them: what you had, who with, price, note and photos.
-- In a shared list of two, both scores are shown side by side: "You 9, Sam 6". With three or more people, lists and the map show your score and the group's average, and this page shows everyone's.
+- In a shared list of two, both scores are shown side by side: "You 9, Sam 6". With three or more, the second one is the group's average, with a small number for how many people it counts. It includes your score, and each person counts once. This page also shows everyone's own score.
+- If you haven't been to a place in a shared list, a "+" takes the place of your score, to add your review.
 - A button to log another visit.
 - Each visit can be changed: everything except its place.
 - A visit can be deleted from the screen where you change it, after you confirm. It goes for good, with its photos. A place with no visits left comes off "Been".
