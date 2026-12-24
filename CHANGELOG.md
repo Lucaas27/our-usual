@@ -1,5 +1,11 @@
 # What's new in TasteDiary
 
+## 1.21.0 (2026-12-24)
+
+### New
+
+- Contact us and read the privacy policy from Settings
+
 ## 1.20.0 (2026-12-24)
 
 ### New
