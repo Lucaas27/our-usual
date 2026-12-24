@@ -57,8 +57,8 @@ People who enjoy eating and drinking out and want their own record, not stranger
 **Lists**
 
 - Everything you log goes in **My diary**, which only you ever see. A list is a choice of visits and places to try from it, such as "Us" or "Best flat whites". One visit can be in several lists, or in none.
-- A visit is shared only when you put it in a list. The visit form offers your lists, and none is ticked for you.
-- Tap the list's name at the top of the first screen to switch or make another.
+- A visit is shared only when you put it in a list. The visit form offers your lists, and none is ticked for you. With more than five, it offers the three you used last, and a sheet to find any other by its name or by who is in it.
+- **My lists** puts the ones with something new first, then those you used last. With more than ten, it has a search, and buttons for yours and those shared with you.
 
 **Who can see a list.** Its owner chooses, and can change it at any time:
 
