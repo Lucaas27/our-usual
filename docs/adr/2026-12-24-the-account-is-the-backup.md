@@ -1,6 +1,6 @@
 # The account is the backup
 
-Replaces the rule in "Visits are saved on the phone first" that visits live only on the phone. Saving on the phone first stays.
+Replaces the rule in "Visits are saved on the phone first" that visits live only on the phone. Saving on the phone first stays. Also replaces "A saved copy is one zip, and restoring it only adds".
 
 ## Decision
 
@@ -10,7 +10,8 @@ Replaces the rule in "Visits are saved on the phone first" that visits live only
 - The first time a phone signs in, its visits are added to the account. Nothing on either side is removed.
 - The names of who someone was with are copied too, and only they can see them. The owner agreed to this on 24 December 2026.
 - Photos are private files. The server checks who is asking for every one.
-- "Save a copy" stays until a second phone has brought everything back from an account, then goes.
+- There is no copy to save by hand. It went on 24 December 2026, once the owner's own diary had come back from a real sign-in. The app can't read copies saved before that. Someone without an account keeps their diary only on that phone, and the profile says so.
+- The phone's database still has `in_copy` and `last_copy`, unused. Taking them out would change every saved diary for nothing.
 
 ## Why
 

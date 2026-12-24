@@ -1,12 +1,11 @@
 import { useRouter } from "expo-router";
-import { Check, ChevronLeft, ChevronRight, Moon, Sun, UserRound } from "lucide-react-native";
+import { Check, ChevronLeft, Moon, Sun, UserRound } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { connect, profilePhotoUri, useProfile } from "../account";
-import { useCopyStatus } from "../backup";
-import { hasAccountHere, type Status, useStatus } from "../outbox";
-import { countOf } from "../places";
+import { type Status, useStatus } from "../outbox";
+import { countOf, useTotals } from "../places";
 import type { Provider } from "../sign-in";
 import { deleteEverything, isAllSaved, signOutAndClear, sync } from "../sync";
 import { onPicture, useTheme } from "../theme";
@@ -23,7 +22,7 @@ export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const profile = useProfile();
-  const { places, visits, photos } = useCopyStatus();
+  const { places, visits, photos } = useTotals();
   const { busy, problem, run } = useWork();
   const status = useStatus();
   const [isDeleting, setDeleting] = useState(false);
@@ -108,11 +107,6 @@ export default function ProfileScreen() {
                 />
               ))
             : null}
-          {profile || hasAccountHere() ? null : (
-            <Row label="Save or restore a copy" onPress={() => router.push("/data")}>
-              <ChevronRight size={20} color={colours.muted} />
-            </Row>
-          )}
           {profile ? (
             <>
               <Row label="Sign out" disabled={busy} onPress={askToSignOut} />

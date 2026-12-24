@@ -209,6 +209,20 @@ export const usePlaces = () => useSyncExternalStore(subscribe, () => places);
 export const useEntries = () => useSyncExternalStore(subscribe, () => entries);
 export const useWants = () => useSyncExternalStore(subscribe, () => wants);
 
+/** How much is in this phone's diary. */
+export function useTotals() {
+  const been = usePlaces();
+  const toTry = useWants();
+  return useMemo(() => {
+    const visits = been.flatMap((place) => place.visits);
+    return {
+      places: been.length + toTry.length,
+      visits: visits.length,
+      photos: visits.flatMap(({ photos }) => photos).length,
+    };
+  }, [been, toTry]);
+}
+
 export type Person = { name: string; visits: number };
 
 /** Everyone you've been out with, the most recent first. */
@@ -344,7 +358,7 @@ export function changeVisit(id: string, visit: ChangedVisit) {
     db.withTransactionSync(() => {
       db.runSync(
         `UPDATE visits
-         SET visited_on = ?, score = ?, would_go_back = ?, price_pence = ?, note = ?, in_copy = 0,
+         SET visited_on = ?, score = ?, would_go_back = ?, price_pence = ?, note = ?,
            changed_at = ?
          WHERE id = ?`,
         [...visitValues(visit), noteChange("visit", id), id],

@@ -14,9 +14,9 @@ An iPhone app for logging the places you eat and drink: what you had, what you t
 - Keep a list of places to try.
 - Search about 390,000 UK food and drink places, or add one by hand.
 - See your visits by date, on a calendar or on a map, and search them.
-- Sign in to save everything to your account, and get it back on another phone. Without an account, save a copy yourself.
+- Sign in to save everything to your account, and get it back on another phone.
 
-Accounts and shared lists are planned. Until then, your visits are only on your phone and in the copies you save, so save one before deleting the app. The [product spec](docs/spec.md) describes the whole first version.
+Shared lists are planned. Without an account, your visits are only on your phone, so sign in before deleting the app. The [product spec](docs/spec.md) describes the whole first version.
 
 ## Run it
 

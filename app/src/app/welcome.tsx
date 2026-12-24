@@ -3,9 +3,8 @@ import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle } from "react-native-svg";
 import { profilePhotoUri, useProfile } from "../account";
-import { useCopyStatus } from "../backup";
 import { type Status, useStatus } from "../outbox";
-import { countOf } from "../places";
+import { countOf, useTotals } from "../places";
 import { useTheme } from "../theme";
 import { Button } from "../ui/button";
 import { Face } from "../ui/face";
@@ -20,7 +19,7 @@ export default function WelcomeScreen() {
   const router = useRouter();
   const profile = useProfile();
   const status = useStatus();
-  const { visits, photos } = useCopyStatus();
+  const { visits, photos } = useTotals();
   const here = photos - status.photosToFetch.size;
   const name = profile?.name;
   return (
