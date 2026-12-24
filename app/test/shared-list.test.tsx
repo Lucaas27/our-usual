@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-
 import * as Apple from "expo-apple-authentication";
 import { router } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
-import { Alert, AppState, FlatList } from "react-native";
+import { Alert, AppState, Dimensions, FlatList } from "react-native";
 import { signIn } from "../src/account";
 import { db } from "../src/db";
 import { refreshListContent, refreshLists } from "../src/lists";
@@ -68,6 +68,9 @@ const entry = (
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const press = async (name: string | RegExp) =>
   fireEvent.press(await screen.findByRole("button", { name }));
+/** The place at the top of a list has a row there too. */
+const openRow = async (name: RegExp) =>
+  fireEvent.press((await screen.findAllByRole("button", { name })).at(-1)!);
 const open = async (initialUrl = "/list/us") => {
   // Another part of the app has these screens.
   const overrides = { "share/[id]": () => null, lists: () => null };
@@ -155,12 +158,53 @@ describe("the list", () => {
     const scores = { alex: 9.4, mina: 9, priya: 8.5, sam: 8, tom: 6.6 };
     entries = Object.entries(scores).map(([id, score]) => entry(id, id, "Noodle Arch", { score }));
     await open();
-    expect(await screen.findByLabelText("Average of 5 people, 8.3 out of 10")).toBeOnTheScreen();
-    expect(screen.getByLabelText("Your score, 9.4 out of 10")).toBeOnTheScreen();
-    expect(screen.getByTestId("group-badge", { includeHiddenElements: true })).toBeTruthy();
+    // On the cover, and in its own row.
+    expect(await screen.findAllByLabelText("Average of 5 people, 8.3 out of 10")).toHaveLength(2);
+    expect(screen.getAllByLabelText("Your score, 9.4 out of 10")).toHaveLength(2);
+    expect(screen.getAllByTestId("group-badge", { includeHiddenElements: true })).toHaveLength(2);
     expect(screen.queryByText(/average/i)).toBeNull();
-    expect(button(/^People in this list, Mina, Priya, Sam, Tom and you$/)).toBeOnTheScreen();
-    expect(screen.getByText("+2", { includeHiddenElements: true })).toBeTruthy();
+    expect(button(/^Edit list, Mina, Priya, Sam, Tom and you$/)).toBeOnTheScreen();
+    expect(screen.getByText("+3", { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it("lets only its owner edit it, and shows everyone who is in it", async () => {
+    list = listOf(["alex", "sam"], { ownerId: "sam" });
+    await open();
+    await press("People, Sam and you");
+    expect(screen).toHavePathname("/share/us");
+  });
+
+  it("opens a visit's photos whole, one at a time, and all the place's from the top", async () => {
+    entries = [
+      entry("sam", "s1", "Noodle Arch", { score: 9, photos: ["one.jpg", "two.jpg"] }),
+      entry("alex", "a1", "Noodle Arch", { score: 7, photos: ["three.jpg"] }),
+    ];
+    await open(placeUrl("Noodle Arch"));
+    await fireEvent.press(await screen.findByLabelText("Photo 2 from Sam’s visit"));
+    expect(screen.getByText("2 of 2")).toBeOnTheScreen();
+    expect(screen.getByText("Sam, 1 December")).toBeOnTheScreen();
+    await press("Close");
+    expect(screen.queryByText("2 of 2")).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText("Photos of Noodle Arch"));
+    expect(screen.getByText("1 of 3")).toBeOnTheScreen();
+    const { width } = Dimensions.get("window");
+    await fireEvent.scroll(screen.getByTestId("photos"), {
+      nativeEvent: { contentOffset: { x: width * 2, y: 0 } },
+    });
+    expect(screen.getByText("3 of 3")).toBeOnTheScreen();
+    expect(screen.getByText("You, 1 December")).toBeOnTheScreen();
+  });
+
+  it("logs another visit to a place you have reviewed", async () => {
+    entries = [entry("alex", "a1", "Noodle Arch", {})];
+    await open(placeUrl("Noodle Arch"));
+    await press("Log a visit");
+    expect(screen).toHavePathname("/log");
+    expect(screen).toHaveSearchParams({ listId: "us", from: "alex", entry: "a1" });
+    // It starts with the place chosen, and is ticked for this list.
+    expect(screen.getByText("What I had")).toBeOnTheScreen();
+    expect(screen.getByRole("checkbox", { name: /^Us/ })).toBeChecked();
   });
 
   it("starts your own visit from someone else's", async () => {
@@ -188,7 +232,7 @@ describe("the list", () => {
     expect(screen).toHavePathname("/want");
     expect(screen).toHaveSearchParams({ listId: "us" });
     await act(() => router.back());
-    await press(/^People in this list/);
+    await press(/^Edit list/);
     expect(screen).toHavePathname("/share/us");
   });
 
@@ -250,7 +294,7 @@ describe("the list", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       /There’s no connection.*This is the list from 1 January 1970\.$/,
     );
-    expect(screen.getByText("Noodle Arch")).toBeOnTheScreen();
+    expect(screen.getAllByText("Noodle Arch")).toHaveLength(2);
     expect(seen()).toEqual([]);
     answers["GET /lists"] = () => Response.json({ lists: [list], invitations: [] });
     answers["GET /lists/us/entries"] = () => Response.json({ entries, more: false, asOf: 901 });
@@ -287,7 +331,7 @@ describe("the list", () => {
     entries = [entry("sam", "s1", "Noodle Arch", {})];
     await open("/");
     await act(() => router.push("/list/us"));
-    await press(/^Noodle Arch/);
+    await openRow(/^Noodle Arch/);
     await screen.findByRole("header", { name: "Sam" });
     answers["GET /lists"] = () => Response.json({ lists: [], invitations: [] });
     const [, back] = listen.mock.calls.filter((call) => call[0] === "change").at(-1)!;
@@ -311,7 +355,7 @@ describe("the list", () => {
     db.execSync("DELETE FROM unsent");
     entries = [entry("alex", "a1", "Test Café", {})];
     await act(async () => reloadPlaces());
-    expect(await screen.findByText("Test Café")).toBeOnTheScreen();
+    expect(await screen.findAllByText("Test Café")).toHaveLength(2);
     expect(asked.slice(before).map(({ path }) => path)).toContain("/lists/us/entries");
   });
 
@@ -368,7 +412,7 @@ describe("a place in the list", () => {
       },
     ];
     await open();
-    await press(new RegExp("^Café 100%/Test & Sons\\?"));
+    await openRow(new RegExp("^Café 100%/Test & Sons\\?"));
     expect(await screen.findByRole("header", { name: "Sam" })).toBeOnTheScreen();
   });
 
@@ -388,12 +432,16 @@ describe("a place in the list", () => {
     expect(screen.getByText(/^1 Dec.*, Miso, Tea, would go back$/)).toBeOnTheScreen();
     expect(screen.getByText(/^2 Nov.*, wouldn’t go back$/)).toBeOnTheScreen();
     expect(screen.getByText("Ask for the counter")).toBeOnTheScreen();
-    expect(screen.getByRole("image", { name: "Photo 1 from Sam’s visit" })).toBeOnTheScreen();
+    expect(screen.getByRole("imagebutton", { name: "Photo 1 from Sam’s visit" })).toBeOnTheScreen();
     // Both of Sam's visits count, as one score.
     expect(screen.getByLabelText("Sam’s score, 7.5 out of 10")).toBeOnTheScreen();
-    await fireEvent(screen.getByRole("image", { name: "Photo 1 from Sam’s visit" }), "error", {
-      nativeEvent: { error: "404" },
-    });
+    await fireEvent(
+      screen.getByRole("imagebutton", { name: "Photo 1 from Sam’s visit" }),
+      "error",
+      {
+        nativeEvent: { error: "404" },
+      },
+    );
     expect(screen.queryByRole("image", { name: "Photo 1 from Sam’s visit" })).toBeNull();
     await press(/^Edit your visit/);
     expect(screen).toHavePathname("/visit/a1");
@@ -520,7 +568,7 @@ describe("a place in the list", () => {
     const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
     entries = [entry("sam", "s1", "Noodle Arch", {})];
     await open();
-    await press(/^Noodle Arch/);
+    await openRow(/^Noodle Arch/);
     await press("Take Sam’s out of the list");
     expect(changes().filter(({ method }) => method === "DELETE")).toEqual([]);
     answers[`DELETE ${sam}`] = () => {

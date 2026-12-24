@@ -1,15 +1,22 @@
 import { File } from "expo-file-system";
 import { type ReactNode, useMemo, useState } from "react";
-import { Image, type ImageStyle, type StyleProp } from "react-native";
+import {
+  Image,
+  type ImageStyle,
+  Pressable,
+  type StyleProp,
+  StyleSheet,
+  type ViewStyle,
+} from "react-native";
 import type { Group } from "../list-places";
 import { entryPhoto } from "../lists";
 import { photoUri } from "../photos";
 import { useTheme } from "../theme";
 
-type Shot = { personId: string; id: string; photo: string };
+export type Shot = { personId: string; id: string; photo: string };
 
 /** Your own are on this phone already, unless another one of yours took them. */
-function sourceOf({ listId, me }: Group, { photo, ...entry }: Shot) {
+export function sourceOf({ listId, me }: Group, { photo, ...entry }: Shot) {
   if (entry.personId === me) {
     const { uri, exists } = new File(photoUri(photo));
     if (exists) return { uri };
@@ -26,6 +33,7 @@ export function SharedPhoto({
   shots,
   fallback = null,
   label,
+  onPress,
   style,
 }: {
   group: Group;
@@ -33,6 +41,8 @@ export function SharedPhoto({
   fallback?: ReactNode;
   /** Without one it is hidden from screen readers, for when the place is named beside it. */
   label?: string;
+  /** Makes it a button, which says which of the photos is the one that shows. */
+  onPress?: (shot: Shot) => void;
   style: StyleProp<ImageStyle>;
 }) {
   const { colours } = useTheme();
@@ -41,17 +51,28 @@ export function SharedPhoto({
   const shot = shots.find(({ photo }) => !missing.includes(photo));
   const source = useMemo(() => shot && sourceOf(group, shot), [group, shot]);
   if (!shot || !source) return fallback;
-  return (
+  const picture = (
     <Image
       key={source.uri}
       testID="shared-photo"
       source={source}
       onError={() => setFailed({ asOf: group.asOf, photos: [...missing, shot.photo] })}
       resizeMode="cover"
-      accessible={label !== undefined}
+      accessible={!onPress && label !== undefined}
       accessibilityRole="image"
-      accessibilityLabel={label}
-      style={[{ backgroundColor: colours.card }, style]}
+      accessibilityLabel={onPress ? undefined : label}
+      style={[{ backgroundColor: colours.card }, onPress ? StyleSheet.absoluteFill : style]}
     />
+  );
+  if (!onPress) return picture;
+  return (
+    <Pressable
+      accessibilityRole="imagebutton"
+      accessibilityLabel={label}
+      onPress={() => onPress(shot)}
+      style={[style as StyleProp<ViewStyle>, { overflow: "hidden" }]}
+    >
+      {picture}
+    </Pressable>
   );
 }
