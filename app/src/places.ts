@@ -605,4 +605,5 @@ export function gapName(later: string, earlier: string) {
 /** For the start of a line. */
 export const capital = (text: string) => text.charAt(0).toLocaleUpperCase("en-GB") + text.slice(1);
 
-export const countOf = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
+export const countOf = (count: number, one: string, many = `${one}s`) =>
+  `${count} ${count === 1 ? one : many}`;
