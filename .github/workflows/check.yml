@@ -86,6 +86,55 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: npx commitlint --from "$BASE" --to "$HEAD" --verbose
 
+  # Puts a pull request that changes the server on the test server, to try before merging. There is
+  # one test server, so the latest pull request wins. A merge puts main back on it.
+  deploy-test:
+    # GitHub gives no keys to pull requests from other people's copies of the repository.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: [app, server]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Not the group below, where a waiting pull request could push out a waiting live deploy.
+    concurrency:
+      group: deploy-test
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      # GitHub checks out the pull request already merged into main, so its first parent is main.
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+      - name: See if the server changes
+        id: server
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- .; then
+            echo "The server is the same as on main, so there is nothing to deploy."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.server.outputs.changed
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - if: steps.server.outputs.changed
+        run: npm ci
+      - name: Deploy the test server
+        if: steps.server.outputs.changed
+        run: |
+          npm run build -- --mode staging
+          npx cf d1 migrations apply b63a076c-76b6-44a3-a39d-26a33e82ad33
+          npx cf deploy --prebuilt --no-provision --mode staging
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Ask the test server if it is healthy
+        if: steps.server.outputs.changed
+        run: curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 https://tastediary-staging.lucasggomees.workers.dev/health
+
   deploy-server:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [app, server]
