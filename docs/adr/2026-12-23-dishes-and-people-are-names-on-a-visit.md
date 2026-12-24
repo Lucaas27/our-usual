@@ -4,7 +4,7 @@
 
 - What someone had is a list of dishes, and who was there is a list of names. Both belong to a visit and go when it goes.
 - There is no separate list of people or dishes to look after. The names offered are the ones on earlier visits, matched without regard to capitals.
-- People's names never leave the phone unless the owner agrees to a feature that needs it. The app never reads Contacts.
+- People's names leave the phone only for their owner's own account, where nobody else can see them. See "The account is the backup". The app never reads Contacts.
 - Text saved before dishes existed became one dish.
 
 ## Why
