@@ -1,5 +1,11 @@
 # What's new in TasteDiary
 
+## 1.17.0 (2026-12-24)
+
+### New
+
+- Show only one kind of place on the map
+
 ## 1.16.0 (2026-12-24)
 
 ### New
