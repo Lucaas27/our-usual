@@ -1,7 +1,7 @@
 import Constants from "expo-constants";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { Platform, StyleSheet } from "react-native";
 import { call } from "../account";
 import { useTheme } from "../theme";
 import { AboveKeyboard } from "../ui/above-keyboard";
@@ -50,7 +50,25 @@ export default function ContactScreen() {
     });
   return (
     <AboveKeyboard>
-      <SettingsPage title="Contact us" backTo="/settings">
+      <SettingsPage
+        title="Contact us"
+        backTo="/settings"
+        footer={
+          <>
+            {problem ? (
+              <Text accessibilityRole="alert" weight={600}>
+                {problem} Your message is still here.
+              </Text>
+            ) : null}
+            <Button
+              label={busy ? "Sending…" : "Send message"}
+              disabled={busy || message.trim() === "" || !isAddress}
+              onPress={send}
+              style={{ borderRadius: 18 }}
+            />
+          </>
+        }
+      >
         <Text colour={colours.muted} style={{ lineHeight: 24 }}>
           A question, a problem or an idea. A person reads every message.
         </Text>
@@ -81,25 +99,11 @@ export default function ContactScreen() {
           We use your email only to reply. We also get the app’s version and your iPhone’s, to help
           us fix problems.
         </Text>
-        <View style={styles.foot}>
-          {problem ? (
-            <Text accessibilityRole="alert" weight={600}>
-              {problem} Your message is still here.
-            </Text>
-          ) : null}
-          <Button
-            label={busy ? "Sending…" : "Send message"}
-            disabled={busy || message.trim() === "" || !isAddress}
-            onPress={send}
-            style={{ borderRadius: 18 }}
-          />
-        </View>
       </SettingsPage>
     </AboveKeyboard>
   );
 }
 
 const styles = StyleSheet.create({
-  foot: { marginTop: "auto", gap: 14 },
   button: { marginTop: "auto", borderRadius: 18 },
 });
