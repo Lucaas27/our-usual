@@ -8,7 +8,7 @@ import { type Profile, profilePhotoUri, readAccount, savePhoto, signOut } from "
 import { db } from "../src/db";
 import { saveVisit } from "../src/places";
 import { readSetting } from "../src/settings";
-import { signOutAndClear } from "../src/sync";
+import { signOutAndClear, sync } from "../src/sync";
 
 /** A stand-in for our server, with one account that either sign-in may open. */
 let profile: Profile;
@@ -62,6 +62,12 @@ async function openProfile() {
   await press("Your profile");
 }
 
+async function openSettings() {
+  await openProfile();
+  await press("Settings");
+  expect(screen).toHavePathname("/settings");
+}
+
 it("signs in with Apple, using our one-time code, and shows the profile", async () => {
   await signInWithApple();
   await waitFor(() => expect(readAccount()?.key).toBe("secret-key"));
@@ -72,7 +78,7 @@ it("signs in with Apple, using our one-time code, and shows the profile", async 
   });
   await openProfile();
   expect(screen.getByRole("header", { name: "Sam" })).toBeOnTheScreen();
-  expect(screen.getByText("Connected")).toBeOnTheScreen();
+  expect(screen.queryByText("Sign in or create an account")).toBeNull();
 });
 
 it("asks a new person what to call them, starting with the name Apple gave", async () => {
@@ -121,23 +127,63 @@ it("says nothing when someone closes Apple's sheet, and explains when there's no
   expect(await screen.findByText(/There’s no connection/)).toBeOnTheScreen();
 });
 
-it("connects Google, and explains when it belongs to another account", async () => {
+it("shows the best places first, and opens one", async () => {
   await signInWithApple();
-  jest
-    .mocked(AuthRequest)
-    .mockImplementation(
-      () => ({ promptAsync: async () => ({ type: "success", params: { code: "c" } }) }) as never,
-    );
-  jest.mocked(exchangeCodeAsync).mockResolvedValue({ idToken: "google-token" } as never);
-  answers["POST /me/sign-ins"] = () =>
-    Response.json({ error: "has_another_account" }, { status: 409 });
   await openProfile();
-  await press("Connect Google");
-  expect(await screen.findByText(/already opens a different TasteDiary/)).toBeOnTheScreen();
+  expect(screen.getByText(/show here, once you’ve logged a visit/)).toBeOnTheScreen();
+  await act(async () => {
+    for (const [name, score] of [
+      ["Fourth", 6],
+      ["Best", 9.4],
+      ["Third", 7],
+      ["Second", 8],
+    ] as const)
+      saveVisit({ place: { name, kind: "Coffee" }, score });
+  });
+  expect(screen.getByText("4 places, 4 visits")).toBeOnTheScreen();
+  const plates = screen.getAllByRole("button", { name: /out of 10$/ });
+  expect(plates.map((plate) => plate.props.accessibilityLabel)).toEqual([
+    "Second, 8 out of 10",
+    "Best, 9.4 out of 10",
+    "Third, 7 out of 10",
+  ]);
+  await press("Best, 9.4 out of 10");
+  expect(screen.getByRole("header", { name: "Best" })).toBeOnTheScreen();
+});
 
-  answers["POST /me/sign-ins"] = () => Response.json({ ...profile, signIns: ["apple", "google"] });
-  await press("Connect Google");
-  await waitFor(() => expect(screen.getAllByText("Connected")).toHaveLength(2));
+it("shows this person's lists and the people in them", async () => {
+  const person = (id: string, name: string, joined = true) => ({ id, name, photo: null, joined });
+  answers["GET /lists"] = () =>
+    Response.json({
+      lists: [
+        {
+          id: "us",
+          name: "Us",
+          audience: "people",
+          ownerId: "p1",
+          news: 0,
+          people: [person("p1", "Sam"), person("priya", "Priya"), person("tom", "Tom", false)],
+        },
+        {
+          id: "whites",
+          name: "Best flat whites",
+          audience: "public",
+          ownerId: "p1",
+          news: 0,
+          people: [person("p1", "Sam"), person("priya", "Priya")],
+        },
+      ],
+      invitations: [],
+    });
+  await signInWithApple();
+  await openProfile();
+  expect(await screen.findByRole("button", { name: "Us, With Priya" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Best flat whites, Public" })).toBeOnTheScreen();
+  // Someone in two lists shows once, and someone who hasn't answered doesn't show.
+  expect(screen.getAllByRole("button", { name: "Priya" })).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: "Tom" })).toBeNull();
+  await press("Priya");
+  expect(screen).toHavePathname("/person/priya");
 });
 
 it("signs out even without signal, and leaves nothing of the account behind", async () => {
@@ -146,30 +192,24 @@ it("signs out even without signal, and leaves nothing of the account behind", as
   delete answers["POST /sign-out"];
   jest.spyOn(console, "error").mockImplementation(() => undefined);
   const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
-  await openProfile();
+  await openSettings();
   await press("Sign out");
   await act(async () => alert.mock.calls[0]?.[2]?.[1]?.onPress?.());
   await waitFor(() => expect(readAccount()).toBeUndefined());
   expect(screen.getByRole("header", { name: "You’re not signed in" })).toBeOnTheScreen();
 });
 
-it("says what isn't saved yet, and warns before signing out loses it", async () => {
+it("warns before signing out loses what isn't saved yet", async () => {
   const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
   await signInWithApple();
-  await openProfile();
-  expect(
-    await screen.findByRole("button", { name: "Your diary, Everything is saved" }),
-  ).toBeOnTheScreen();
+  await openSettings();
   delete answers["POST /diary/changes"];
   await act(async () => saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 8 }));
-  await press("Your diary, 1 change to save");
-  expect(await screen.findByText(/No connection/)).toBeOnTheScreen();
   await press("Sign out");
   expect(alert.mock.lastCall?.[1]).toMatch(/doesn’t have 1 change yet/);
 
   answers["POST /diary/changes"] = () => new Response(null, { status: 204 });
-  await press("Your diary, 1 change to save");
-  await screen.findByRole("button", { name: "Your diary, Everything is saved" });
+  await act(sync);
   await press("Sign out");
   expect(alert.mock.lastCall?.[1]).toMatch(/stays in your account/);
   await act(async () => alert.mock.lastCall?.[2]?.[1]?.onPress?.());
@@ -179,7 +219,7 @@ it("says what isn't saved yet, and warns before signing out loses it", async () 
 
 async function openDeleting() {
   await signInWithApple();
-  await openProfile();
+  await openSettings();
   await act(async () =>
     saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 8, note: "Mine" }),
   );
@@ -201,6 +241,7 @@ it("deletes the account and the diary once Apple has confirmed it", async () => 
     expect(db.getAllSync(`SELECT * FROM ${table}`)).toEqual([]);
   }
   expect(await screen.findByText("Your diary is only on this phone.")).toBeOnTheScreen();
+  expect(screen).toHavePathname("/profile");
   expect(screen.queryByText("Delete your account?")).toBeNull();
 });
 
@@ -276,9 +317,11 @@ it("offers to sign in the first time only", async () => {
 });
 
 it("remembers the look someone chose", async () => {
-  await renderRouter("./src/app", { initialUrl: "/profile" });
-  await press("Switch to light");
+  await renderRouter("./src/app", { initialUrl: "/settings" });
+  const dark = () => screen.getByRole("switch", { name: "Dark mode" });
+  expect(dark()).toHaveProp("value", true);
+  await fireEvent(dark(), "valueChange", false);
   expect(readSetting("look")).toBe("light");
-  await press("Switch to dark");
+  await fireEvent(dark(), "valueChange", true);
   expect(readSetting("look")).toBe("dark");
 });

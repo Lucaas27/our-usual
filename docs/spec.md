@@ -89,23 +89,24 @@ You can change or delete only your own visits and comments. A list's owner can t
 
 **What others see:** the place, score, date, dishes, photos, and whether you'd go back. **Never** what you paid or who you were with. A visit's note is private too, unless you switch on **Share this note** for that visit. The switch shows once the visit has a note and is in a list.
 
-**Someone's profile:** tap a person to see their name, photo and the lists you're allowed to see. You can open the profile of anyone you share a list with, or whose public list you're looking at. The profile gets its own new look in a later version.
+**Someone's profile:** tap a person to see their name, photo and the lists you're allowed to see. You can open the profile of anyone you share a list with, or whose public list you're looking at.
 
 ### 5. Account and settings
 
 - **One page to sign in or sign up,** with Apple or Google. There are no passwords. The first time, it makes an account; after that, it opens the one you have.
 - **A new account** asks what to call you, filled in from Apple or Google if they share it, and you can add a photo. Only you see them until you share a list.
-- **Your profile** shows your name, photo and totals, whether everything is saved, how you sign in, and the settings below.
-- You can connect both Apple and Google to one account from the profile, so either opens it. Accounts are never joined by matching email addresses. We don't store your email address.
+- **Your profile** shows your name, photo and totals, your three best-scored places, your lists, and the people you share them with.
+- **Settings,** a button on the profile, has your name and photo, dark mode, signing out and, at the foot of the page, deleting your account.
+- An account opens with the one that made it, Apple or Google. Using the other one makes a new account. Accounts are never joined by matching email addresses. We don't store your email address.
 - Signing in is offered on first opening and from the profile button, and "Not now" is always there. Without an account the app works as before, but only on that phone, and it says so.
-- Once you're signed in, visits, places to try and photos save to your account by themselves. Logging never waits for a signal: what couldn't be sent is sent later, and the profile says how many visits are waiting.
+- Once you're signed in, visits, places to try and photos save to your account by themselves. Logging never waits for a signal: what couldn't be sent is sent later. Signing out warns you if anything is still waiting.
 - **On a new phone,** sign in and everything comes back: visits first, so you can use the app straight away, then photos.
 - Signing in on a phone that already has visits adds them to the account. Nothing is lost on either side.
 - The same visit changed on two phones keeps the latest change. A visit deleted on one phone goes from the others.
 - The names of who you were with are stored in your account so they can come back. Only you see them, and they are never in shared links.
 - Signing out takes your diary off that phone and leaves it in your account. If something hasn't been saved yet, the app says so first.
 - Delete your account from inside the app. It erases your visits and photos from the account and the phone, for good.
-- One button on the profile switches between light and dark. It starts dark, and the phone remembers the choice.
+- One switch in Settings chooses between dark and light. It starts dark, and the phone remembers the choice.
 
 ### Location
 

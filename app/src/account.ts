@@ -82,13 +82,6 @@ export async function signIn(provider: Provider) {
   return { isNew: next.profile.name === null, name };
 }
 
-/** Lets the other one, Apple or Google, open this account too. */
-export async function connect(provider: Provider) {
-  const proof = await askFor(provider, await newCode());
-  if (!proof) return;
-  await update("POST", "/me/sign-ins", { provider, token: proof.token });
-}
-
 export const saveName = (name: string) => update("PATCH", "/me", { name });
 
 export async function savePhoto(original: string) {
@@ -192,8 +185,6 @@ async function newCode() {
 }
 
 const words: Record<string, string> = {
-  has_another_account:
-    "That one already opens a different TasteDiary account. Sign out first if you want to use it.",
   already_has_one: "Your account already has one of those connected.",
   not_verified: "That sign-in couldn’t be checked. Please try again.",
   too_many_tries: "That was a lot of tries. Wait a minute, then try again.",

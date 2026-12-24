@@ -18,13 +18,8 @@ import { ListNotice } from "../../ui/list-notice";
 import { FoundListRow, ListRow } from "../../ui/list-row";
 import { ListsNeedAccount } from "../../ui/lists-need-account";
 import { MemberFace } from "../../ui/member-face";
-import {
-  PictureButton,
-  RimWithSeat,
-  Saucers,
-  StatusBarOverPicture,
-  usePastPicture,
-} from "../../ui/rim";
+import { ProfileTop, useProfileHeight } from "../../ui/profile-top";
+import { PictureButton, StatusBarOverPicture, usePastPicture } from "../../ui/rim";
 import { Text } from "../../ui/text";
 import { wordsFor } from "../../ui/work";
 
@@ -41,8 +36,7 @@ export default function PersonScreen() {
   // Undefined while asking, and null for someone who shows nothing to everyone.
   const [open, setOpen] = useState<NonNullable<PublicPerson> | null>();
   const [problem, setProblem] = useState<string>();
-  const height = insets.top + 190;
-  const { isPast, onScroll } = usePastPicture(height);
+  const { isPast, onScroll } = usePastPicture(useProfileHeight());
 
   const load = useCallback(async () => {
     try {
@@ -69,7 +63,7 @@ export default function PersonScreen() {
         people: open ? [open.person] : [],
         isPublic: open?.lists[0] !== undefined,
       };
-  const photos = photosOf(id, together, found);
+  const photo = photoOf(id, together, found);
 
   return (
     <View style={{ flex: 1, backgroundColor: colours.background }}>
@@ -80,30 +74,27 @@ export default function PersonScreen() {
         scrollEventThrottle={32}
         contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
       >
-        <RimWithSeat
-          height={height}
-          picture={photos.length > 0 ? <PhotoWall photos={photos} /> : <Saucers />}
-          shaded={photos.length > 0}
-          seat={person ? <MemberFace group={group} personId={id} size={84} /> : undefined}
+        <ProfileTop
+          name={person?.name}
+          text={
+            person && together.length > 0
+              ? `You’re in ${countOf(together.length, "list")} together`
+              : undefined
+          }
+          photo={
+            photo ? (
+              <Image
+                testID="profile-picture"
+                source={photo}
+                resizeMode="cover"
+                accessible={false}
+                style={{ flex: 1, backgroundColor: colours.card }}
+              />
+            ) : undefined
+          }
+          face={person ? <MemberFace group={group} personId={id} size={76} /> : undefined}
         />
         <View style={styles.page}>
-          {person ? (
-            <View style={{ alignItems: "center", gap: 4 }}>
-              <Text
-                accessibilityRole="header"
-                weight={600}
-                size={28}
-                style={{ textAlign: "center" }}
-              >
-                {person.name}
-              </Text>
-              {together.length > 0 ? (
-                <Text colour={colours.muted}>
-                  You’re in {countOf(together.length, "list")} together
-                </Text>
-              ) : null}
-            </View>
-          ) : null}
           {together.length + found.length > 0 ? (
             <View style={{ gap: 18 }}>
               <Text accessibilityRole="header" weight={600} size={20}>
@@ -145,8 +136,8 @@ export default function PersonScreen() {
   );
 }
 
-/** Their own photos, from the lists this phone has opened and from the public ones. */
-function photosOf(
+/** One of their own photos, from a list this phone has opened or from a public one. */
+function photoOf(
   personId: string,
   together: { id: string }[],
   found: NonNullable<PublicPerson>["lists"],
@@ -156,45 +147,17 @@ function photosOf(
       .filter((entry) => entry.personId === personId)
       .sort((a, b) => b.addedAt - a.addedAt)
       .flatMap(({ id, visit }) =>
-        (visit?.photos ?? []).map((photo) => ({
-          photo,
-          source: entryPhoto({ listId, personId, id }, photo),
-        })),
+        (visit?.photos ?? []).map((photo) => entryPhoto({ listId, personId, id }, photo)),
       ),
   );
   const open = found.flatMap(({ id: listId, photos }) =>
     photos
       .filter((one) => one.personId === personId)
-      .map(({ photo, ...at }) => ({ photo, source: entryPhoto({ listId, ...at }, photo, true) })),
+      .map(({ photo, ...at }) => entryPhoto({ listId, ...at }, photo, true)),
   );
-  // One visit can be in several lists.
-  const all = [...new Map([...shared, ...open].map((one) => [one.photo, one.source])).values()];
-  return all.slice(0, all.length >= 6 ? 6 : all.length >= 3 ? 3 : 1);
-}
-
-function PhotoWall({ photos }: { photos: ReturnType<typeof entryPhoto>[] }) {
-  const { colours } = useTheme();
-  const rows = photos.length === 6 ? [photos.slice(0, 3), photos.slice(3)] : [photos];
-  return (
-    <View style={{ flex: 1, gap: 2, backgroundColor: colours.card }}>
-      {rows.map((row) => (
-        <View key={row[0]?.uri} style={{ flex: 1, flexDirection: "row", gap: 2 }}>
-          {row.map((source) => (
-            <Image
-              key={source.uri}
-              testID="wall-photo"
-              source={source}
-              resizeMode="cover"
-              accessible={false}
-              style={{ flex: 1, height: "100%" }}
-            />
-          ))}
-        </View>
-      ))}
-    </View>
-  );
+  return [...shared, ...open][0];
 }
 
 const styles = StyleSheet.create({
-  page: { paddingHorizontal: 20, paddingBottom: 24, gap: 28 },
+  page: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 24 },
 });

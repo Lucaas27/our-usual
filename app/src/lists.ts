@@ -158,7 +158,7 @@ export async function makeLink(listId: string) {
 }
 
 /** People from the other lists this person can open, who can be asked without a link. */
-export function peopleYouKnow(listId: string, { lists } = readLists()) {
+export function peopleYouKnow(listId: string, { lists }: Pick<Lists, "lists"> = readLists()) {
   const me = readAccount()?.profile.id;
   const here = lists.find(({ id }) => id === listId)?.people ?? [];
   const others = new Map<string, Member>();
