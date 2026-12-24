@@ -1,0 +1,198 @@
+import { env } from "cloudflare:workers";
+import { expect, it } from "vite-plus/test";
+import { join, person, request } from "./people.ts";
+import type { Person } from "./people.ts";
+
+type Entries = {
+	entries: Array<{ personId: string; id: string; kind: string; body: object }>;
+	more: boolean;
+};
+const place = {
+	id: "on-this-phone",
+	name: "Noodle Arch",
+	kind: "Restaurant",
+	address: "1 High Street",
+	createdAt: "2026-12-01",
+};
+const visit = (id: string, lists: Array<string>, changedAt = 1, body: object | null = {}) => ({
+	id,
+	kind: "visit",
+	changedAt,
+	body: body && {
+		place,
+		visitedOn: "2026-12-20",
+		score: 9.4,
+		wouldGoBack: true,
+		dishes: ["Ramen"],
+		photos: [],
+		people: ["Jo"],
+		pricePence: 1850,
+		note: "Tell nobody",
+		createdAt: "2026-12-20",
+		lists,
+		...body,
+	},
+});
+const send = async (who: Person, ...changes: Array<unknown>) =>
+	expect(await who.status("POST", "/diary/changes", { changes })).toBe(204);
+const read = async (who: Person, list: string) =>
+	(await (await who.call("GET", `/lists/${list}/entries`)).json<Entries>()).entries;
+const ids = async (who: Person, list: string) => (await read(who, list)).map(({ id }) => id);
+
+async function shared() {
+	const [alex, sam, eve] = [await person("Alex"), await person("Sam"), await person("Eve")];
+	const list = await alex.make();
+	await join(sam, await alex.link(list));
+	return { alex, sam, eve, list };
+}
+
+it("shows a visit only in the lists it was put in", async () => {
+	const { alex, sam, list } = await shared();
+	const other = await alex.make("Other");
+	await send(alex, visit("in", [list]), visit("both", [list, other]), visit("out", []));
+	expect(await ids(sam, list)).toEqual(["both", "in"]);
+	expect(await ids(alex, other)).toEqual(["both"]);
+	expect(await sam.status("GET", `/lists/${other}/entries`)).toBe(404);
+
+	await send(alex, visit("in", [], 2), visit("both", [list], 2), visit("out", [list], 2));
+	expect(await ids(sam, list)).toEqual(["both", "out"]);
+	// Too old to count.
+	await send(alex, visit("out", [], 1));
+	expect(await ids(sam, list)).toEqual(["both", "out"]);
+	await send(alex, visit("out", [], 3, null));
+	expect(await ids(sam, list)).toEqual(["both"]);
+});
+
+it("never shares a note, a price, who was there, or anything it doesn't know", async () => {
+	const { alex, sam, list } = await shared();
+	const want = {
+		id: "name:café/bar",
+		kind: "want",
+		changedAt: 1,
+		body: { place, note: "Tell nobody", createdAt: "2026-12-01", lists: [list] },
+	};
+	await send(alex, visit("a", [list], 1, { mood: "Tell nobody" }), want);
+	for (const who of [alex, sam]) {
+		const { name, kind, address } = place;
+		expect(await read(who, list)).toEqual([
+			{
+				personId: alex.id,
+				id: "a",
+				kind: "visit",
+				addedAt: expect.any(Number),
+				body: {
+					place: { name, kind, address },
+					visitedOn: "2026-12-20",
+					score: 9.4,
+					wouldGoBack: true,
+					dishes: ["Ramen"],
+					photos: [],
+				},
+			},
+			{
+				personId: alex.id,
+				id: want.id,
+				kind: "want",
+				addedAt: expect.any(Number),
+				body: { place: { name, kind, address } },
+			},
+		]);
+	}
+});
+
+it("ignores a list the person isn't in, or was only asked to join", async () => {
+	const { alex, sam, eve, list } = await shared();
+	await send(eve, visit("a", [list, "nonsense"]));
+	expect(await ids(alex, list)).toEqual([]);
+	const second = await alex.make("Second");
+	await alex.status("PUT", `/lists/${second}/people/${sam.id}`);
+	await send(sam, visit("b", [second]));
+	expect(await ids(alex, second)).toEqual([]);
+	expect(await sam.status("GET", `/lists/${second}/entries`)).toBe(404);
+	// Saying yes later doesn't share what was sent before.
+	await sam.status("POST", `/lists/${second}/join`);
+	expect(await ids(alex, second)).toEqual([]);
+	expect(await eve.status("GET", `/lists/${list}/entries`)).toBe(404);
+	expect((await request("GET", `/lists/${list}/entries`)).status).toBe(401);
+});
+
+it("takes someone's visits with them, and doesn't bring them back by itself", async () => {
+	const { alex, sam, list } = await shared();
+	await send(sam, visit("a", [list]));
+	await send(alex, visit("b", [list]));
+	await sam.status("DELETE", `/lists/${list}/people/${sam.id}`);
+	expect(await ids(alex, list)).toEqual(["b"]);
+	expect(await sam.status("GET", `/lists/${list}/entries`)).toBe(404);
+	await join(sam, await alex.link(list));
+	expect(await ids(alex, list)).toEqual(["b"]);
+});
+
+it("never shows a visit of someone who isn't in the list, even if one is left behind", async () => {
+	const { alex, eve, list } = await shared();
+	await send(eve, visit("a", []));
+	const leftBehind = "INSERT INTO list_entries (list_id, person_id, entry_id) VALUES (?, ?, 'a')";
+	await env.DB.prepare(leftBehind).bind(list, eve.id).run();
+	expect(await ids(alex, list)).toEqual([]);
+	await env.DB.prepare("INSERT INTO list_people (list_id, person_id) VALUES (?, ?)")
+		.bind(list, eve.id)
+		.run();
+	expect(await ids(alex, list)).toEqual([]);
+});
+
+it("hides everything while the list is private", async () => {
+	const { alex, sam, list } = await shared();
+	await send(alex, visit("a", [list]));
+	await alex.status("PUT", `/lists/${list}`, { name: "Us", audience: "me" });
+	expect(await sam.status("GET", `/lists/${list}/entries`)).toBe(404);
+	expect(await ids(alex, list)).toEqual(["a"]);
+});
+
+it("lets only the owner take out someone else's visit, for good", async () => {
+	const { alex, sam, eve, list } = await shared();
+	await send(alex, visit("a", [list]));
+	await send(sam, visit("b", [list]));
+	const path = (who: Person, id: string) => `/lists/${list}/people/${who.id}/entries/${id}`;
+	expect(await sam.status("DELETE", path(alex, "a"))).toBe(404);
+	expect(await eve.status("DELETE", path(alex, "a"))).toBe(404);
+	expect(await alex.status("DELETE", path(sam, "b"))).toBe(204);
+	await send(sam, visit("b", [list], 2, { score: 2 }));
+	expect(await ids(alex, list)).toEqual(["a"]);
+	// It is still in Sam's own diary.
+	const own = await (await sam.call("GET", "/diary/changes")).json<{ changes: Array<unknown> }>();
+	expect(own.changes).toHaveLength(1);
+});
+
+it("shows a photo only through a list that its visit is in", async () => {
+	const { alex, sam, eve, list } = await shared();
+	const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 7]);
+	await send(alex, visit("a", [list], 1, { photos: ["p.jpg"] }));
+	const photo = `/lists/${list}/people/${alex.id}/visits/a/photos/p.jpg`;
+	expect(await (await sam.call("GET", photo)).json()).toEqual({ error: "not_here_yet" });
+	await alex.call("PUT", "/diary/visits/a/photos/p.jpg", jpeg);
+	const seen = await sam.call("GET", photo);
+	expect(new Uint8Array(await seen.arrayBuffer())).toEqual(jpeg);
+	expect(seen.headers.get("Cache-Control")).toBe("no-store");
+	expect(await eve.status("GET", photo)).toBe(404);
+	// A file that is there, but that the visit doesn't name.
+	await env.PHOTOS.put(`people/${alex.id}/visits/a/q.jpg`, jpeg);
+	expect(await sam.status("GET", photo.replace("p.jpg", "q.jpg"))).toBe(404);
+	expect(await sam.status("GET", photo.replace(alex.id, sam.id))).toBe(404);
+	await send(alex, visit("a", [], 2, { photos: ["p.jpg"] }));
+	expect(await sam.status("GET", photo)).toBe(404);
+});
+
+it("sends a long list in pages, without losing or repeating any", async () => {
+	const { alex, sam, list } = await shared();
+	const all = Array.from({ length: 230 }, (_, index) => `v${String(index).padStart(3, "0")}`);
+	for (let from = 0; from < all.length; from += 50) {
+		await send(alex, ...all.slice(from, from + 50).map((id) => visit(id, [list])));
+	}
+	const first = await (await sam.call("GET", `/lists/${list}/entries`)).json<Entries>();
+	expect(first.more).toBe(true);
+	const last = first.entries.at(-1);
+	const rest = await (
+		await sam.call("GET", `/lists/${list}/entries?person=${last?.personId}&after=${last?.id}`)
+	).json<Entries>();
+	expect(rest.more).toBe(false);
+	expect([...first.entries, ...rest.entries].map(({ id }) => id)).toEqual(all);
+});

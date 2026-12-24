@@ -172,12 +172,15 @@ lists.delete("/lists/:list/people/:person", async (c) => {
 	if (!isOwner && other !== personId) {
 		return noList(c);
 	}
-	const { meta } = await c.env.DB.prepare(
-		"DELETE FROM list_people WHERE list_id = ? AND person_id = ?",
-	)
-		.bind(id, other)
-		.run();
-	return meta.changes ? c.body(null, 204) : noList(c);
+	const [left] = await c.env.DB.batch([
+		c.env.DB.prepare("DELETE FROM list_people WHERE list_id = ? AND person_id = ?").bind(id, other),
+		// So that joining again later doesn't share it all by surprise.
+		c.env.DB.prepare("DELETE FROM list_entries WHERE list_id = ? AND person_id = ?").bind(
+			id,
+			other,
+		),
+	]);
+	return left?.meta.changes ? c.body(null, 204) : noList(c);
 });
 
 const linkedList = `FROM list_links JOIN lists ON lists.id = list_id

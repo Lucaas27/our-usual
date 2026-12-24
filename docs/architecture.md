@@ -64,6 +64,10 @@ The server can keep lists and who is in them. The app doesn't show them yet.
 2. They send someone a link. It lets one person in, once, within 14 days. It opens without signing in to show who is asking, but joining needs an account.
 3. Someone who already shares a list can be asked into another without a link, and says yes or no.
 
+4. Each visit or place to try names the lists it is in, inside its own row. When the server keeps a change, it files it in those lists, if the person is in them.
+5. The others get only the place, day, score, dishes, photos and whether the person would go back. `forOthers` in `server/src/list-entries.ts` names what is shared, so anything new stays private.
+6. When someone leaves, their visits leave the list with them. The owner can also take out a single visit.
+
 `mayOpen` in `server/src/lists.ts` is the one rule for who can open a list.
 
 ## Deleting an account
