@@ -76,6 +76,8 @@ it("remembers what was deleted, so an older copy can't bring it back", async () 
 	await sam.send(visit("a", 1));
 	await sam.send(visit("a", 5, null));
 	await sam.send(visit("a", 4));
+	// Nor can a phone that changed it later without knowing.
+	expect(await sam.send(visit("a", 9))).toBe(204);
 	expect((await sam.read()).changes).toEqual([visit("a", 5, null)]);
 });
 
@@ -160,4 +162,8 @@ it("keeps places to try beside visits", async () => {
 	const want = { id: "name:the corner café", kind: "want", changedAt: 1, body: { note: "Buns" } };
 	expect(await sam.send(want, visit("a", 1))).toBe(204);
 	expect((await sam.read()).changes).toEqual([want, visit("a", 1)]);
+	// Unlike a visit, it can be taken off and added again.
+	await sam.send({ ...want, changedAt: 2, body: null });
+	await sam.send({ ...want, changedAt: 3 });
+	expect((await sam.read()).changes).toEqual([visit("a", 1), { ...want, changedAt: 3 }]);
 });

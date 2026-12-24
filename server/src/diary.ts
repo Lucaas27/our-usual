@@ -19,7 +19,10 @@ type Row = { id: string; kind: Kind; body: string | null; changed_at: number; se
 export const diary = new Hono<SignedIn>();
 diary.use(noStore, signedIn);
 
-/** Keeps each change, unless the account already has a later one for the same thing. */
+/**
+ * Keeps each change, unless the account already has a later one for the same thing. A deleted visit
+ * stays deleted, because its photos are gone. A place to try can be added again.
+ */
 diary.post(
 	"/changes",
 	bodyLimit({
@@ -123,7 +126,8 @@ const keep = (db: D1Database, personId: string, { id, kind, changedAt, body }: C
 				(SELECT coalesce(max(seq), 0) + 1 FROM diary WHERE person_id = ?1))
 			ON CONFLICT (person_id, id) DO UPDATE
 			SET body = excluded.body, changed_at = excluded.changed_at, seq = excluded.seq
-			WHERE excluded.changed_at > diary.changed_at AND excluded.kind = diary.kind`,
+			WHERE excluded.changed_at > diary.changed_at AND excluded.kind = diary.kind
+				AND (diary.kind = 'want' OR diary.body IS NOT NULL)`,
 		)
 		.bind(personId, id, kind, body === null ? null : JSON.stringify(body), changedAt);
 
