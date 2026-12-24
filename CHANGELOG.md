@@ -1,5 +1,11 @@
 # What's new in TasteDiary
 
+## 1.15.0 (2026-12-24)
+
+### New
+
+- Tap a dish that you or others had there, instead of typing it
+
 ## 1.14.0 (2026-12-24)
 
 ### New
