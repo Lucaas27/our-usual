@@ -2,6 +2,7 @@ import { bindings, defineConfig } from "cf/config";
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
 // "staging" is the test server, with its own database and photos. Everything else is the live one.
+// A pull request that changes this folder goes to the test server by itself. Merging it goes live.
 // Places are public and the app never writes them, so both use the same ones.
 export default defineConfig(({ mode }) => {
 	const isTest = mode === "staging";
