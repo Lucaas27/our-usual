@@ -25,7 +25,7 @@ TasteDiary is an iPhone-first app for logging the places you eat and drink. `doc
 ## Gotchas
 
 - Use the project's own `cf` (`npx cf`, inside `server/`), not a global one. Never add a Wrangler config.
-- A push to `main` deploys the live server once both checks pass. There is no test server.
+- A push to `main` deploys the test server, `tastediary-staging`, then the live one if the first is healthy. Try server work on the test server first: `npm run build -- --mode staging && npx cf deploy --prebuilt --no-provision --mode staging`.
 - CI never creates Cloudflare resources. Create a new database or bucket by hand first, then add its name and ID to `cloudflare.config.ts`.
 - `app/ios` and `app/android` are generated and ignored by git. Change `app.json` instead.
 - `app/src/db.ts` holds the phone's database steps. Add new ones to the end; never edit one that has shipped.
