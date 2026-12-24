@@ -1,15 +1,21 @@
 import { type StyleProp, View, type ViewStyle } from "react-native";
 import { SvgXml } from "react-native-svg";
-import { chips, coffee, pastry, pints, ramen } from "../drawings";
-import type { Kind } from "../places";
+import { drawings } from "../drawings";
+import { type Kind, kinds } from "../places";
 
-const drawings: Record<Kind, string> = {
-  Coffee: coffee,
-  Restaurant: ramen,
-  "Pub or bar": pints,
-  Bakery: pastry,
-  Takeaway: chips,
-};
+/** The whole drawing in one still picture, for lists. Steam is left out, because it only looks right moving. */
+const still = Object.fromEntries(
+  kinds.map((kind) => {
+    const parts = drawings[kind].parts.filter(({ move }) => move !== "steam");
+    const drawn = parts.map(({ svg, move }) =>
+      move === "glow" ? `<g opacity="0.25">${svg}</g>` : svg,
+    );
+    return [
+      kind,
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200">${drawn.join("")}</svg>`,
+    ];
+  }),
+) as Record<Kind, string>;
 
 /** Stands in for a photo. Hidden from screen readers, because the kind is always written beside it. */
 export function Drawing({ kind, style }: { kind: Kind; style: StyleProp<ViewStyle> }) {
@@ -17,14 +23,9 @@ export function Drawing({ kind, style }: { kind: Kind; style: StyleProp<ViewStyl
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[{ overflow: "hidden" }, style]}
+      style={[{ overflow: "hidden", backgroundColor: drawings[kind].ground }, style]}
     >
-      <SvgXml
-        xml={drawings[kind]}
-        width="100%"
-        height="100%"
-        preserveAspectRatio="xMidYMid slice"
-      />
+      <SvgXml xml={still[kind]} width="100%" height="100%" preserveAspectRatio="xMidYMid slice" />
     </View>
   );
 }

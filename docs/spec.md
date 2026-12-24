@@ -151,6 +151,7 @@ OpenStreetMap is used for the map only. Its place data would bring share-alike r
 ## Look and feel
 
 - Build to the approved mockups in `design/`. Real photos replace the drawings.
+- A place with no photo shows the drawing for its kind, gently moving at the top of a screen and still in lists. Nothing moves for someone who has Reduce Motion on.
 - Clean and calm, with your photos as the main colour. Scores sit in small cups: blue for you, amber for the other person.
 - One main action per screen, with touch targets of at least 44 pt.
 - Works with larger text sizes and screen readers.

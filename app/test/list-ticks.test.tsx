@@ -236,9 +236,9 @@ describe("starting from a list", () => {
     await signedIn();
     await act(() => refreshListContent("us"));
     await open("/log?listId=us&from=sam&entry=v");
-    expect(await screen.findByText("Coffee, 1 Example St")).toBeOnTheScreen();
+    expect(await screen.findByText("1 Example St")).toBeOnTheScreen();
     expect(box(/^Us/)).toBeChecked();
-    expect(screen.getByRole("button", { name: "Pick a score to save" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Pick a score to save" })).toBeOnTheScreen();
     await press("8");
     await press("Save visit");
     expect(readRecords().places).toMatchObject([cafe]);

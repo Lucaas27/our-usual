@@ -109,13 +109,14 @@ it("logs a visit to the branch you picked, with a kind you can change", async ()
   await open("/log");
   await type("chain");
   await fireEvent.press(await screen.findByText("Coffee, 2 Far Rd, 1.5 km"));
-  expect(screen.getByText("Coffee, 2 Far Rd")).toBeOnTheScreen();
-  await press("Not right? Change “Coffee”");
+  expect(screen.getByText("2 Far Rd")).toBeOnTheScreen();
+  await press("Kind of place, Coffee");
   await press("Bakery");
   await press("8");
   await press("Save visit");
   await fireEvent.press(await screen.findByText("Test Chain"));
-  expect(await screen.findByText("Bakery, 2 Far Rd")).toBeOnTheScreen();
+  expect(await screen.findByText("2 Far Rd")).toBeOnTheScreen();
+  expect(screen.getByText("Bakery")).toBeOnTheScreen();
 
   const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue();
   await press("Find on map");

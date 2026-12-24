@@ -1,5 +1,6 @@
-import { type ReactNode, useRef, useState } from "react";
-import { type GestureResponderEvent, Pressable, useWindowDimensions, View } from "react-native";
+import { type ReactNode, useState } from "react";
+import { Pressable, useWindowDimensions, View } from "react-native";
+import { GestureDetector, type NativeGesture, usePanGesture } from "react-native-gesture-handler";
 import { useTheme } from "../theme";
 import { Rim, saucer } from "./rim";
 import { ScoreCup } from "./score-cup";
@@ -20,6 +21,7 @@ export function ScoreHero({
   children,
   score,
   onScore,
+  scroll,
 }: {
   height: number;
   picture: ReactNode;
@@ -28,6 +30,8 @@ export function ScoreHero({
   children: ReactNode;
   score: number | undefined;
   onScore: (score: number) => void;
+  /** The form it scrolls with, which keeps still while a finger slides along the numbers. */
+  scroll: NativeGesture;
 }) {
   // A whole number comes first. Then the rim shows its tenths, for anyone who wants one.
   const [whole, setWhole] = useState(score === undefined || score === 10 ? undefined : ~~score);
@@ -44,85 +48,83 @@ export function ScoreHero({
     if (whole === undefined && value < 10) setWhole(value);
   };
 
-  const start = useRef({ x: 0, y: 0 });
-  const nearest = ({ nativeEvent }: GestureResponderEvent) =>
-    values[Math.min(9, Math.max(0, Math.round((nativeEvent.pageX - margin) / step)))]!;
+  const nearest = ({ absoluteX }: { absoluteX: number }) =>
+    values[Math.min(9, Math.max(0, Math.round((absoluteX - margin) / step)))]!;
+  // The numbers follow a curve, so a slide along them also goes up and down. Whichever comes first
+  // decides: 6 points across is a score, and 12 up or down scrolls the form.
+  const slide = usePanGesture({
+    testID: "score-slide",
+    disableReanimated: true,
+    activeOffsetX: [-6, 6],
+    failOffsetY: [-12, 12],
+    maxPointers: 1,
+    block: scroll,
+    onUpdate: (event) => onScore(nearest(event)),
+    onDeactivate: (event) => choose(nearest(event)),
+  });
 
   return (
     <View style={{ height: rim.bottom + 80 }}>
       <Rim height={height} picture={picture} shaded={shaded}>
         {children}
       </Rim>
-      <View
-        style={{ position: "absolute", top: height, left: 0, right: 0, bottom: 0 }}
-        pointerEvents="box-none"
-        onStartShouldSetResponderCapture={({ nativeEvent }) => {
-          start.current = { x: nativeEvent.pageX, y: nativeEvent.pageY };
-          return false;
-        }}
-        // Only a clearly sideways move is a score. Anything else scrolls the form.
-        onMoveShouldSetResponderCapture={({ nativeEvent }) => {
-          const across = Math.abs(nativeEvent.pageX - start.current.x);
-          return across > 8 && across > 2 * Math.abs(nativeEvent.pageY - start.current.y);
-        }}
-        onResponderTerminationRequest={() => false}
-        onResponderMove={(event) => onScore(nearest(event))}
-        onResponderRelease={(event) => choose(nearest(event))}
-      >
-        {values.map((value, index) => {
-          if (index === chosen) return null;
-          // Next to the cup, the others make room for it.
-          const away = chosen < 0 ? 0 : index - chosen;
-          const nudge = away === 0 ? 0 : (Math.sign(away) * 15) / Math.abs(away);
-          const x = Math.min(width - 16, Math.max(16, margin + step * index + nudge));
-          return (
+      <GestureDetector gesture={slide}>
+        <View style={{ position: "absolute", top: height, left: 0, right: 0, bottom: 0 }}>
+          {values.map((value, index) => {
+            if (index === chosen) return null;
+            // Next to the cup, the others make room for it.
+            const away = chosen < 0 ? 0 : index - chosen;
+            const nudge = away === 0 ? 0 : (Math.sign(away) * 15) / Math.abs(away);
+            const x = Math.min(width - 16, Math.max(16, margin + step * index + nudge));
+            return (
+              <Pressable
+                key={value}
+                accessibilityRole="button"
+                accessibilityState={{ selected: false }}
+                accessibilityLabel={String(value)}
+                onPress={() => choose(value)}
+                style={{
+                  position: "absolute",
+                  left: x - step / 2,
+                  top: rim.under(x, drop) - height - 28,
+                  width: step,
+                  height: 56,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Text
+                  size={17}
+                  weight={index < chosen ? 600 : 500}
+                  colour={chosen < 0 || index < chosen ? colours.ink : colours.muted}
+                  maxFontSizeMultiplier={1.2}
+                >
+                  {whole === undefined ? value : `.${index}`}
+                </Text>
+              </Pressable>
+            );
+          })}
+          {score === undefined || chosen < 0 ? null : (
             <Pressable
-              key={value}
               accessibilityRole="button"
-              accessibilityState={{ selected: false }}
-              accessibilityLabel={String(value)}
-              onPress={() => choose(value)}
+              accessibilityState={{ selected: true }}
+              accessibilityLabel={String(score)}
+              accessibilityHint={whole === undefined ? undefined : "Goes back to whole numbers"}
+              onPress={() => setWhole(undefined)}
               style={{
                 position: "absolute",
-                left: x - step / 2,
-                top: rim.under(x, drop) - height - 28,
-                width: step,
-                height: 56,
-                alignItems: "center",
-                justifyContent: "center",
+                left: margin + step * chosen - cupSize / 2 - 4,
+                top: rim.under(margin + step * chosen, drop - 2) - height - cupSize / 2 - 4,
+                padding: 4,
+                borderRadius: cupSize,
+                backgroundColor: colours.background,
               }}
             >
-              <Text
-                size={17}
-                weight={index < chosen ? 600 : 500}
-                colour={chosen < 0 || index < chosen ? colours.ink : colours.muted}
-                maxFontSizeMultiplier={1.2}
-              >
-                {whole === undefined ? value : `.${index}`}
-              </Text>
+              <ScoreCup score={score} size={cupSize} />
             </Pressable>
-          );
-        })}
-        {score === undefined || chosen < 0 ? null : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ selected: true }}
-            accessibilityLabel={String(score)}
-            accessibilityHint={whole === undefined ? undefined : "Goes back to whole numbers"}
-            onPress={() => setWhole(undefined)}
-            style={{
-              position: "absolute",
-              left: margin + step * chosen - cupSize / 2 - 4,
-              top: rim.under(margin + step * chosen, drop - 2) - height - cupSize / 2 - 4,
-              padding: 4,
-              borderRadius: cupSize,
-              backgroundColor: colours.background,
-            }}
-          >
-            <ScoreCup score={score} size={cupSize} />
-          </Pressable>
-        )}
-      </View>
+          )}
+        </View>
+      </GestureDetector>
     </View>
   );
 }

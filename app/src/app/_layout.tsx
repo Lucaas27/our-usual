@@ -9,6 +9,7 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
 import { AppState } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { refreshAccount } from "../account";
 import { clearLeftoverPhotos } from "../photos";
 import { reloadPlaces, today } from "../places";
@@ -83,8 +84,10 @@ export default function RootLayout() {
 
   if (!ready) return null;
   return (
-    <ThemeProvider>
-      <Screens />
-    </ThemeProvider>
+    <GestureHandlerRootView>
+      <ThemeProvider>
+        <Screens />
+      </ThemeProvider>
+    </GestureHandlerRootView>
   );
 }

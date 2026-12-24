@@ -27,13 +27,13 @@ import { readListContent, type SharedEntry } from "../../../../lists";
 import { onPicture, useTheme } from "../../../../theme";
 import { Button } from "../../../../ui/button";
 import { CommentBox } from "../../../../ui/comment-box";
+import { KindPicture } from "../../../../ui/kind-picture";
 import { ListNotice } from "../../../../ui/list-notice";
 import { MemberFace } from "../../../../ui/member-face";
 import {
   PictureButton,
   PictureTitle,
   RimWithSeat,
-  Saucers,
   StatusBarOverPicture,
   usePastPicture,
 } from "../../../../ui/rim";
@@ -179,7 +179,9 @@ function Details({
                 <SharedPhoto
                   group={group}
                   shots={shots}
-                  fallback={<Saucers />}
+                  fallback={
+                    <KindPicture kind={place.place.kind} top={insets.top - 42} scale={1.1} />
+                  }
                   style={{ flex: 1 }}
                 />
               }
@@ -205,7 +207,8 @@ function Details({
             >
               <PictureTitle
                 title={place.place.name}
-                text={[place.place.kind, place.place.address].filter(Boolean).join(", ")}
+                text={place.place.address}
+                kind={place.place.kind}
               />
             </RimWithSeat>
             <View style={{ height: 16 }} />

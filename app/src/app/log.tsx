@@ -7,9 +7,7 @@ import { readListContent } from "../lists";
 import { saveVisit } from "../places";
 import { useTheme } from "../theme";
 import { Button, RoundButton } from "../ui/button";
-import { KindPicker } from "../ui/kind-picker";
 import { type PlaceChoice, PlacePicker, useChosenPlace } from "../ui/place-picker";
-import { TextButton } from "../ui/place-search";
 import { Text } from "../ui/text";
 import { useVisitDraft, VisitForm } from "../ui/visit-form";
 
@@ -38,7 +36,6 @@ export default function LogVisitScreen() {
   // Kept here, so that changing the place loses nothing else.
   const draft = useVisitDraft(undefined, { fromList: start.listId });
   const [failed, setFailed] = useState(false);
-  const [changingKind, setChangingKind] = useState(false);
   const router = useRouter();
   const close = () => (router.canGoBack() ? router.back() : router.replace("/"));
 
@@ -82,9 +79,9 @@ export default function LogVisitScreen() {
     <VisitForm
       draft={draft}
       place={place}
-      subtitle={[place.kind, place.address].filter(Boolean).join(", ")}
+      subtitle={place.address}
+      onKind={isNew ? (kind) => setChoice({ step: "found", place: { ...place, kind } }) : undefined}
       onChangePlace={() => {
-        setChangingKind(false);
         setChoice(
           isNew && !place.overtureId ? { step: "hand", ...place } : { step: "search", text: "" },
         );
@@ -93,21 +90,7 @@ export default function LogVisitScreen() {
       action="Save visit"
       onSave={save}
       failed={failed}
-    >
-      {!isNew ? null : changingKind ? (
-        <KindPicker
-          kind={place.kind}
-          onKind={(kind) => setChoice({ step: "found", place: { ...place, kind } })}
-        />
-      ) : (
-        <View style={{ alignSelf: "flex-start" }}>
-          <TextButton
-            label={`Not right? Change “${place.kind}”`}
-            onPress={() => setChangingKind(true)}
-          />
-        </View>
-      )}
-    </VisitForm>
+    />
   );
 }
 
