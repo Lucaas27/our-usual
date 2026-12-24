@@ -40,7 +40,7 @@ export default function NameScreen() {
         <RimWithSeat
           height={isNew ? 230 : 150}
           picture={<PhotoWall />}
-          seat={<Face name={name} photo={photo} size={84} />}
+          seat={<Face name={name} photo={photo} size={84} isMe />}
         />
         <View style={styles.form}>
           <View style={{ gap: 10 }}>
@@ -48,8 +48,9 @@ export default function NameScreen() {
               {isNew ? "What should we call you?" : "Your profile"}
             </Text>
             <Text colour={colours.muted} style={{ lineHeight: 24 }}>
-              People you share a list with see your name and photo. Anyone you send an invitation to
-              sees your name. Nobody else sees either.
+              People you share a list with see your name and photo. Everyone does if you show your
+              visits in a public list, or say something in one. Anyone you send an invitation to
+              sees your name.
             </Text>
           </View>
           <Field

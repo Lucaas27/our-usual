@@ -54,7 +54,7 @@ export function ListRow({
         .filter(Boolean)
         .join(", ")}
       news={list.news}
-      picture={<ListPicture listId={list.id} content={content} icon={icon} />}
+      picture={<Wall sources={listPhotos(list.id, content)} icon={icon} />}
       onPress={() => router.push({ pathname: "/list/[id]", params: { id: list.id } })}
     />
   );
@@ -81,9 +81,10 @@ export function FoundListRow({ list }: { list: FoundList }) {
   );
 }
 
-const audienceIcons = { me: Lock, people: Users, public: Globe };
+export const audienceIcons = { me: Lock, people: Users, public: Globe };
 
-function whoSeesIt(list: SharedList, me: string | undefined) {
+/** "Only you", "With Sam" or "Public". */
+export function whoSeesIt(list: SharedList, me: string | undefined) {
   if (list.audience === "me") return "Only you";
   if (list.audience === "people") return whoIsIn(list, me);
   return list.ownerId === me ? "Public" : `Public, by ${ownerOf(list)}`;
@@ -123,22 +124,13 @@ const placesIn = ({ entries }: ListContent) =>
     ({ place }, index) => entries.findIndex((e) => samePlace(e.place, place)) === index,
   ).length;
 
-function ListPicture({
-  listId,
-  content,
-  icon,
-}: {
-  listId: string;
-  content: ListContent | undefined;
-  icon: LucideIcon;
-}) {
-  const sources = [...(content?.entries ?? [])]
+/** The photos in a list, the latest added first. */
+export const listPhotos = (listId: string, content: ListContent | undefined) =>
+  [...(content?.entries ?? [])]
     .sort((a, b) => b.addedAt - a.addedAt)
     .flatMap(({ id, personId, visit }) =>
       (visit?.photos ?? []).map((name) => entryPhoto({ listId, personId, id }, name)),
     );
-  return <Wall sources={sources} icon={icon} />;
-}
 
 /** Four photos, or one until there are four. */
 function Wall({ sources, icon }: { sources: ReturnType<typeof entryPhoto>[]; icon: LucideIcon }) {

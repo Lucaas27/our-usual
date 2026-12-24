@@ -522,7 +522,10 @@ it("tells the truth about names and lists around the account", async () => {
   await signedIn();
   await open("/name");
   expect(screen.getByText(/People you share a list with see your name/)).toBeOnTheScreen();
-  await open("/profile");
+  expect(
+    screen.getByText(/Everyone does if you show your visits in a public list/),
+  ).toBeOnTheScreen();
+  await open("/settings");
   await press("Delete account");
   expect(screen.getByText(/Lists you made are deleted for everyone/)).toBeOnTheScreen();
   expect(readAccount()).toBeDefined();

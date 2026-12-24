@@ -364,7 +364,7 @@ describe("someone's profile", () => {
     expect(await button("Best flat whites, Public, 8 places")).toBeOnTheScreen();
     expect(seat()).toBeOnTheScreen();
     expect(screen.queryByText(/together/)).toBeNull();
-    expect(screen.getByTestId("wall-photo", { includeHiddenElements: true })).toHaveProp(
+    expect(screen.getByTestId("profile-picture", { includeHiddenElements: true })).toHaveProp(
       "source",
       expect.objectContaining({ uri: expect.stringContaining("/public/lists/flat/people/sam/") }),
     );

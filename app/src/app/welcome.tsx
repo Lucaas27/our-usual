@@ -37,7 +37,7 @@ export default function WelcomeScreen() {
             here < photos ? (
               <Progress done={here} of={photos} />
             ) : (
-              <Face name={name ?? ""} photo={profilePhotoUri()} size={84} />
+              <Face name={name ?? ""} photo={profilePhotoUri()} size={84} isMe />
             )
           }
         />

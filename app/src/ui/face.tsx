@@ -10,10 +10,13 @@ export function Face({
   name,
   photo,
   size,
+  isMe = false,
 }: {
   name: string;
   photo?: string | ImageURISource;
   size: number;
+  /** Whoever is holding the phone has the colour they have in lists. */
+  isMe?: boolean;
 }) {
   const { colours } = useTheme();
   const shape = { width: size, height: size, borderRadius: size / 2 };
@@ -30,13 +33,17 @@ export function Face({
     <View
       style={[
         shape,
-        { alignItems: "center", justifyContent: "center", backgroundColor: colours.highlight },
+        {
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: isMe ? colours.accent : colours.highlight,
+        },
       ]}
     >
       <Text
         weight={600}
         size={Math.round(size * 0.42)}
-        colour={colours.onHighlight}
+        colour={isMe ? colours.onAccent : colours.onHighlight}
         maxFontSizeMultiplier={1}
       >
         {[...name.trim()][0]?.toUpperCase() ?? "?"}
