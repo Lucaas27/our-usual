@@ -2,7 +2,7 @@
 
 - **Step:** live
 - **Latest on TestFlight:** v1.9.0, since 24 December 2026, with a clearer visit form (v1.8.0) and shared lists that are easier to use. The owner last tried v1.7.0.
-- **Change in progress:** public lists, found by town and kind of place. Mockups in `design/v1.10/`, approved on 24 December 2026.
+- **Change in progress:** public lists, found by town and kind of place (`design/v1.10/`), then other people's profiles (`design/sharing/`). Both approved on 24 December 2026.
 - **After that:** sharing, in two releases. The design was approved by the owner on 24 December 2026.
   1. Lists for people you choose, with reviews, comments, reactions and what's new. Released as v1.6.0.
   2. Public lists, then other people's profiles.

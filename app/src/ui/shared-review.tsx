@@ -14,6 +14,7 @@ import {
 import { capital, countOf, dateName, today } from "../places";
 import { useTheme } from "../theme";
 import { MemberFace } from "./member-face";
+import { PersonLink } from "./person-link";
 import { ScoreCup } from "./score-cup";
 import { myScoreLabel, otherScoreLabel } from "./score-pair";
 import { PhotoViewer } from "./photo-viewer";
@@ -92,15 +93,17 @@ export function SharedReview({
   return (
     <View style={[styles.review, { borderColor: colours.saucer }]}>
       <View style={styles.head}>
-        <MemberFace group={group} personId={personId} size={42} />
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text accessibilityRole="header" weight={600} size={17}>
-            {name}
-          </Text>
-          <Text size={15} colour={colours.muted}>
-            {about}
-          </Text>
-        </View>
+        <PersonLink personId={personId} label={`${name}, ${about}`}>
+          <MemberFace group={group} personId={personId} size={42} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text weight={600} size={17}>
+              {name}
+            </Text>
+            <Text size={15} colour={colours.muted}>
+              {about}
+            </Text>
+          </View>
+        </PersonLink>
         {!visit ? null : group.people.length > 2 ? (
           <Text weight={600} size={20} accessibilityLabel={scoreLabel}>
             {visit.score}

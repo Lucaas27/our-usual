@@ -3,7 +3,13 @@ import { BookOpen, Globe, Lock, type LucideIcon, MapPin, Users } from "lucide-re
 import type { ReactNode } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import { useProfile } from "../account";
-import { entryPhoto, type ListContent, type SharedList, useListContent } from "../lists";
+import {
+  entryPhoto,
+  type FoundList,
+  type ListContent,
+  type SharedList,
+  useListContent,
+} from "../lists";
 import { countOf, listed, samePlace, useEntries, useTotals } from "../places";
 import { useTheme } from "../theme";
 import { Photo } from "./photo";
@@ -26,7 +32,14 @@ export function DiaryRow({ onPress }: { onPress: () => void }) {
   );
 }
 
-export function ListRow({ list }: { list: SharedList }) {
+export function ListRow({
+  list,
+  isTogether = false,
+}: {
+  list: SharedList;
+  /** On the profile of someone who is in it too, where who else is in it matters less. */
+  isTogether?: boolean;
+}) {
   const router = useRouter();
   const me = useProfile()?.id;
   const content = useListContent(list.id);
@@ -37,10 +50,33 @@ export function ListRow({ list }: { list: SharedList }) {
     <Row
       name={list.name}
       icon={icon}
-      text={[whoSeesIt(list, me), places].filter(Boolean).join(", ")}
+      text={[isTogether ? "You’re in this one" : whoSeesIt(list, me), places]
+        .filter(Boolean)
+        .join(", ")}
       news={list.news}
       picture={<ListPicture listId={list.id} content={content} icon={icon} />}
       onPress={() => router.push({ pathname: "/list/[id]", params: { id: list.id } })}
+    />
+  );
+}
+
+/** A public list that this person isn't in, on the profile of someone who is. */
+export function FoundListRow({ list }: { list: FoundList }) {
+  const router = useRouter();
+  return (
+    <Row
+      name={list.name}
+      icon={Globe}
+      text={`Public, ${countOf(list.places, "place")}`}
+      picture={
+        <Wall
+          icon={Globe}
+          sources={list.photos.map(({ photo, ...at }) =>
+            entryPhoto({ listId: list.id, ...at }, photo, true),
+          )}
+        />
+      }
+      onPress={() => router.push({ pathname: "/public/[id]", params: { id: list.id } })}
     />
   );
 }
@@ -96,20 +132,25 @@ function ListPicture({
   content: ListContent | undefined;
   icon: LucideIcon;
 }) {
-  const { colours } = useTheme();
-  const photos = [...(content?.entries ?? [])]
+  const sources = [...(content?.entries ?? [])]
     .sort((a, b) => b.addedAt - a.addedAt)
     .flatMap(({ id, personId, visit }) =>
-      (visit?.photos ?? []).map((name) => ({ name, at: { listId, personId, id } })),
+      (visit?.photos ?? []).map((name) => entryPhoto({ listId, personId, id }, name)),
     );
-  if (photos.length === 0) return <NoPicture icon={icon} />;
-  const shown = photos.slice(0, photos.length < 4 ? 1 : 4);
+  return <Wall sources={sources} icon={icon} />;
+}
+
+/** Four photos, or one until there are four. */
+function Wall({ sources, icon }: { sources: ReturnType<typeof entryPhoto>[]; icon: LucideIcon }) {
+  const { colours } = useTheme();
+  if (sources.length === 0) return <NoPicture icon={icon} />;
+  const shown = sources.slice(0, sources.length < 4 ? 1 : 4);
   return (
     <View style={[styles.picture, styles.wall, { backgroundColor: colours.card }]}>
-      {shown.map(({ name, at }) => (
+      {shown.map((source) => (
         <Image
-          key={`${at.personId} ${at.id} ${name}`}
-          source={entryPhoto(at, name)}
+          key={source.uri}
+          source={source}
           accessible={false}
           style={shown.length === 1 ? styles.whole : styles.quarter}
         />

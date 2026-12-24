@@ -79,6 +79,7 @@ export function RimWithSeat({
   left,
   right,
   seatWidth = seatSize,
+  isSeatTapped = seatWidth > seatSize,
   ...rim
 }: RimProps & {
   seat?: ReactNode;
@@ -86,6 +87,7 @@ export function RimWithSeat({
   right?: ReactNode;
   /** For more than one cup, which may also be tapped. */
   seatWidth?: number;
+  isSeatTapped?: boolean;
 }) {
   const { colours } = useTheme();
   return (
@@ -98,7 +100,7 @@ export function RimWithSeat({
       </View>
       {seat ? (
         <View
-          pointerEvents={seatWidth > seatSize ? "box-none" : "none"}
+          pointerEvents={isSeatTapped ? "box-none" : "none"}
           style={[
             styles.seat,
             { top: rim.height - 5, width: seatWidth, backgroundColor: colours.background },

@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import * as Apple from "expo-apple-authentication";
 import { router } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
@@ -290,5 +290,71 @@ describe("in someone else's public list", () => {
       expect(screen.queryByText(/made this list public/)).toBeNull();
       await unmount();
     }
+  });
+});
+
+describe("someone's profile", () => {
+  const seat = () => screen.getByRole("header", { name: "Sam" });
+
+  it("opens from their public list, with the lists they show everyone", async () => {
+    answers["GET /public/people/sam"] = () =>
+      Response.json({ id: "sam", name: "Sam", photo: "v1", lists: [found], more: false });
+    await open("/public/flat");
+    await press("Sam’s profile");
+    expect(screen).toHavePathname("/person/sam");
+    expect(await button("Best flat whites, Public, 8 places")).toBeOnTheScreen();
+    expect(seat()).toBeOnTheScreen();
+    expect(screen.queryByText(/together/)).toBeNull();
+    expect(screen.getByTestId("wall-photo", { includeHiddenElements: true })).toHaveProp(
+      "source",
+      expect.objectContaining({ uri: expect.stringContaining("/public/lists/flat/people/sam/") }),
+    );
+    await press(/^Best flat whites/);
+    expect(screen).toHavePathname("/public/flat");
+  });
+
+  it("shows the lists they share with this person, even without any public ones", async () => {
+    lists = [
+      listOf("people"),
+      listOf("people", { id: "other", name: "Not theirs", people: [alex] }),
+    ];
+    answers["GET /public/people/sam"] = () =>
+      Response.json({ error: "no_person" }, { status: 404 });
+    await act(refreshLists);
+    await open("/share/us");
+    await press("Sam, Joined");
+    expect(screen).toHavePathname("/person/sam");
+    expect(await screen.findByText("You’re in 1 list together")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Us, You’re in this one" })).toBeOnTheScreen();
+    expect(screen.queryByText("Not theirs")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("lists a public one they are both in once, and works without signal", async () => {
+    lists = [listOf("public", { id: "flat", name: "Best flat whites", ownerId: "sam" })];
+    await act(refreshLists);
+    await open("/person/sam");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/no connection/);
+    expect(seat()).toBeOnTheScreen();
+    answers["GET /public/people/sam"] = () =>
+      Response.json({ id: "sam", name: "Sam", photo: null, lists: [found], more: false });
+    await press("Try again");
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(screen.getAllByRole("button", { name: /^Best flat whites/ })).toHaveLength(1);
+  });
+
+  it("says so when there is nothing to see any more", async () => {
+    answers["GET /public/people/sam"] = () =>
+      Response.json({ error: "no_person" }, { status: 404 });
+    await open("/person/sam");
+    expect(await screen.findByText(/^You can’t see this profile any more/)).toBeOnTheScreen();
+  });
+
+  it("isn't offered for yourself, or for someone who hasn't answered", async () => {
+    lists = [listOf("people", { people: [alex, { ...sam, joined: false }] })];
+    await act(refreshLists);
+    await open("/share/us");
+    expect(await screen.findByLabelText("Sam, Invited, hasn’t answered yet")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: /^Sam/ })).toBeNull();
   });
 });

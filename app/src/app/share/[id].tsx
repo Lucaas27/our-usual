@@ -28,6 +28,7 @@ import { Face } from "../../ui/face";
 import { Field } from "../../ui/field";
 import { useFreshLists } from "../../ui/fresh-lists";
 import { ListsNeedAccount } from "../../ui/lists-need-account";
+import { PersonLink } from "../../ui/person-link";
 import { TextButton } from "../../ui/place-search";
 import { Text } from "../../ui/text";
 import { useWork } from "../../ui/work";
@@ -485,7 +486,13 @@ function PersonRow({
   const { colours } = useTheme();
   return (
     <View style={styles.person}>
-      <View accessible accessibilityLabel={`${person.name}, ${text}`} style={styles.who}>
+      <PersonLink
+        personId={person.id}
+        label={`${person.name}, ${text}`}
+        // Someone who hasn't answered yet hasn't shared anything.
+        isOff={!person.joined}
+        isOnSheet
+      >
         <Face name={person.name} photo={facePhoto(person)} size={44} />
         <View style={{ flex: 1, gap: 1 }}>
           <Text weight={600}>{person.name}</Text>
@@ -498,7 +505,7 @@ function PersonRow({
             </Text>
           </View>
         </View>
-      </View>
+      </PersonLink>
       {children}
     </View>
   );
@@ -572,7 +579,6 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   person: { flexDirection: "row", alignItems: "center", gap: 12 },
-  who: { flex: 1, flexDirection: "row", alignItems: "center", gap: 14 },
   remove: { minHeight: 44, justifyContent: "center", paddingLeft: 12 },
   invite: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 10 },
   shown: { flexDirection: "row", alignItems: "center", gap: 14 },
