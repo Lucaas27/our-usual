@@ -12,7 +12,7 @@ const mostPhotos = 4;
 const page = 200;
 const widestKm = 25;
 const kmInADegree = 111.32;
-const kinds = new Set(["Coffee", "Restaurant", "Pub", "Bakery", "Takeaway"]);
+const longestKind = 50;
 
 /** Whether the person in `who` is shown to everyone in the public list in `lists`. */
 const isShown = `lists.audience = 'public' AND who.joined_at IS NOT NULL
@@ -34,11 +34,14 @@ publicLists.use("/public/*", noStore, signedIn);
 const noList = { error: "no_list" };
 const noPhoto = { error: "no_photo" };
 
-/** Public lists with places around a town, those with the most first. */
+/**
+ * Public lists with places around a town, those with the most first. The phone names the kinds, so a
+ * kind that nobody uses finds nothing.
+ */
 publicLists.get("/public/lists", async (c) => {
 	const near = nearFrom(c.req.query());
 	const kind = c.req.query("kind") ?? null;
-	if (!near || (kind !== null && !kinds.has(kind))) {
+	if (!near || (kind?.length ?? 0) > longestKind) {
 		return c.json({ error: "invalid_search" }, 400);
 	}
 	const { results } = await c.env.DB.prepare(

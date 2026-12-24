@@ -80,7 +80,7 @@ it("finds public lists by town and kind, those with the most places first", asyn
 		visit("far", few, far),
 		visit("two", many, town),
 		visit("again", many, town, {}, { overtureId: "two" }),
-		visit("pub", many, town, { photos: [] }, { kind: "Pub" }),
+		visit("pub", many, town, { photos: [] }, { kind: "Pub or bar" }),
 		visit("nowhere", many, town, {}, { position: undefined }),
 	);
 	const { lists, more } = await browse(eve, town);
@@ -90,7 +90,9 @@ it("finds public lists by town and kind, those with the most places first", asyn
 		{ id: few, name: "Few", places: 1, photos: [{ personId: alex.id, id: "one" }] },
 	]);
 	expect(lists[0]?.photos.map(({ id }) => id).toSorted()).toEqual(["again", "two"]);
-	expect((await browse(eve, town, "&kind=Pub")).lists).toMatchObject([{ id: many, places: 1 }]);
+	expect((await browse(eve, town, "&kind=Pub%20or%20bar")).lists).toMatchObject([
+		{ id: many, places: 1 },
+	]);
 	expect((await browse(eve, town, "&kind=Bakery")).lists).toEqual([]);
 	expect((await browse(eve, far)).lists.map(({ id }) => id)).toEqual([few]);
 });
@@ -105,7 +107,7 @@ it("turns down a search that makes no sense, and anyone signed out", async () =>
 		"latitude=90&longitude=-2&km=5",
 		"latitude=53&longitude=-2&km=500",
 		"latitude=53&longitude=-2&km=0",
-		`${good}&kind=Hospital`,
+		`${good}&kind=${"x".repeat(51)}`,
 	]) {
 		expect(await eve.status("GET", `/public/lists?${query}`)).toBe(400);
 	}
@@ -199,7 +201,7 @@ it("hides everyone else in a public list until they agree, and asks again next t
 
 it("never shows prices, who was there, a private note, comments or places to try", async () => {
 	const { alex, sam, eve, list, town } = await shared("public");
-	const place = { name: "Secret plan", kind: "Pub", position: town };
+	const place = { name: "Secret plan", kind: "Pub or bar", position: town };
 	await send(alex, visit("b", list, town, { note: "Sit by the window", noteShared: true }), {
 		id: "name:secret",
 		kind: "want",
@@ -216,7 +218,7 @@ it("never shows prices, who was there, a private note, comments or places to try
 	}
 	const { entries } = await response.json<Open>();
 	expect(entries.map(({ body }) => body.note)).toEqual([undefined, "Sit by the window"]);
-	expect((await browse(eve, town, "&kind=Pub")).lists).toEqual([]);
+	expect((await browse(eve, town, "&kind=Pub%20or%20bar")).lists).toEqual([]);
 	// Taken out by its owner, a visit is gone for everyone.
 	expect(await alex.status("DELETE", `/lists/${list}/people/${alex.id}/entries/b`)).toBe(204);
 	expect((await look(eve, list)).entries.map(({ id }) => id)).toEqual(["a"]);
