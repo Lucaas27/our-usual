@@ -1,0 +1,239 @@
+import { db } from "./db";
+import { maxPhotos } from "./photos";
+import { type Kind, kinds, samePlace } from "./places";
+
+// How places and visits are written outside this phone's database: in saved copies, and in
+// accounts. Both live for years, so never change what these fields mean. Only add to them.
+export type SavedPlace = {
+  id: string;
+  name: string;
+  kind: Kind;
+  overtureId?: string;
+  address?: string;
+  position?: { longitude: number; latitude: number };
+  createdAt: string;
+};
+export type SavedVisit = {
+  id: string;
+  placeId: string;
+  visitedOn: string;
+  score: number;
+  wouldGoBack?: boolean;
+  pricePence?: number;
+  note?: string;
+  dishes: string[];
+  people: string[];
+  photos: string[];
+  createdAt: string;
+};
+export type SavedWant = { placeId: string; note?: string; createdAt: string };
+/** Everything on this phone, as it is written in a saved copy and in an account. */
+export function readRecords() {
+  const inOrder = (table: string, column: string) => {
+    const found = new Map<string, string[]>();
+    for (const row of db.getAllSync<{ visit_id: string; value: string }>(
+      `SELECT visit_id, ${column} AS value FROM ${table} ORDER BY position`,
+    )) {
+      found.set(row.visit_id, [...(found.get(row.visit_id) ?? []), row.value]);
+    }
+    return (id: string) => found.get(id) ?? [];
+  };
+  const dishes = inOrder("dishes", "name");
+  const people = inOrder("companions", "name");
+  const photos = inOrder("photos", "file");
+  return {
+    places: db
+      .getAllSync<{
+        id: string;
+        name: string;
+        kind: Kind;
+        overture_id: string | null;
+        address: string | null;
+        longitude: number | null;
+        latitude: number | null;
+        created_at: string;
+      }>("SELECT * FROM places ORDER BY rowid")
+      .map((row): SavedPlace => ({
+        id: row.id,
+        name: row.name,
+        kind: row.kind,
+        overtureId: row.overture_id ?? undefined,
+        address: row.address ?? undefined,
+        position:
+          row.longitude === null || row.latitude === null
+            ? undefined
+            : { longitude: row.longitude, latitude: row.latitude },
+        createdAt: row.created_at,
+      })),
+    visits: db
+      .getAllSync<{
+        id: string;
+        place_id: string;
+        visited_on: string;
+        score: number;
+        would_go_back: number | null;
+        price_pence: number | null;
+        note: string | null;
+        created_at: string;
+      }>("SELECT * FROM visits ORDER BY rowid")
+      .map((row): SavedVisit => ({
+        id: row.id,
+        placeId: row.place_id,
+        visitedOn: row.visited_on,
+        score: row.score,
+        wouldGoBack: row.would_go_back === null ? undefined : row.would_go_back === 1,
+        pricePence: row.price_pence ?? undefined,
+        note: row.note ?? undefined,
+        dishes: dishes(row.id),
+        people: people(row.id),
+        photos: photos(row.id),
+        createdAt: row.created_at,
+      })),
+    wants: db
+      .getAllSync<{ place_id: string; note: string | null; created_at: string }>(
+        "SELECT * FROM wants ORDER BY rowid",
+      )
+      .map((row): SavedWant => ({
+        placeId: row.place_id,
+        note: row.note ?? undefined,
+        createdAt: row.created_at,
+      })),
+  };
+}
+
+/**
+ * Finds places on this phone that match saved ones. The same place may have another ID here, if it
+ * was typed in again.
+ */
+export function placeFinder() {
+  const known = db
+    .getAllSync<{ id: string; name: string; overture_id: string | null }>(
+      "SELECT id, name, overture_id FROM places",
+    )
+    .map(({ id, name, overture_id }) => ({ id, name, overtureId: overture_id ?? undefined }));
+  const find = (place: SavedPlace) =>
+    (
+      known.find((other) => other.id === place.id) ??
+      known.find((other) => samePlace({ ...other, kind: place.kind }, place))
+    )?.id;
+  const findOrAdd = (place: SavedPlace) => {
+    const { longitude = null, latitude = null } = place.position ?? {};
+    const id = find(place);
+    if (id) {
+      // Somewhere saved with only a name gets its pin.
+      db.runSync(
+        "UPDATE places SET longitude = ?, latitude = ? WHERE id = ? AND longitude IS NULL",
+        [longitude, latitude, id],
+      );
+      return id;
+    }
+    db.runSync(
+      `INSERT INTO places (id, name, kind, overture_id, address, longitude, latitude, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        place.id,
+        place.name,
+        place.kind,
+        place.overtureId ?? null,
+        place.address ?? null,
+        longitude,
+        latitude,
+        place.createdAt,
+      ],
+    );
+    known.push({ id: place.id, name: place.name, overtureId: place.overtureId });
+    return place.id;
+  };
+  return { find, findOrAdd };
+}
+
+/** Writes a visit and everything in it. `inCopy` says whether a saved copy already has it. */
+export function insertRecord(
+  visit: Omit<SavedVisit, "placeId">,
+  placeId: string,
+  { changedAt, inCopy }: { changedAt: number; inCopy: boolean },
+) {
+  db.runSync(
+    `INSERT INTO visits
+       (id, place_id, visited_on, score, would_go_back, price_pence, note, created_at, in_copy,
+        changed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      visit.id,
+      placeId,
+      visit.visitedOn,
+      visit.score,
+      visit.wouldGoBack === undefined ? null : Number(visit.wouldGoBack),
+      visit.pricePence ?? null,
+      visit.note ?? null,
+      visit.createdAt,
+      Number(inCopy),
+      changedAt,
+    ],
+  );
+  const extras = { dishes: visit.dishes, companions: visit.people, photos: visit.photos };
+  for (const [table, values] of Object.entries(extras)) {
+    const column = table === "photos" ? "file" : "name";
+    values.forEach((value, position) =>
+      db.runSync(`INSERT INTO ${table} (visit_id, position, ${column}) VALUES (?, ?, ?)`, [
+        visit.id,
+        position,
+        value,
+      ]),
+    );
+  }
+}
+
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+export const isListOf = <T>(value: unknown, isOne: (item: unknown) => item is T): value is T[] =>
+  Array.isArray(value) && value.every(isOne);
+const isText = (value: unknown): value is string =>
+  typeof value === "string" && value.trim() !== "" && value.length <= 2000;
+const isMissingOr = <T>(value: unknown, isOne: (item: unknown) => item is T) =>
+  value === undefined || isOne(value);
+const isId = (value: unknown): value is string =>
+  typeof value === "string" && /^[\w-]{1,100}$/.test(value);
+// Goes into a file's address, so it can't be allowed to point anywhere else.
+const isPhotoName = (value: unknown): value is string =>
+  typeof value === "string" && /^[\w-]{1,100}\.jpe?g$/i.test(value);
+const isDay = (value: unknown): value is string => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  // "2026-02-31" would quietly become 3 March.
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+};
+const isBetween = (value: unknown, low: number, high: number) =>
+  typeof value === "number" && value >= low && value <= high;
+
+const isPosition = (value: unknown): value is SavedPlace["position"] =>
+  isRecord(value) && isBetween(value.longitude, -180, 180) && isBetween(value.latitude, -90, 90);
+export const isPlace = (value: unknown): value is SavedPlace =>
+  isRecord(value) &&
+  isId(value.id) &&
+  isText(value.name) &&
+  kinds.includes(value.kind as Kind) &&
+  isMissingOr(value.overtureId, isText) &&
+  isMissingOr(value.address, isText) &&
+  isMissingOr(value.position, isPosition) &&
+  isText(value.createdAt);
+export const isVisit = (value: unknown): value is SavedVisit =>
+  isRecord(value) &&
+  isId(value.id) &&
+  isId(value.placeId) &&
+  isDay(value.visitedOn) &&
+  isBetween(value.score, 1, 10) &&
+  (value.wouldGoBack === undefined || typeof value.wouldGoBack === "boolean") &&
+  (value.pricePence === undefined ||
+    (Number.isInteger(value.pricePence) && isBetween(value.pricePence, 0, 1e9))) &&
+  isMissingOr(value.note, isText) &&
+  isListOf(value.dishes, isText) &&
+  isListOf(value.people, isText) &&
+  isListOf(value.photos, isPhotoName) &&
+  value.photos.length <= maxPhotos &&
+  isText(value.createdAt);
+export const isWant = (value: unknown): value is SavedWant =>
+  isRecord(value) &&
+  isId(value.placeId) &&
+  isMissingOr(value.note, isText) &&
+  isText(value.createdAt);

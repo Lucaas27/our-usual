@@ -67,7 +67,7 @@ it("changes everything about a visit and nothing about another", async () => {
     dishes: ["Cake", " Filter ", ""],
     people: ["Priya"],
     pricePence: 780,
-    keptPhotos: [],
+    removedPhotos: [],
     newPhotos: [],
   });
   expect((await saved())[0]!.visits).toMatchObject([
@@ -90,7 +90,7 @@ it("changes nothing when part of a change is refused", async () => {
   const before = await saved();
   const { id } = before[0]!.visits[0];
   expect(() =>
-    changeVisit(id, { score: 11, dishes: ["Cake"], keptPhotos: [], newPhotos: [] }),
+    changeVisit(id, { score: 11, dishes: ["Cake"], removedPhotos: [], newPhotos: [] }),
   ).toThrow("CHECK constraint");
   reloadPlaces();
   expect(await saved()).toEqual(before);

@@ -61,6 +61,33 @@ const migrations = [
   CREATE TABLE last_copy (id INTEGER PRIMARY KEY CHECK (id = 1), saved_on TEXT NOT NULL);`,
   // Choices that belong to this phone, such as light or dark.
   `CREATE TABLE settings (name TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);`,
+  // What an account doesn't have yet. It is kept even without one, so that signing in later sends
+  // everything. A row whose visit or place to try is gone means it was deleted. See outbox.ts.
+  `ALTER TABLE visits ADD COLUMN changed_at INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE wants ADD COLUMN changed_at INTEGER NOT NULL DEFAULT 0;
+  UPDATE visits SET changed_at = coalesce(unixepoch(created_at) * 1000, 0);
+  UPDATE wants SET changed_at = coalesce(unixepoch(created_at) * 1000, 0);
+  CREATE TABLE unsent (
+    id TEXT PRIMARY KEY NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('visit', 'want')),
+    changed_at INTEGER NOT NULL
+  );
+  INSERT INTO unsent (id, kind, changed_at) SELECT id, 'visit', changed_at FROM visits;
+  INSERT OR IGNORE INTO unsent (id, kind, changed_at)
+    SELECT CASE WHEN overture_id IS NULL
+        THEN 'name:' || substr(lower(name), 1, 200) ELSE 'place:' || overture_id END,
+      'want', changed_at
+    FROM wants JOIN places ON places.id = wants.place_id;
+  CREATE TABLE photo_jobs (
+    file TEXT PRIMARY KEY NOT NULL,
+    job TEXT NOT NULL CHECK (job IN ('send', 'fetch'))
+  );
+  INSERT INTO photo_jobs (file, job) SELECT file, 'send' FROM photos;
+  CREATE TABLE account_here (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    person_id TEXT NOT NULL,
+    seen INTEGER NOT NULL
+  );`,
 ];
 
 db.execSync("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");

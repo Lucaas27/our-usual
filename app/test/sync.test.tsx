@@ -1,0 +1,500 @@
+import type * as FileSystem from "expo-file-system";
+import type * as SecureStore from "expo-secure-store";
+import { strFromU8, strToU8 } from "fflate";
+import type * as Account from "../src/account";
+import type * as Database from "../src/db";
+import type * as Outbox from "../src/outbox";
+import type * as Photos from "../src/photos";
+import type * as Places from "../src/places";
+import type * as Records from "../src/records";
+import type * as Sync from "../src/sync";
+
+type Row = { id: string; kind: string; changedAt: number; body: any };
+type Kept = Row & { seq: number };
+
+/** Keeps diaries by the same rules as the real server, which has its own tests for them. */
+class Server {
+  rows = new Map<string, Kept>();
+  photos = new Map<string, Uint8Array>();
+  isDown = false;
+  asked: string[] = [];
+  /** Runs once, just before the next answer. */
+  meanwhile: (() => void | Promise<void>) | undefined;
+  private seq = 0;
+
+  answer = async (address: unknown, options: RequestInit = {}): Promise<Response> => {
+    const path = String(address).replace(/^https:\/\/[^/]+/, "");
+    const { method = "GET", body, headers } = options;
+    this.asked.push(`${method} ${path}`);
+    if (this.isDown) throw new Error("no signal");
+    const person = String((headers as Record<string, string>).Authorization).split("-")[1]!;
+    if (person === "nobody") return Response.json({ error: "signed_out" }, { status: 401 });
+    const response = this.route(person, method, path, body);
+    const { meanwhile } = this;
+    this.meanwhile = undefined;
+    await meanwhile?.();
+    return response;
+  };
+
+  private route(person: string, method: string, path: string, body: unknown) {
+    if (path === "/diary/changes") {
+      const { changes } = JSON.parse(body as string) as { changes: Row[] };
+      if (changes.some((change) => change.body?.note === "refuse me")) {
+        return Response.json({ error: "invalid_changes" }, { status: 400 });
+      }
+      for (const change of changes) {
+        const key = `${person}/${change.id}`;
+        const old = this.rows.get(key);
+        const isGone = old?.kind === "visit" && old.body === null;
+        if (!old || (change.changedAt > old.changedAt && !isGone)) {
+          this.rows.set(key, { ...change, seq: ++this.seq });
+        }
+      }
+      return new Response(null, { status: 204 });
+    }
+    if (path.startsWith("/diary/changes?since=")) {
+      const since = Number(path.split("=")[1]);
+      const all = [...this.rows]
+        .filter(([key, { seq }]) => key.startsWith(`${person}/`) && seq > since)
+        .map(([, row]) => row)
+        .sort((a, b) => a.seq - b.seq);
+      const page = all.slice(0, 2);
+      return Response.json({
+        changes: page.map(({ id, kind, changedAt, body: kept }) => ({
+          id,
+          kind,
+          changedAt,
+          body: kept,
+        })),
+        next: page.at(-1)?.seq ?? since,
+        more: all.length > 2,
+      });
+    }
+    const [, , , visit, , photo] = path.split("/");
+    if (!this.rows.get(`${person}/${visit}`)?.body?.photos.includes(photo)) {
+      return Response.json({ error: "no_photo" }, { status: 404 });
+    }
+    if (method === "PUT") {
+      this.photos.set(photo!, body as Uint8Array);
+      return new Response(null, { status: 204 });
+    }
+    const file = this.photos.get(photo!);
+    return file
+      ? new Response(file as Uint8Array<ArrayBuffer>)
+      : Response.json({ error: "not_here_yet" }, { status: 404 });
+  }
+}
+
+let server: Server;
+beforeEach(() => {
+  // A retry that is still waiting when its test ends must never run.
+  jest.useFakeTimers({
+    doNotFake: ["Date", "nextTick", "queueMicrotask", "setImmediate", "clearImmediate"],
+  });
+  server = new Server();
+  jest.spyOn(globalThis, "fetch").mockImplementation(server.answer as typeof fetch);
+});
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+
+/** A phone of its own, with its own database, files and keychain. */
+function newPhone(person?: string) {
+  let phone!: ReturnType<typeof load>;
+  const load = () => {
+    const secure = require("expo-secure-store") as typeof SecureStore;
+    if (person) {
+      const profile = { id: person, name: "Sam", photo: null, signIns: ["apple"] };
+      void secure.setItemAsync("account", JSON.stringify({ key: `key-${person}`, profile }));
+    }
+    const { File, Paths } = require("expo-file-system") as typeof FileSystem;
+    return {
+      ...(require("../src/account") as typeof Account),
+      ...(require("../src/db") as typeof Database),
+      ...(require("../src/outbox") as typeof Outbox),
+      ...(require("../src/photos") as typeof Photos),
+      ...(require("../src/places") as typeof Places),
+      ...(require("../src/records") as typeof Records),
+      ...(require("../src/sync") as typeof Sync),
+      take: (text: string) => {
+        const file = new File(Paths.cache, `${text}.jpg`);
+        void file.write(strToU8(text));
+        return file.uri;
+      },
+      see: (name: string, uri: string) => {
+        const file = new File(uri);
+        return file.exists ? file.textSync() : `${name} is missing`;
+      },
+    };
+  };
+  jest.isolateModules(() => {
+    phone = load();
+  });
+  return phone;
+}
+type Phone = ReturnType<typeof newPhone>;
+
+const cafe = {
+  name: "Test Café",
+  kind: "Coffee" as const,
+  overtureId: "made-up-1",
+  address: "1 Example St",
+  position: { longitude: -2.24, latitude: 53.48 },
+};
+const pub = { name: "Test Pub", kind: "Pub or bar" as const };
+const visits = (phone: Phone) => phone.readRecords().visits;
+const wants = (phone: Phone) => {
+  const { places, wants: all } = phone.readRecords();
+  return all.map(({ placeId }) => places.find(({ id }) => id === placeId)!.name);
+};
+/** What a person would see, whatever the place's ID is on that phone. */
+const diary = (phone: Phone) =>
+  visits(phone)
+    .map(({ placeId, ...visit }) => ({
+      ...visit,
+      place: phone.readRecords().places.find(({ id }) => id === placeId)!.name,
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+const change = (phone: Phone, id: string, score: number) =>
+  phone.changeVisit(id, { score, removedPhotos: [], newPhotos: [] });
+
+it("brings everything back on a new phone, photos included", async () => {
+  const old = newPhone("sam");
+  old.saveVisit({
+    place: cafe,
+    score: 9.2,
+    visitedOn: "2026-01-02",
+    wouldGoBack: false,
+    pricePence: 1850,
+    note: "Window seat",
+    dishes: ["Ramen", "Gyoza"],
+    people: ["Priya"],
+    photos: [old.take("one"), old.take("two")],
+  });
+  old.saveVisit({ place: pub, score: 6 });
+  old.saveWant({ name: "Test Bakery", kind: "Bakery", note: "Buns" });
+  expect(old.isAllSaved()).toBe(false);
+  await old.sync();
+  expect(old.readStatus()).toMatchObject({ state: "quiet", unsent: 0, photosToSend: 0 });
+  expect(old.isAllSaved()).toBe(true);
+
+  const fresh = newPhone("sam");
+  await fresh.sync();
+  expect(diary(fresh)).toEqual(diary(old));
+  expect(fresh.readRecords().places).toHaveLength(3);
+  expect(wants(fresh)).toEqual(["Test Bakery"]);
+  expect(fresh.readRecords().wants[0]!.note).toBe("Buns");
+  const { photos } = visits(fresh).find(({ note }) => note)!;
+  expect(photos.map((name) => fresh.see(name, fresh.photoUri(name)))).toEqual(["one", "two"]);
+  expect(fresh.readStatus().photosToFetch.size).toBe(0);
+  expect(fresh.isAllSaved()).toBe(true);
+});
+
+it("keeps logging without signal, and sends it when there is some", async () => {
+  const phone = newPhone("sam");
+  server.isDown = true;
+  phone.saveVisit({ place: cafe, score: 8, photos: [phone.take("one")] });
+  await phone.sync();
+  expect(phone.readStatus()).toMatchObject({ state: "behind", unsent: 1, photosToSend: 1 });
+  server.isDown = false;
+  await phone.sync();
+  expect(phone.readStatus()).toMatchObject({ state: "quiet", unsent: 0, photosToSend: 0 });
+  expect([...server.photos.values()].map((photo) => strFromU8(photo))).toEqual(["one"]);
+});
+
+it("sends visits logged before anyone signed in", async () => {
+  const phone = newPhone();
+  phone.saveVisit({ place: cafe, score: 8 });
+  await phone.sync();
+  expect(server.asked).toEqual([]);
+  expect(phone.readStatus().unsent).toBe(1);
+});
+
+it("adds a phone's own visits to the account, and loses nothing on either side", async () => {
+  const old = newPhone("sam");
+  old.saveVisit({ place: cafe, score: 9 });
+  await old.sync();
+  const other = newPhone("sam");
+  other.saveVisit({ place: { ...cafe }, score: 5 });
+  other.saveVisit({ place: { ...pub, name: "test pub" }, score: 4 });
+  await other.sync();
+  await old.sync();
+  expect(diary(old)).toHaveLength(3);
+  expect(diary(other)).toEqual(diary(old));
+  // The same café was typed in on both phones, and it is still one place on each.
+  expect(old.readRecords().places).toHaveLength(2);
+  expect(other.readRecords().places).toHaveLength(2);
+});
+
+it("keeps the latest change when two phones change the same visit", async () => {
+  const [one, two] = [newPhone("sam"), newPhone("sam")];
+  one.saveVisit({ place: cafe, score: 5 });
+  await one.sync();
+  await two.sync();
+  const { id } = visits(one)[0]!;
+  const now = jest.spyOn(Date, "now");
+  const start = Date.now();
+  now.mockReturnValue(start + 2000);
+  change(two, id, 9);
+  now.mockReturnValue(start + 1000);
+  change(one, id, 2);
+  // The later change arrives first, so arriving last mustn't be what counts.
+  await two.sync();
+  await one.sync();
+  await two.sync();
+  expect(visits(one)[0]!.score).toBe(9);
+  expect(visits(two)[0]!.score).toBe(9);
+  expect(one.isAllSaved()).toBe(true);
+});
+
+it("counts a change as later even when that phone's clock is slow", async () => {
+  const [one, two] = [newPhone("sam"), newPhone("sam")];
+  one.saveVisit({ place: cafe, score: 5 });
+  await one.sync();
+  await two.sync();
+  jest.spyOn(Date, "now").mockReturnValue(1000);
+  change(two, visits(two)[0]!.id, 9);
+  await two.sync();
+  await one.sync();
+  expect(visits(one)[0]!.score).toBe(9);
+});
+
+it("deletes a visit and its photos from the other phones, and it stays deleted", async () => {
+  const [one, two] = [newPhone("sam"), newPhone("sam")];
+  one.saveVisit({ place: cafe, score: 5, photos: [one.take("one")] });
+  await one.sync();
+  await two.sync();
+  const { id, photos } = visits(two)[0]!;
+  one.deleteVisit(id);
+  await one.sync();
+  await two.sync();
+  expect(two.readRecords()).toEqual({ places: [], visits: [], wants: [] });
+  expect(two.see("one", two.photoUri(photos[0]!))).toBe("one is missing");
+  await two.sync();
+  await one.sync();
+  expect(visits(one)).toEqual([]);
+  expect(visits(newPhone("sam"))).toEqual([]);
+});
+
+it("passes on added and removed photos", async () => {
+  const [one, two] = [newPhone("sam"), newPhone("sam")];
+  one.saveVisit({ place: cafe, score: 5, photos: [one.take("old"), one.take("kept")] });
+  await one.sync();
+  await two.sync();
+  const { id, photos } = visits(one)[0]!;
+  one.changeVisit(id, { score: 5, removedPhotos: [photos[0]!], newPhotos: [one.take("new")] });
+  await one.sync();
+  await two.sync();
+  const now = visits(two)[0]!.photos;
+  expect(now.map((name) => two.see(name, two.photoUri(name)))).toEqual(["kept", "new"]);
+  expect(two.see("old", two.photoUri(photos[0]!))).toBe("old is missing");
+});
+
+it("waits for a photo that the other phone hasn't sent yet", async () => {
+  const [one, two] = [newPhone("sam"), newPhone("sam")];
+  one.saveVisit({ place: cafe, score: 5, photos: [one.take("one")] });
+  await one.sync();
+  const [[name, photo]] = [...server.photos] as [[string, Uint8Array]];
+  server.photos.clear();
+  await two.sync();
+  expect([...two.readStatus().photosToFetch]).toEqual([name]);
+  expect(two.isAllSaved()).toBe(true);
+  server.photos.set(name, photo);
+  await two.sync();
+  expect(two.see(name, two.photoUri(name))).toBe("one");
+});
+
+it("doesn't lose a change made while the one before was being sent", async () => {
+  const [one, two] = [newPhone("sam"), newPhone("sam")];
+  one.saveVisit({ place: cafe, score: 5 });
+  server.meanwhile = () => change(one, visits(one)[0]!.id, 7);
+  await one.sync();
+  expect(visits(one)[0]!.score).toBe(7);
+  await one.sync();
+  await two.sync();
+  expect(visits(two)[0]!.score).toBe(7);
+});
+
+it("moves a place from want to try to been on every phone", async () => {
+  const [one, two] = [newPhone("sam"), newPhone("sam")];
+  one.saveWant(cafe);
+  one.saveWant(pub);
+  await one.sync();
+  await two.sync();
+  expect(wants(two)).toHaveLength(2);
+  two.saveVisit({ place: cafe, score: 8 });
+  await two.sync();
+  await one.sync();
+  expect(wants(one)).toEqual(["Test Pub"]);
+
+  // One phone adds a place that the other has already been to.
+  const three = newPhone("sam");
+  three.saveWant(cafe);
+  await three.sync();
+  await one.sync();
+  expect(wants(three)).toEqual(["Test Pub"]);
+  expect(wants(one)).toEqual(["Test Pub"]);
+  const last = newPhone("sam");
+  await last.sync();
+  expect(wants(last)).toEqual(["Test Pub"]);
+  expect(visits(last)).toHaveLength(1);
+});
+
+it("sends the rest when the account can't take one", async () => {
+  jest.spyOn(console, "error").mockImplementation(() => undefined);
+  const phone = newPhone("sam");
+  phone.saveVisit({ place: cafe, score: 5, note: "refuse me" });
+  phone.saveVisit({ place: pub, score: 6 });
+  await phone.sync();
+  expect(phone.readStatus().unsent).toBe(1);
+  expect(server.rows.size).toBe(1);
+  expect(visits(phone)).toHaveLength(2);
+});
+
+it("leaves out what it can't read, and brings back the rest", async () => {
+  jest.spyOn(console, "error").mockImplementation(() => undefined);
+  const old = newPhone("sam");
+  old.saveVisit({ place: cafe, score: 5 });
+  await old.sync();
+  const [[key, row]] = [...server.rows] as [[string, Kept]];
+  const odd = { ...row, id: "odd", seq: 0.5, body: { ...row.body, photos: ["../../x.jpg"] } };
+  server.rows.set(`${key.split("/")[0]}/odd`, odd);
+  const fresh = newPhone("sam");
+  await fresh.sync();
+  expect(visits(fresh).map(({ id }) => id)).toEqual([row.id]);
+});
+
+it("takes the diary off the phone when signing out, and keeps it in the account", async () => {
+  const phone = newPhone("sam");
+  phone.saveVisit({ place: cafe, score: 5, photos: [phone.take("one")] });
+  await phone.sync();
+  const [name] = visits(phone)[0]!.photos;
+  const before = diary(phone);
+  await phone.signOutAndClear();
+  expect(phone.readRecords()).toEqual({ places: [], visits: [], wants: [] });
+  expect(phone.see("one", phone.photoUri(name!))).toBe("one is missing");
+  expect(phone.accountHere()).toBeUndefined();
+  const back = newPhone("sam");
+  await back.sync();
+  expect(diary(back)).toEqual(before);
+});
+
+it("puts nothing back on the phone when someone signs out while it is fetching", async () => {
+  const old = newPhone("sam");
+  old.saveVisit({ place: cafe, score: 5 });
+  await old.sync();
+  const phone = newPhone("sam");
+  server.meanwhile = () => phone.signOutAndClear();
+  await phone.sync();
+  expect(visits(phone)).toEqual([]);
+  expect(phone.accountHere()).toBeUndefined();
+});
+
+it("keeps the diary on the phone when the account signs it out", async () => {
+  const phone = newPhone("nobody");
+  phone.saveVisit({ place: cafe, score: 5 });
+  await phone.sync();
+  expect(phone.readAccount()).toBeUndefined();
+  expect(visits(phone)).toHaveLength(1);
+  expect(phone.readStatus().unsent).toBe(1);
+});
+
+it("sends everything again when the phone moves to another account", async () => {
+  const phone = newPhone("priya");
+  phone.saveVisit({ place: cafe, score: 5, photos: [phone.take("one")] });
+  phone.saveWant(pub);
+  phone.setAccountHere({ personId: "sam", seen: 7 });
+  phone.db.execSync("DELETE FROM unsent; DELETE FROM photo_jobs");
+  await phone.sync();
+  expect([...server.rows.keys()].every((key) => key.startsWith("priya/"))).toBe(true);
+  expect(server.rows.size).toBe(2);
+  expect(server.photos.size).toBe(1);
+});
+
+it("sends the photo of a visit that is logged while the phone is busy sending", async () => {
+  const phone = newPhone("sam");
+  phone.saveVisit({ place: cafe, score: 5 });
+  server.meanwhile = () => phone.saveVisit({ place: pub, score: 6, photos: [phone.take("one")] });
+  await phone.sync();
+  expect(phone.isAllSaved()).toBe(false);
+  await phone.sync();
+  expect(phone.isAllSaved()).toBe(true);
+  expect(server.photos.size).toBe(1);
+});
+
+it("changes only the photos someone touched, when another phone changed the rest", async () => {
+  const [one, two] = [newPhone("sam"), newPhone("sam")];
+  one.saveVisit({ place: cafe, score: 5, photos: [one.take("a"), one.take("b")] });
+  await one.sync();
+  await two.sync();
+  const { id, photos } = visits(one)[0]!;
+  // Two swaps the first photo while the visit is open on one, where the second is then removed.
+  two.changeVisit(id, { score: 5, removedPhotos: [photos[0]!], newPhotos: [two.take("c")] });
+  await two.sync();
+  await one.sync();
+  one.changeVisit(id, { score: 9, removedPhotos: [photos[1]!], newPhotos: [] });
+  await one.sync();
+  await two.sync();
+  for (const phone of [one, two]) {
+    const now = visits(phone)[0]!.photos;
+    expect(now.map((name) => phone.see(name, phone.photoUri(name)))).toEqual(["c"]);
+  }
+});
+
+it.each([true, false])(
+  "keeps a visit deleted when another phone changes it (signal: %s)",
+  async (signal) => {
+    const [one, two] = [newPhone("sam"), newPhone("sam")];
+    one.saveVisit({ place: cafe, score: 5 });
+    await one.sync();
+    await two.sync();
+    const { id } = visits(one)[0]!;
+    one.deleteVisit(id);
+    await one.sync();
+    change(two, id, 9);
+    if (!signal) {
+      server.isDown = true;
+      await two.sync();
+      server.isDown = false;
+    }
+    await two.sync();
+    await one.sync();
+    expect(visits(one)).toEqual([]);
+    expect(visits(two)).toEqual([]);
+    expect(two.isAllSaved()).toBe(true);
+  },
+);
+
+it("keeps one place to try when two phones spell it differently", async () => {
+  const [one, two] = [newPhone("sam"), newPhone("sam")];
+  one.saveWant({ name: "Éclair Lab", kind: "Bakery" });
+  two.saveWant({ name: "éclair lab", kind: "Bakery" });
+  for (const phone of [one, two, one, two, one]) await phone.sync();
+  expect(wants(one)).toHaveLength(1);
+  expect(wants(two)).toEqual(wants(one));
+});
+
+it("doesn't take anything off an account when a phone first signs in", async () => {
+  const old = newPhone("sam");
+  old.saveWant(cafe);
+  await old.sync();
+  const phone = newPhone("sam");
+  phone.saveWant(cafe);
+  phone.removeWant(phone.readRecords().wants[0]!.placeId);
+  await phone.sync();
+  await old.sync();
+  expect(wants(old)).toEqual(["Test Café"]);
+  expect(wants(phone)).toEqual(["Test Café"]);
+});
+
+it("signs out at once, without waiting for the server", async () => {
+  const phone = newPhone("sam");
+  phone.saveVisit({ place: cafe, score: 5 });
+  await phone.sync();
+  const leaving = phone.signOutAndClear();
+  expect(phone.readAccount()).toBeUndefined();
+  expect(visits(phone)).toEqual([]);
+  await leaving;
+  expect(server.asked.at(-1)).toBe("POST /sign-out");
+});

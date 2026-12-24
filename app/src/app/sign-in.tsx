@@ -31,7 +31,11 @@ export default function SignInScreen() {
       if (!result) return;
       if (result.isNew) {
         router.replace({ pathname: "/name", params: { suggested: result.name ?? "" } });
-      } else close();
+      } else {
+        // Closed first, so that going back from the next page doesn’t offer to sign in again.
+        close();
+        router.push("/welcome");
+      }
     });
   };
 

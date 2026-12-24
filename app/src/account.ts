@@ -35,13 +35,23 @@ function load(): Account | undefined {
 }
 
 async function keep(next: Account | undefined) {
-  if (next) await SecureStore.setItemAsync(slot, JSON.stringify(next), keychain);
-  else await SecureStore.deleteItemAsync(slot);
-  account = next;
-  for (const listener of listeners) listener();
+  const switchOver = () => {
+    account = next;
+    for (const listener of listeners) listener();
+  };
+  if (next) {
+    await SecureStore.setItemAsync(slot, JSON.stringify(next), keychain);
+    switchOver();
+  } else {
+    // At once, so that nothing more is done for someone who is leaving.
+    switchOver();
+    await SecureStore.deleteItemAsync(slot);
+  }
 }
 
 export const readAccount = () => account;
+
+export const whenAccountChanges = (listener: () => void) => void listeners.add(listener);
 
 export function useProfile() {
   return useSyncExternalStore(
@@ -90,14 +100,12 @@ export async function removePhoto() {
 }
 
 export async function signOut() {
-  try {
-    await call("POST", "/sign-out");
-  } catch (error) {
-    // The phone must be able to sign out without signal. Its key stops working after a year unused.
-    console.error(error);
-  }
-  await keep(undefined);
+  // The phone must be able to sign out without signal. Its key stops working after a year unused.
+  const told = call("POST", "/sign-out").catch((error: unknown) => console.error(error));
+  const left = keep(undefined);
   clearPhoto();
+  await left;
+  await told;
 }
 
 /** Picks up what changed on another phone. Without signal, what's here stays. */
@@ -171,7 +179,8 @@ const words: Record<string, string> = {
   not_a_photo: "That photo couldn’t be read. Try another.",
 };
 
-async function call(method: string, path: string, body?: object): Promise<unknown> {
+export async function call(method: string, path: string, body?: object): Promise<unknown> {
+  const asked = account?.key;
   let response: Response;
   try {
     response = await send(method, path, body);
@@ -183,8 +192,11 @@ async function call(method: string, path: string, body?: object): Promise<unknow
   if (response.ok && answer) return answer;
   const { error } = (answer ?? {}) as { error?: string };
   if (error === "signed_out") {
-    await keep(undefined);
-    clearPhoto();
+    // A late answer mustn't sign out whoever has signed in since.
+    if (account?.key === asked) {
+      clearPhoto();
+      await keep(undefined);
+    }
     throw new AccountProblem("You’ve been signed out. Sign in again to carry on.");
   }
   throw new AccountProblem(
@@ -192,10 +204,10 @@ async function call(method: string, path: string, body?: object): Promise<unknow
   );
 }
 
-async function send(method: string, path: string, body?: object) {
+export async function send(method: string, path: string, body?: object) {
   const bytes = body instanceof Uint8Array;
   const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), 20_000);
+  const timer = setTimeout(() => stop.abort(), bytes ? 90_000 : 20_000);
   try {
     return await fetch(`${serverAddress}${path}`, {
       method,

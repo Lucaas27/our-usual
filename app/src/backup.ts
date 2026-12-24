@@ -3,44 +3,25 @@ import { strFromU8, strToU8 } from "fflate";
 import { useMemo } from "react";
 import { Platform, Share } from "react-native";
 import { db } from "./db";
-import { clearCopies, copiesFolder, deletePhoto, maxPhotos, photoUri, writePhoto } from "./photos";
+import { clearCopies, copiesFolder, deletePhoto, photoUri, writePhoto } from "./photos";
+import { noteChange, sendPhotos, takeOffWants, timeOf, wantKey } from "./outbox";
+import { newId, reloadPlaces, today, usePlaces, useWants } from "./places";
 import {
-  type Kind,
-  kinds,
-  newId,
-  reloadPlaces,
-  samePlace,
-  today,
-  usePlaces,
-  useWants,
-} from "./places";
+  insertRecord,
+  isListOf,
+  isPlace,
+  isRecord,
+  isVisit,
+  isWant,
+  placeFinder,
+  readRecords,
+  type SavedPlace,
+  type SavedVisit,
+  type SavedWant,
+} from "./records";
 import { openZip, writeZip } from "./zip";
 
-// What a copy holds. Copies live for years outside the app, so never change what these fields
-// mean. Raise `version` for anything an older app would get wrong.
-type SavedPlace = {
-  id: string;
-  name: string;
-  kind: Kind;
-  overtureId?: string;
-  address?: string;
-  position?: { longitude: number; latitude: number };
-  createdAt: string;
-};
-type SavedVisit = {
-  id: string;
-  placeId: string;
-  visitedOn: string;
-  score: number;
-  wouldGoBack?: boolean;
-  pricePence?: number;
-  note?: string;
-  dishes: string[];
-  people: string[];
-  photos: string[];
-  createdAt: string;
-};
-type SavedWant = { placeId: string; note?: string; createdAt: string };
+// Raise `version` for anything an older app would get wrong.
 type Copy = {
   app: "TasteDiary";
   version: 1;
@@ -59,82 +40,6 @@ const notKept = [
 ];
 const photoPath = (name: string) => `photos/${name}`;
 
-function readEverything(): Copy {
-  const inOrder = (table: string, column: string) => {
-    const found = new Map<string, string[]>();
-    for (const row of db.getAllSync<{ visit_id: string; value: string }>(
-      `SELECT visit_id, ${column} AS value FROM ${table} ORDER BY position`,
-    )) {
-      found.set(row.visit_id, [...(found.get(row.visit_id) ?? []), row.value]);
-    }
-    return (id: string) => found.get(id) ?? [];
-  };
-  const dishes = inOrder("dishes", "name");
-  const people = inOrder("companions", "name");
-  const photos = inOrder("photos", "file");
-  return {
-    app: "TasteDiary",
-    version: 1,
-    savedOn: today(),
-    places: db
-      .getAllSync<{
-        id: string;
-        name: string;
-        kind: Kind;
-        overture_id: string | null;
-        address: string | null;
-        longitude: number | null;
-        latitude: number | null;
-        created_at: string;
-      }>("SELECT * FROM places ORDER BY rowid")
-      .map((row) => ({
-        id: row.id,
-        name: row.name,
-        kind: row.kind,
-        overtureId: row.overture_id ?? undefined,
-        address: row.address ?? undefined,
-        position:
-          row.longitude === null || row.latitude === null
-            ? undefined
-            : { longitude: row.longitude, latitude: row.latitude },
-        createdAt: row.created_at,
-      })),
-    visits: db
-      .getAllSync<{
-        id: string;
-        place_id: string;
-        visited_on: string;
-        score: number;
-        would_go_back: number | null;
-        price_pence: number | null;
-        note: string | null;
-        created_at: string;
-      }>("SELECT * FROM visits ORDER BY rowid")
-      .map((row) => ({
-        id: row.id,
-        placeId: row.place_id,
-        visitedOn: row.visited_on,
-        score: row.score,
-        wouldGoBack: row.would_go_back === null ? undefined : row.would_go_back === 1,
-        pricePence: row.price_pence ?? undefined,
-        note: row.note ?? undefined,
-        dishes: dishes(row.id),
-        people: people(row.id),
-        photos: photos(row.id),
-        createdAt: row.created_at,
-      })),
-    wants: db
-      .getAllSync<{ place_id: string; note: string | null; created_at: string }>(
-        "SELECT * FROM wants ORDER BY rowid",
-      )
-      .map((row) => ({
-        placeId: row.place_id,
-        note: row.note ?? undefined,
-        createdAt: row.created_at,
-      })),
-  };
-}
-
 let saving: Promise<boolean> | undefined;
 
 /**
@@ -149,7 +54,7 @@ export function saveCopy() {
 }
 
 async function makeCopy() {
-  const copy = readEverything();
+  const copy: Copy = { app: "TasteDiary", version: 1, savedOn: today(), ...readRecords() };
   const photos = copy.visits
     .flatMap((visit) => visit.photos)
     .map((name) => ({ name, file: new File(photoUri(name)) }))
@@ -170,7 +75,7 @@ async function makeCopy() {
 
 function markCopied(copy: Copy) {
   // Someone can change a visit while the copy is being made. That change isn't in it.
-  const now = new Map(readEverything().visits.map((visit) => [visit.id, JSON.stringify(visit)]));
+  const now = new Map(readRecords().visits.map((visit) => [visit.id, JSON.stringify(visit)]));
   db.withTransactionSync(() => {
     for (const visit of copy.visits) {
       if (now.get(visit.id) === JSON.stringify(visit)) {
@@ -272,67 +177,18 @@ const isJpeg = (bytes: Uint8Array) => bytes[0] === 0xff && bytes[1] === 0xd8;
 function addRows(copy: Copy, visits: SavedVisit[]) {
   let wants = 0;
   let moved = 0;
+  // A visit from a copy counts as old as the visit itself, so that an account signed in to later
+  // keeps anything newer. With an account already here, the app doesn't offer this.
   db.withTransactionSync(() => {
-    const known = db
-      .getAllSync<{ id: string; name: string; overture_id: string | null }>(
-        "SELECT id, name, overture_id FROM places",
-      )
-      .map(({ id, name, overture_id }) => ({ id, name, overtureId: overture_id ?? undefined }));
     const saved = new Map(copy.places.map((place) => [place.id, place]));
-    /** The same place here, which may have another ID if it was typed in again on a new phone. */
-    const placeHere = (id: string) => {
-      const place = saved.get(id)!;
-      const match =
-        known.find((other) => other.id === id) ??
-        known.find((other) => samePlace({ ...other, kind: place.kind }, place));
-      if (match) return match.id;
-      db.runSync(
-        `INSERT INTO places (id, name, kind, overture_id, address, longitude, latitude, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          id,
-          place.name,
-          place.kind,
-          place.overtureId ?? null,
-          place.address ?? null,
-          place.position?.longitude ?? null,
-          place.position?.latitude ?? null,
-          place.createdAt,
-        ],
-      );
-      known.push({ id, name: place.name, overtureId: place.overtureId });
-      return id;
-    };
+    const { find, findOrAdd } = placeFinder();
     for (const visit of visits) {
-      const placeId = placeHere(visit.placeId);
+      const placeId = findOrAdd(saved.get(visit.placeId)!);
       // The same as logging a visit: somewhere you've been is no longer somewhere to try.
-      moved += db.runSync("DELETE FROM wants WHERE place_id = ?", [placeId]).changes;
-      db.runSync(
-        `INSERT INTO visits
-           (id, place_id, visited_on, score, would_go_back, price_pence, note, created_at, in_copy)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-        [
-          visit.id,
-          placeId,
-          visit.visitedOn,
-          visit.score,
-          visit.wouldGoBack === undefined ? null : Number(visit.wouldGoBack),
-          visit.pricePence ?? null,
-          visit.note ?? null,
-          visit.createdAt,
-        ],
-      );
-      const extras = { dishes: visit.dishes, companions: visit.people, photos: visit.photos };
-      for (const [table, values] of Object.entries(extras)) {
-        const column = table === "photos" ? "file" : "name";
-        values.forEach((value, position) =>
-          db.runSync(`INSERT INTO ${table} (visit_id, position, ${column}) VALUES (?, ?, ?)`, [
-            visit.id,
-            position,
-            value,
-          ]),
-        );
-      }
+      if (takeOffWants(placeId)) moved += 1;
+      const changedAt = noteChange("visit", visit.id, { at: timeOf(visit.createdAt) });
+      insertRecord(visit, placeId, { changedAt, inCopy: true });
+      sendPhotos(visit.photos);
     }
     const taken = new Set(
       db
@@ -344,16 +200,15 @@ function addRows(copy: Copy, visits: SavedVisit[]) {
     for (const want of copy.wants) {
       // Asking adds the place, so check first that it would have a use.
       const place = saved.get(want.placeId)!;
-      const match = known.find(
-        (other) => other.id === place.id || samePlace({ ...other, kind: place.kind }, place),
-      );
-      if (match && taken.has(match.id)) continue;
-      const placeId = placeHere(want.placeId);
+      const match = find(place);
+      if (match && taken.has(match)) continue;
+      const placeId = findOrAdd(place);
       taken.add(placeId);
-      db.runSync("INSERT INTO wants (place_id, note, created_at) VALUES (?, ?, ?)", [
+      db.runSync("INSERT INTO wants (place_id, note, created_at, changed_at) VALUES (?, ?, ?, ?)", [
         placeId,
         want.note ?? null,
         want.createdAt,
+        noteChange("want", wantKey(place), { at: timeOf(want.createdAt) }),
       ]);
       wants += 1;
     }
@@ -384,57 +239,3 @@ async function readCopy(zip: Awaited<ReturnType<typeof openZip>>, folder: string
   }
   return { ...(copy as Copy), places, visits, wants };
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-const isListOf = <T>(value: unknown, isOne: (item: unknown) => item is T): value is T[] =>
-  Array.isArray(value) && value.every(isOne);
-const isText = (value: unknown): value is string =>
-  typeof value === "string" && value.trim() !== "" && value.length <= 2000;
-const isMissingOr = <T>(value: unknown, isOne: (item: unknown) => item is T) =>
-  value === undefined || isOne(value);
-const isId = (value: unknown): value is string =>
-  typeof value === "string" && /^[\w-]{1,100}$/.test(value);
-// Goes into a file's address, so it can't be allowed to point anywhere else.
-const isPhotoName = (value: unknown): value is string =>
-  typeof value === "string" && /^[\w-]{1,100}\.jpe?g$/i.test(value);
-const isDay = (value: unknown): value is string => {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  // "2026-02-31" would quietly become 3 March.
-  const date = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
-};
-const isBetween = (value: unknown, low: number, high: number) =>
-  typeof value === "number" && value >= low && value <= high;
-
-const isPosition = (value: unknown): value is SavedPlace["position"] =>
-  isRecord(value) && isBetween(value.longitude, -180, 180) && isBetween(value.latitude, -90, 90);
-const isPlace = (value: unknown): value is SavedPlace =>
-  isRecord(value) &&
-  isId(value.id) &&
-  isText(value.name) &&
-  kinds.includes(value.kind as Kind) &&
-  isMissingOr(value.overtureId, isText) &&
-  isMissingOr(value.address, isText) &&
-  isMissingOr(value.position, isPosition) &&
-  isText(value.createdAt);
-const isVisit = (value: unknown): value is SavedVisit =>
-  isRecord(value) &&
-  isId(value.id) &&
-  isId(value.placeId) &&
-  isDay(value.visitedOn) &&
-  isBetween(value.score, 1, 10) &&
-  (value.wouldGoBack === undefined || typeof value.wouldGoBack === "boolean") &&
-  (value.pricePence === undefined ||
-    (Number.isInteger(value.pricePence) && isBetween(value.pricePence, 0, 1e9))) &&
-  isMissingOr(value.note, isText) &&
-  isListOf(value.dishes, isText) &&
-  isListOf(value.people, isText) &&
-  isListOf(value.photos, isPhotoName) &&
-  value.photos.length <= maxPhotos &&
-  isText(value.createdAt);
-const isWant = (value: unknown): value is SavedWant =>
-  isRecord(value) &&
-  isId(value.placeId) &&
-  isMissingOr(value.note, isText) &&
-  isText(value.createdAt);

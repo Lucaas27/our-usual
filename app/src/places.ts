@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { db } from "./db";
-import { deletePhoto, keepPhotos, photoUri } from "./photos";
+import { noteChange, refreshStatus, sendPhotos, takeOffWants, wantKey } from "./outbox";
+import { maxPhotos, deletePhoto, keepPhotos, photoUri } from "./photos";
 import type { Position } from "./squares";
 
 export const kinds = ["Coffee", "Restaurant", "Pub or bar", "Bakery", "Takeaway"] as const;
@@ -15,7 +16,7 @@ export type Visit = {
   wouldGoBack?: boolean;
   /** In the order they were added. */
   dishes: string[];
-  /** Who else was there. Only names, and only on this phone. */
+  /** Who else was there. Only names, and only this person sees them. */
   people: string[];
   pricePence?: number;
   note?: string;
@@ -67,8 +68,8 @@ export type NewVisit = VisitDetails & {
 };
 
 export type ChangedVisit = VisitDetails & {
-  /** The names of the photos it already had and still has. The rest are deleted. */
-  keptPhotos: string[];
+  /** The names of photos to delete. The others stay, even any that another phone added meanwhile. */
+  removedPhotos: string[];
   /** Where newly prepared photos are now. */
   newPhotos: string[];
 };
@@ -194,6 +195,7 @@ export function reloadPlaces() {
     if (other) other.sharesName = place.sharesName = true;
     byName.set(plainName(place.name), place);
   }
+  refreshStatus();
   for (const listener of listeners) listener();
 }
 
@@ -288,14 +290,18 @@ export function saveWant({ note, ...place }: PlaceInfo & { note?: string }) {
   const id = newId();
   db.withTransactionSync(() => {
     addPlace(id, place);
-    db.runSync("INSERT INTO wants (place_id, note) VALUES (?, ?)", [id, note?.trim() || null]);
+    db.runSync("INSERT INTO wants (place_id, note, changed_at) VALUES (?, ?, ?)", [
+      id,
+      note?.trim() || null,
+      noteChange("want", wantKey({ ...place, name: place.name.trim() })),
+    ]);
   });
   reloadPlaces();
 }
 
 export function removeWant(id: string) {
   db.withTransactionSync(() => {
-    db.runSync("DELETE FROM wants WHERE place_id = ?", [id]);
+    takeOffWants(id);
     db.runSync("DELETE FROM places WHERE id = ? AND id NOT IN (SELECT place_id FROM visits)", [id]);
   });
   reloadPlaces();
@@ -316,6 +322,7 @@ export function deleteVisit(id: string) {
   const visit = place?.visits.find((candidate) => candidate.id === id);
   if (!place || !visit) return;
   db.withTransactionSync(() => {
+    noteChange("visit", id);
     db.runSync("DELETE FROM visits WHERE id = ?", [id]);
     db.runSync("DELETE FROM places WHERE id = ? AND id NOT IN (SELECT place_id FROM visits)", [
       place.id,
@@ -330,22 +337,27 @@ export function deleteVisit(id: string) {
 export function changeVisit(id: string, visit: ChangedVisit) {
   const before = places.flatMap(({ visits }) => visits).find((candidate) => candidate.id === id);
   if (!before) throw new Error("No longer saved");
-  keepPhotos(visit.newPhotos, (files) =>
+  const kept = before.photos.filter((name) => !visit.removedPhotos.includes(name));
+  // Another phone may have added some too, and the account takes no visit with more than this.
+  const newPhotos = visit.newPhotos.slice(0, maxPhotos - kept.length);
+  keepPhotos(newPhotos, (files) =>
     db.withTransactionSync(() => {
       db.runSync(
         `UPDATE visits
-         SET visited_on = ?, score = ?, would_go_back = ?, price_pence = ?, note = ?, in_copy = 0
+         SET visited_on = ?, score = ?, would_go_back = ?, price_pence = ?, note = ?, in_copy = 0,
+           changed_at = ?
          WHERE id = ?`,
-        [...visitValues(visit), id],
+        [...visitValues(visit), noteChange("visit", id), id],
       );
       for (const table of ["dishes", "companions", "photos"]) {
         db.runSync(`DELETE FROM ${table} WHERE visit_id = ?`, [id]);
       }
-      insertExtras(id, visit, [...visit.keptPhotos, ...files]);
+      insertExtras(id, visit, [...kept, ...files]);
+      sendPhotos(files);
     }),
   );
   for (const name of before.photos) {
-    if (!visit.keptPhotos.includes(name)) deletePhoto(photoUri(name));
+    if (!kept.includes(name)) deletePhoto(photoUri(name));
   }
   reloadPlaces();
 }
@@ -393,13 +405,14 @@ function insertVisit(visit: NewVisit, files: string[]) {
         ]);
       }
     }
-    db.runSync("DELETE FROM wants WHERE place_id = ?", [placeId]);
+    takeOffWants(placeId);
     db.runSync(
-      `INSERT INTO visits (id, place_id, visited_on, score, would_go_back, price_pence, note)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [visitId, placeId, ...visitValues(visit)],
+      `INSERT INTO visits (id, place_id, visited_on, score, would_go_back, price_pence, note, changed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [visitId, placeId, ...visitValues(visit), noteChange("visit", visitId)],
     );
     insertExtras(visitId, visit, files);
+    sendPhotos(files);
   });
 }
 

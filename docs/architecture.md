@@ -10,6 +10,7 @@ flowchart LR
   server -->|map squares near you| app[iPhone app]
   tiles[OpenFreeMap] -->|map| app
   app --> phone[(Visits and photos, on the phone)]
+  app <-->|if you sign in| server
 ```
 
 ## The three parts
@@ -24,8 +25,8 @@ Each is its own npm project, and so is `release/`, which works out the app's ver
 
 | What | Where | If it's lost |
 |---|---|---|
-| Places, visits and "want to try" | `tastediary.db`, in SQLite | Restored from a saved copy, if there is one |
-| Photos | Files in the app's `photos` folder. The database holds their names. | Restored from the same copy |
+| Places, visits and "want to try" | `tastediary.db`, in SQLite | Comes back from the account, or from a saved copy |
+| Photos | Files in the app's `photos` folder. The database holds their names. | Comes back the same way |
 | Your session key, name and how you sign in | The phone's keychain | Sign in again |
 | The photo of you | A file in the app's `profile` folder | Downloaded again |
 | UK places near you | `uk-places.db`, in the cache folder | Downloaded again |
@@ -45,7 +46,19 @@ The code is in `app/src/sign-in.ts` and `app/src/account.ts`, and in `server/src
 3. Photos are remade as small copies without location or camera details.
 4. The visit, the place's details and the photos are saved together, or not at all.
 
+## Saving to the account
+
+1. Everything logged, changed or deleted is noted in the `unsent` table in the same step, signed in or not. That way, signing in later sends it all.
+2. When someone is signed in, the app sends what is in `unsent`, asks for what is new, then sends and fetches photos. It does this a second after a change, on opening, and again after a wait if it fails.
+3. A row leaves `unsent` only once the server has it. If it changed again meanwhile, it stays.
+4. Each visit or place to try is one row on the server, with its place inside. The change with the latest time is kept. A phone always gives a change a later time than the one it replaces, even if its clock is slow. A deleted visit stays deleted, even if another phone changes it later.
+5. Signing out removes the diary from the phone. If the account signs the phone out, the diary stays.
+
+The lists are in `app/src/outbox.ts`, the sending is in `app/src/sync.ts`, and the server's part is in `server/src/diary.ts`.
+
 ## Saving and restoring a copy
+
+Offered only on a phone that has no account.
 
 1. "Save a copy" writes everything into one zip, `tastediary.json` and the photos, then opens the share sheet. The zip is deleted the next time the app starts.
 2. "Restore from a copy" checks the whole list, then adds the visits and places to try that are missing, all in one step.
@@ -54,6 +67,7 @@ The code is in `app/src/backup.ts`, and `app/src/zip.ts` reads and writes the fi
 
 ## Privacy
 
+- With an account, notes and the names of who was there are stored on the server too. Only that person can read them.
 - A saved copy holds notes and people's names. It goes only where its owner sends it.
 - The app reads your location only while a screen needs it, and never saves it.
 - The server is asked for a square about 3 km across, never your exact position. It keeps no log of which one.

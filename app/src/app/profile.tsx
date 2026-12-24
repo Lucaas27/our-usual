@@ -1,12 +1,14 @@
 import { useRouter } from "expo-router";
-import { ChevronLeft, ChevronRight, Moon, Sun, UserRound } from "lucide-react-native";
+import { Check, ChevronLeft, ChevronRight, Moon, Sun, UserRound } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { connect, profilePhotoUri, signOut, useProfile } from "../account";
+import { connect, profilePhotoUri, useProfile } from "../account";
 import { useCopyStatus } from "../backup";
+import { hasAccountHere, type Status, useStatus } from "../outbox";
 import { countOf } from "../places";
 import type { Provider } from "../sign-in";
+import { isAllSaved, signOutAndClear, sync } from "../sync";
 import { onPicture, useTheme } from "../theme";
 import { Button } from "../ui/button";
 import { Face } from "../ui/face";
@@ -22,17 +24,20 @@ export default function ProfileScreen() {
   const profile = useProfile();
   const { places, visits, photos } = useCopyStatus();
   const { busy, problem, run } = useWork();
+  const status = useStatus();
   const height = insets.top + 170;
   const { isPast, onScroll } = usePastPicture(height);
   const totals = [countOf(places, "place"), countOf(visits, "visit"), countOf(photos, "photo")];
 
   const askToSignOut = () =>
     Alert.alert(
-      "Sign out?",
-      "Your diary stays on this phone.",
+      isAllSaved(status) ? "Sign out?" : "Sign out and lose what isn’t saved?",
+      isAllSaved(status)
+        ? "Your diary leaves this phone. It stays in your account, and comes back when you sign in."
+        : `Your account doesn’t have ${waiting(status)} yet, and signing out deletes them from this phone.`,
       [
         { text: "Cancel", style: "cancel" },
-        { text: "Sign out", style: "destructive", onPress: () => run(signOut) },
+        { text: "Sign out", style: "destructive", onPress: () => run(signOutAndClear) },
       ],
       { userInterfaceStyle: isDark ? "dark" : "light" },
     );
@@ -89,6 +94,7 @@ export default function ProfileScreen() {
               {problem}
             </Text>
           ) : null}
+          {profile ? <SavedRow status={status} /> : null}
           {profile
             ? (["apple", "google"] as const).map((provider) => (
                 <SignInRow
@@ -100,9 +106,11 @@ export default function ProfileScreen() {
                 />
               ))
             : null}
-          <Row label="Save or restore a copy" onPress={() => router.push("/data")}>
-            <ChevronRight size={20} color={colours.muted} />
-          </Row>
+          {profile || hasAccountHere() ? null : (
+            <Row label="Save or restore a copy" onPress={() => router.push("/data")}>
+              <ChevronRight size={20} color={colours.muted} />
+            </Row>
+          )}
           {profile ? <Row label="Sign out" disabled={busy} onPress={askToSignOut} /> : null}
         </View>
       </ScrollView>
@@ -127,6 +135,46 @@ export default function ProfileScreen() {
         </PictureButton>
       </View>
     </View>
+  );
+}
+
+/** What the account doesn't have yet, in words. */
+const waiting = ({ unsent, photosToSend }: Status) =>
+  [unsent > 0 && countOf(unsent, "change"), photosToSend > 0 && countOf(photosToSend, "photo")]
+    .filter(Boolean)
+    .join(" and ");
+
+function SavedRow({ status }: { status: Status }) {
+  const { colours } = useTheme();
+  const isSaved = isAllSaved(status);
+  const isBehind = status.state === "behind";
+  const coming = status.photosToFetch.size;
+  const text = !isSaved
+    ? `${waiting(status)} to save`
+    : coming > 0
+      ? `${countOf(coming, "photo")} on the way`
+      : "Everything is saved";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Your diary, ${text}`}
+      accessibilityHint="Checks your account now"
+      onPress={() => void sync()}
+      style={[styles.row, styles.wrap, { borderColor: colours.saucer }]}
+    >
+      <Text colour={colours.muted}>Your diary</Text>
+      <View style={styles.saved}>
+        {isSaved && coming === 0 ? (
+          <Check size={18} color={colours.accent} strokeWidth={2.5} />
+        ) : null}
+        <Text weight={500}>{text}</Text>
+      </View>
+      {isBehind ? (
+        <Text size={15} colour={colours.muted} style={{ width: "100%", paddingBottom: 6 }}>
+          No connection. The app keeps trying, or tap to try now.
+        </Text>
+      ) : null}
+    </Pressable>
   );
 }
 
@@ -206,5 +254,7 @@ const styles = StyleSheet.create({
     gap: 12,
     borderTopWidth: 1,
   },
+  wrap: { flexWrap: "wrap", alignContent: "center", rowGap: 0 },
+  saved: { flexDirection: "row", alignItems: "center", gap: 7, flexShrink: 1 },
   connect: { minHeight: 44, justifyContent: "center", paddingLeft: 16 },
 });

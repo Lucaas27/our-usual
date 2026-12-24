@@ -1,0 +1,378 @@
+import { File } from "expo-file-system";
+import { AppState } from "react-native";
+import { call, readAccount, send, signOut, whenAccountChanges } from "./account";
+import { db } from "./db";
+import {
+  accountHere,
+  fetchPhotos,
+  finishJob,
+  type Kind,
+  noteChange,
+  photoJobs,
+  readStatus,
+  readWantRows,
+  refreshStatus,
+  setAccountHere,
+  takeOffWants,
+  wantKey,
+  whenChanged,
+} from "./outbox";
+import { clearLeftoverPhotos, deletePhoto, photoUri, writePhoto } from "./photos";
+import { reloadPlaces } from "./places";
+import {
+  insertRecord,
+  isPlace,
+  isRecord,
+  isVisit,
+  isWant,
+  placeFinder,
+  readRecords,
+  type SavedPlace,
+  type SavedVisit,
+  type SavedWant,
+} from "./records";
+
+// Copies the diary to the account and back. Each visit or place to try travels whole, with its
+// place inside, so that one never waits for another. The words go first and the photos after.
+
+type VisitBody = Omit<SavedVisit, "id" | "placeId"> & { place: SavedPlace };
+type WantBody = Omit<SavedWant, "placeId"> & { place: SavedPlace };
+/** A body of null means it was deleted. */
+type Change = { id: string; kind: Kind; changedAt: number; body: unknown };
+
+const atOnce = 25;
+const retryAfter = [10, 30, 60, 300];
+
+let running: Promise<void> | undefined;
+let again = false;
+let failures = 0;
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+/** Starts keeping the account and this phone the same. Call it once, when the app starts. */
+export function startSync() {
+  whenChanged(() => later(1));
+  let key = readAccount()?.key;
+  whenAccountChanges(() => {
+    const now = readAccount()?.key;
+    if (now !== key && now) void sync();
+    key = now;
+  });
+  AppState.addEventListener("change", (state) => {
+    if (state === "active") void sync();
+  });
+  void sync();
+}
+
+function later(seconds: number) {
+  if (!readAccount()) return;
+  clearTimeout(timer);
+  timer = setTimeout(() => void sync(), seconds * 1000);
+}
+
+/** Sends and fetches everything there is. Asking while it runs makes it go round once more. */
+export function sync() {
+  if (!readAccount()) return Promise.resolve();
+  again = true;
+  running ??= run().finally(() => {
+    running = undefined;
+  });
+  return running;
+}
+
+async function run() {
+  clearTimeout(timer);
+  refreshStatus("working");
+  try {
+    while (again) {
+      again = false;
+      await goRound();
+    }
+    failures = 0;
+    refreshStatus("quiet");
+  } catch (error) {
+    if (error instanceof SignedOut || !readAccount()) return refreshStatus("quiet");
+    // Usually no signal. What's left stays in the outbox.
+    refreshStatus("behind");
+    later(retryAfter[Math.min(failures, retryAfter.length - 1)]!);
+    failures += 1;
+  }
+}
+
+/** Signed out, or in as someone else, while an answer was on its way. */
+class SignedOut extends Error {}
+
+async function goRound() {
+  const account = readAccount();
+  if (!account) return;
+  const check = () => {
+    if (readAccount()?.key !== account.key) throw new SignedOut();
+  };
+  settleIn(account.profile.id);
+  await sendChanges(check);
+  await fetchChanges(check);
+  await sendPhotoFiles(check);
+  await fetchPhotoFiles(check);
+}
+
+/** The first time someone signs in here, everything on the phone is new to their account. */
+function settleIn(personId: string) {
+  const here = accountHere();
+  if (here?.personId === personId) return;
+  db.withTransactionSync(() => {
+    // What was deleted before is no reason to delete it from this account.
+    const kept = new Set(readRecords().visits.map(({ id }) => id));
+    for (const { key } of readWantRows()) kept.add(key);
+    for (const { id } of db.getAllSync<{ id: string }>("SELECT id FROM unsent")) {
+      if (!kept.has(id)) db.runSync("DELETE FROM unsent WHERE id = ?", [id]);
+    }
+    if (here) {
+      // What was sent to the last account must be sent again to this one.
+      db.runSync(
+        "INSERT OR IGNORE INTO unsent (id, kind, changed_at) SELECT id, 'visit', changed_at FROM visits",
+      );
+      for (const { key, changed_at } of readWantRows()) {
+        db.runSync("INSERT OR IGNORE INTO unsent (id, kind, changed_at) VALUES (?, 'want', ?)", [
+          key,
+          changed_at,
+        ]);
+      }
+      db.runSync("INSERT OR IGNORE INTO photo_jobs (file, job) SELECT file, 'send' FROM photos");
+    }
+    setAccountHere({ personId, seen: 0 });
+  });
+}
+
+async function sendChanges(check: () => void) {
+  const waiting = readUnsent();
+  for (let from = 0; from < waiting.length; from += atOnce) {
+    await sendSome(waiting.slice(from, from + atOnce), check);
+  }
+}
+
+async function sendSome(changes: Change[], check: () => void) {
+  const response = await send("POST", "/diary/changes", { changes });
+  check();
+  if (response.status === 400 || response.status === 413) {
+    // One that the server can't take mustn't hold up the rest. It stays in the outbox.
+    if (changes.length === 1) return console.error("The account refused", changes[0]!.id);
+    for (const change of changes) await sendSome([change], check);
+    return;
+  }
+  if (!response.ok) await failed();
+  db.withTransactionSync(() => {
+    for (const { id, changedAt } of changes) {
+      // Changed again while it was being sent: the new change still has to go.
+      db.runSync("DELETE FROM unsent WHERE id = ? AND changed_at = ?", [id, changedAt]);
+    }
+  });
+  refreshStatus();
+}
+
+/** Asks who is signed in, which signs the phone out if nobody is, then gives up for now. */
+async function failed(): Promise<never> {
+  await call("GET", "/me");
+  throw new Error("The account didn't answer properly");
+}
+
+function readUnsent(): Change[] {
+  const { places, visits, wants } = readRecords();
+  const place = new Map(places.map((one) => [one.id, one]));
+  const bodies = new Map<string, VisitBody | WantBody>();
+  for (const { id, placeId, ...visit } of visits) {
+    bodies.set(id, { ...visit, place: place.get(placeId)! });
+  }
+  for (const { placeId, ...want } of wants) {
+    bodies.set(wantKey(place.get(placeId)!), { ...want, place: place.get(placeId)! });
+  }
+  return db
+    .getAllSync<{ id: string; kind: Kind; changed_at: number }>(
+      "SELECT id, kind, changed_at FROM unsent ORDER BY changed_at",
+    )
+    .map(({ id, kind, changed_at }) => ({
+      id,
+      kind,
+      changedAt: changed_at,
+      body: bodies.get(id) ?? null,
+    }));
+}
+
+async function fetchChanges(check: () => void) {
+  for (let more = true; more;) {
+    const { personId, seen } = accountHere()!;
+    const page = (await call("GET", `/diary/changes?since=${seen}`)) as {
+      changes: Change[];
+      next: number;
+      more: boolean;
+    };
+    check();
+    const gone: string[] = [];
+    db.withTransactionSync(() => {
+      for (const change of page.changes) gone.push(...apply(change));
+      setAccountHere({ personId, seen: page.next });
+    });
+    // Only once nothing on this phone uses them.
+    for (const name of gone) deletePhoto(photoUri(name));
+    if (page.changes.length > 0) reloadPlaces();
+    more = page.more;
+  }
+}
+
+/** Makes one change from the account here too. Gives the names of photos that are no longer used. */
+function apply(change: Change): string[] {
+  const { id, changedAt } = change;
+  // A deleted visit stays deleted, whatever was done to it here since.
+  const isFinal = change.kind === "visit" && change.body === null;
+  const [mine] = db.getAllSync<{ changed_at: number }>(
+    "SELECT changed_at FROM unsent WHERE id = ?",
+    [id],
+  );
+  // Ours is later, and will replace the account's.
+  if (mine && mine.changed_at > changedAt && !isFinal) return [];
+  const gone = change.kind === "visit" ? applyVisit(change) : applyWant(change);
+  if (gone && isFinal) db.runSync("DELETE FROM unsent WHERE id = ?", [id]);
+  else if (gone) db.runSync("DELETE FROM unsent WHERE id = ? AND changed_at <= ?", [id, changedAt]);
+  else console.error("Couldn't read from the account", id);
+  return gone ?? [];
+}
+
+function applyVisit({ id, changedAt, body }: Change): string[] | undefined {
+  const visit = readVisit(id, body);
+  if (visit === undefined) return undefined;
+  const before = db
+    .getAllSync<{ file: string }>("SELECT file FROM photos WHERE visit_id = ?", [id])
+    .map(({ file }) => file);
+  db.runSync("DELETE FROM visits WHERE id = ?", [id]);
+  if (visit) {
+    const placeId = placeFinder().findOrAdd(visit.place);
+    // The same as logging a visit: somewhere you've been is no longer somewhere to try.
+    takeOffWants(placeId);
+    insertRecord(visit, placeId, { changedAt, inCopy: false });
+    fetchPhotos(
+      visit.photos.filter((name) => !before.includes(name) && !new File(photoUri(name)).exists),
+    );
+  }
+  removeUnusedPlaces();
+  return before.filter((name) => !visit?.photos.includes(name));
+}
+
+function applyWant({ id, changedAt, body }: Change): string[] | undefined {
+  const want = readWant(body);
+  if (want === undefined) return undefined;
+  const old = readWantRows().find(({ key }) => key === id);
+  if (old) db.runSync("DELETE FROM wants WHERE place_id = ?", [old.place_id]);
+  if (want) {
+    const known = placeFinder().find(want.place);
+    const twin = readWantRows().find(({ place_id }) => place_id === known);
+    const isVisited =
+      known !== undefined &&
+      db.getAllSync("SELECT id FROM visits WHERE place_id = ? LIMIT 1", [known]).length > 0;
+    // Two phones can spell a place differently, which makes two keys. Both phones must keep the
+    // same one, or each would delete the other's. The higher key has more details, if either has.
+    if (isVisited || (twin && twin.key > id)) {
+      // The account's list needs correcting too.
+      noteChange("want", id, { after: changedAt });
+    } else {
+      if (twin) {
+        takeOffWants(twin.place_id);
+        // So that the place is added again with the spelling that the key was made from.
+        removeUnusedPlaces();
+      }
+      db.runSync("INSERT INTO wants (place_id, note, created_at, changed_at) VALUES (?, ?, ?, ?)", [
+        placeFinder().findOrAdd(want.place),
+        want.note ?? null,
+        want.createdAt,
+        changedAt,
+      ]);
+    }
+  }
+  removeUnusedPlaces();
+  return [];
+}
+
+const removeUnusedPlaces = () =>
+  db.runSync(
+    "DELETE FROM places WHERE id NOT IN (SELECT place_id FROM visits UNION SELECT place_id FROM wants)",
+  );
+
+/** Null for a deleted visit, and undefined for one that this version of the app can't read. */
+function readVisit(id: string, body: unknown) {
+  if (body === null) return null;
+  if (!isRecord(body) || !isPlace(body.place)) return undefined;
+  const visit: unknown = { ...body, id, placeId: body.place.id };
+  return isVisit(visit) ? { ...visit, place: body.place } : undefined;
+}
+
+function readWant(body: unknown) {
+  if (body === null) return null;
+  if (!isRecord(body) || !isPlace(body.place)) return undefined;
+  const want: unknown = { ...body, placeId: body.place.id };
+  return isWant(want) ? { ...want, place: body.place } : undefined;
+}
+
+const photoPath = ({ file, visit_id }: { file: string; visit_id: string }) =>
+  `/diary/visits/${visit_id}/photos/${file}`;
+
+async function sendPhotoFiles(check: () => void) {
+  for (const photo of photoJobs().filter(({ job }) => job === "send")) {
+    const file = new File(photoUri(photo.file));
+    // Lost from this phone, so there is nothing to send.
+    if (file.exists) {
+      const response = await send("PUT", photoPath(photo), await file.bytes());
+      check();
+      if (response.status === 400 || response.status === 413) {
+        console.error("The account refused a photo", photo.file);
+        continue;
+      }
+      // The account doesn't have the visit with this photo yet, as when it was logged a moment ago.
+      // If the visit has lost the photo instead, the photo leaves this list with it.
+      if (response.status === 404) continue;
+      if (!response.ok) await failed();
+    }
+    finishJob(photo.file);
+    refreshStatus();
+  }
+}
+
+async function fetchPhotoFiles(check: () => void) {
+  for (const photo of photoJobs().filter(({ job }) => job === "fetch")) {
+    const response = await send("GET", photoPath(photo));
+    check();
+    // The phone that took it hasn't sent it yet. It is asked for again next time.
+    if (response.status === 404) continue;
+    if (!response.ok) await failed();
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    check();
+    // Deleted here while it was on its way.
+    if (!photoJobs().some(({ file }) => file === photo.file)) continue;
+    await writePhoto(photo.file, bytes);
+    finishJob(photo.file);
+    refreshStatus();
+  }
+}
+
+/** Takes the diary off this phone and leaves it in the account. */
+export async function signOutAndClear() {
+  // Whatever is on its way finds that nobody is signed in, and stops. The diary goes without waiting
+  // for the server, so that it can't be left behind for the next person, or take a new visit with it.
+  const leaving = signOut();
+  clearTimeout(timer);
+  db.withTransactionSync(() => {
+    for (const table of [
+      "visits",
+      "wants",
+      "places",
+      "unsent",
+      "photo_jobs",
+      "account_here",
+      "last_copy",
+    ]) {
+      db.runSync(`DELETE FROM ${table}`);
+    }
+  });
+  clearLeftoverPhotos();
+  reloadPlaces();
+  await leaving;
+}
+
+/** Nothing would be lost if this phone were. */
+export const isAllSaved = ({ unsent, photosToSend } = readStatus()) => unsent + photosToSend === 0;
