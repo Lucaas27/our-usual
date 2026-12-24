@@ -129,7 +129,7 @@ function Waiting({ invitation: { id, name, from, audience } }: { invitation: Inv
           <Text size={15} colour={colours.muted}>
             If you join, the people in it see your name, your photo and what you put in it.
             {audience === "public"
-              ? " This list is public, but you stay hidden from everyone else unless you say yes."
+              ? " This list is public, so everyone else in TasteDiary sees that too."
               : ""}
           </Text>
         </View>
@@ -145,7 +145,7 @@ function Waiting({ invitation: { id, name, from, audience } }: { invitation: Inv
           accessibilityLabel={`Join ${name}`}
           height={46}
           disabled={busy}
-          onPress={() => run(() => acceptInvitation(id))}
+          onPress={() => run(() => acceptInvitation(id, audience === "public"))}
           style={styles.answer}
         />
         <Button

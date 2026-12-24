@@ -1,35 +1,24 @@
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { Check, ChevronLeft, Plus } from "lucide-react-native";
-import { useCallback, useMemo, useState } from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { ChevronLeft, MessageCircle } from "lucide-react-native";
+import { useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AccountProblem, useProfile } from "../../account";
 import {
   arrange,
   type Group,
-  groupPlaces,
   nameOf,
   rounded,
   type SharedPlace,
   shotsOf,
-} from "../../list-places";
-import { type PublicList, readPublicList } from "../../lists";
-import {
-  capital,
-  countOf,
-  dateName,
-  listed,
-  samePlace,
-  saveWant,
-  usePlaces,
-  useWants,
-} from "../../places";
-import { onPicture, useTheme } from "../../theme";
-import { Drawing } from "../../ui/drawing";
-import { ListNotice } from "../../ui/list-notice";
-import { ListsNeedAccount } from "../../ui/lists-need-account";
-import { MemberFace } from "../../ui/member-face";
-import { PhotoViewer } from "../../ui/photo-viewer";
+} from "../../../list-places";
+import { capital, countOf, dateName, listed } from "../../../places";
+import { onPicture, useTheme } from "../../../theme";
+import { Drawing } from "../../../ui/drawing";
+import { ListNotice } from "../../../ui/list-notice";
+import { ListsNeedAccount } from "../../../ui/lists-need-account";
+import { MemberFace } from "../../../ui/member-face";
+import { usePublicList } from "../../../ui/public-list";
+import { PhotoViewer } from "../../../ui/photo-viewer";
 import {
   PictureButton,
   PictureTitle,
@@ -37,56 +26,24 @@ import {
   Saucers,
   StatusBarOverPicture,
   usePastPicture,
-} from "../../ui/rim";
-import { ScoreCup } from "../../ui/score-cup";
-import { SharedPhoto, type Shot } from "../../ui/shared-photo";
-import { Text } from "../../ui/text";
-import { useWork, wordsFor } from "../../ui/work";
+} from "../../../ui/rim";
+import { ScoreCup } from "../../../ui/score-cup";
+import { SharedPhoto, type Shot } from "../../../ui/shared-photo";
+import { Text } from "../../../ui/text";
+import { WantToTry } from "../../../ui/want-to-try";
 
-/** Someone else's public list. Looking is all there is, apart from saving a place to try. */
+/** Someone else's public list. Anyone can save a place to try, or open one to talk about it. */
 export default function PublicListScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colours } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const me = useProfile()?.id;
-  const [list, setList] = useState<PublicList>();
-  const [problem, setProblem] = useState<string>();
-  const [isGone, setIsGone] = useState(false);
+  const { me, list, group, places, problem, isGone, load } = usePublicList(id);
   const [opened, setOpened] = useState<{ place: SharedPlace; shot: Shot }>();
   const height = insets.top + 250;
   const { isPast, onScroll } = usePastPicture(height);
 
-  const load = useCallback(async () => {
-    try {
-      setList(await readPublicList(id));
-      setProblem(undefined);
-    } catch (error) {
-      if (error instanceof AccountProblem && error.reason === "no_list") {
-        // What was here is private now, so it goes from the screen too.
-        setList(undefined);
-        setIsGone(true);
-      } else setProblem(wordsFor(error));
-    }
-  }, [id]);
-  useFocusEffect(
-    useCallback(() => {
-      if (me) void load();
-    }, [me, load]),
-  );
-
-  const group = useMemo<Group>(
-    () => ({
-      listId: id,
-      me,
-      ownerId: list?.ownerId,
-      people: list?.people ?? [],
-      asOf: list?.asOf,
-      isPublic: true,
-    }),
-    [id, me, list],
-  );
-  const { been } = useMemo(() => arrange(groupPlaces(list?.entries ?? [])), [list]);
+  const { been } = useMemo(() => arrange(places), [places]);
   const cover = been.flatMap(shotsOf);
   const by = list && listed(list.people.map(({ name }) => name));
 
@@ -101,6 +58,12 @@ export default function PublicListScreen() {
             group={group}
             place={item}
             onPhoto={(shot) => setOpened({ place: item, shot })}
+            onOpen={(comments) =>
+              router.push({
+                pathname: "/public/[id]/place/[key]",
+                params: { id, key: item.key, ...(comments && { comments }) },
+              })
+            }
           />
         )}
         contentInsetAdjustmentBehavior="never"
@@ -193,15 +156,16 @@ function PublicPlace({
   group,
   place: { place, visits, scores, ...rest },
   onPhoto,
+  onOpen,
 }: {
   group: Group;
   place: SharedPlace;
   onPhoto: (shot: Shot) => void;
+  /** With "open" for someone who tapped the comments. */
+  onOpen: (comments?: "open") => void;
 }) {
   const { colours } = useTheme();
-  const { busy, problem, run } = useWork();
-  const been = usePlaces().some((mine) => samePlace(mine, place));
-  const wanted = useWants().some((mine) => samePlace(mine, place));
+  const comments = visits.reduce((sum, one) => sum + one.comments.length, 0);
   const score = rounded(scores.reduce((sum, one) => sum + one.score, 0) / scores.length);
   const several = group.people.length > 1;
   const latest = visits[0]!.visit.visitedOn;
@@ -218,7 +182,8 @@ function PublicPlace({
           onPress={onPhoto}
           style={styles.picture}
         />
-        <View style={{ flex: 1, gap: 3 }}>
+        {/* Screen readers have the button below for this, and need the name as a heading. */}
+        <Pressable accessible={false} onPress={() => onOpen()} style={{ flex: 1, gap: 3 }}>
           <Text accessibilityRole="header" weight={600} size={18}>
             {place.name}
           </Text>
@@ -230,7 +195,7 @@ function PublicPlace({
               {place.address}
             </Text>
           ) : null}
-        </View>
+        </Pressable>
         <ScoreCup
           score={score}
           size={46}
@@ -251,33 +216,24 @@ function PublicPlace({
           </Text>
         ) : null,
       )}
-      {been || wanted ? (
-        <View style={styles.save}>
-          <Check size={18} color={colours.muted} strokeWidth={2.5} />
-          <Text weight={600} size={16} colour={colours.muted}>
-            {been ? "You’ve been" : "On your want to try list"}
-          </Text>
-        </View>
-      ) : (
+      <View style={styles.actions}>
+        <WantToTry place={place} />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Want to try ${place.name}`}
-          accessibilityState={{ disabled: busy }}
-          disabled={busy}
-          onPress={() => run(async () => saveWant(place))}
-          style={styles.save}
+          accessibilityLabel={
+            comments > 0
+              ? `${countOf(comments, "comment")} on ${place.name}`
+              : `Comment on ${place.name}`
+          }
+          onPress={() => onOpen("open")}
+          style={styles.talk}
         >
-          <Plus size={18} color={colours.accent} strokeWidth={2.5} />
-          <Text weight={600} size={16} colour={colours.accent}>
-            Want to try
+          <MessageCircle size={18} color={colours.muted} />
+          <Text weight={600} size={16} colour={colours.muted}>
+            {comments > 0 ? countOf(comments, "comment") : "Comment"}
           </Text>
         </Pressable>
-      )}
-      {problem ? (
-        <Text accessibilityRole="alert" size={15}>
-          {problem}
-        </Text>
-      ) : null}
+      </View>
     </View>
   );
 }
@@ -287,11 +243,6 @@ const styles = StyleSheet.create({
   place: { gap: 8, paddingHorizontal: 20, paddingBottom: 20 },
   head: { flexDirection: "row", alignItems: "center", gap: 14 },
   picture: { width: 84, height: 84, borderRadius: 20, overflow: "hidden" },
-  save: {
-    minHeight: 44,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    alignSelf: "flex-start",
-  },
+  actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 24 },
+  talk: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8 },
 });

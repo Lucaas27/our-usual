@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Image, View } from "react-native";
 import { profilePhotoUri } from "../account";
-import { type Group, nameOf } from "../list-places";
+import { type Group, nameOf, personIn } from "../list-places";
 import { facePhoto } from "../lists";
 import { useTheme } from "../theme";
 import { Text } from "./text";
@@ -25,13 +25,14 @@ export function MemberFace({
 }) {
   const { colours } = useTheme();
   const [failed, setFailed] = useState<string>();
-  const { me, people } = group;
+  const { me, people, guests = [] } = group;
   const isMe = personId === me;
-  const person = people.find(({ id }) => id === personId);
+  const person = personIn(group, personId);
+  const isGuest = guests.some(({ id }) => id === personId);
   const mine = isMe ? profilePhotoUri() : undefined;
   const source = mine
     ? { uri: mine }
-    : person && facePhoto(person, group.isPublic ? group.listId : undefined);
+    : person && facePhoto(person, group.isPublic || isGuest ? group.listId : undefined);
   const shape = { width: size, height: size, borderRadius: size / 2 };
   if (source && failed !== source.uri) {
     return (
@@ -44,7 +45,9 @@ export function MemberFace({
       />
     );
   }
-  const place = people.filter(({ id }) => id !== me).findIndex(({ id }) => id === personId);
+  const place = [...people, ...guests]
+    .filter(({ id }) => id !== me)
+    .findIndex(({ id }) => id === personId);
   const [background, ink] = plain
     ? [colours.ink, colours.background]
     : isMe

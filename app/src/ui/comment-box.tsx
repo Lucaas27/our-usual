@@ -2,7 +2,7 @@ import { ArrowUp } from "lucide-react-native";
 import { type ComponentRef, type Ref, useRef, useState } from "react";
 import { TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { entryKey } from "../list-places";
+import { entryKey, type Group } from "../list-places";
 import { comment, newCommentId, type SharedEntry } from "../lists";
 import { dateName } from "../places";
 import { useTheme } from "../theme";
@@ -13,7 +13,7 @@ import { useWork } from "./work";
 /** Where you say something about one visit, or about someone's wish to go. */
 export function CommentBox({
   ref,
-  listId,
+  group,
   target,
   name,
   isMine,
@@ -22,7 +22,7 @@ export function CommentBox({
   onSent,
 }: {
   ref: Ref<ComponentRef<typeof TextInput>>;
-  listId: string;
+  group: Group;
   /** Missing if it left the list while this person was writing. */
   target?: SharedEntry;
   name?: string;
@@ -48,7 +48,8 @@ export function CommentBox({
     if (tried.current?.about !== about) tried.current = { about, id: newCommentId() };
     const commentId = tried.current.id;
     run(async () => {
-      await comment({ listId, personId, id }, commentId, words);
+      await comment({ listId: group.listId, personId, id }, commentId, words, group);
+      await group.reload?.();
       tried.current = undefined;
       setText("");
       onSent();
