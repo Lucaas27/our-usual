@@ -1,5 +1,11 @@
 # What's new in TasteDiary
 
+## 1.13.0 (2026-12-24)
+
+### New
+
+- See your best places, your lists and the people you share with on your profile
+
 ## 1.12.0 (2026-12-24)
 
 ### New
