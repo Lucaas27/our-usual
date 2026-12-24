@@ -1,0 +1,212 @@
+import { Directory, File, Paths } from "expo-file-system";
+import * as SecureStore from "expo-secure-store";
+import { useSyncExternalStore } from "react";
+import { deletePhoto, preparePhoto } from "./photos";
+import { serverAddress } from "./server";
+import { askFor, type Provider } from "./sign-in";
+
+export type Profile = {
+  id: string;
+  name: string | null;
+  /** Changes when the photo does. */
+  photo: string | null;
+  signIns: Provider[];
+};
+type Account = { key: string; profile: Profile };
+
+/** Why something about the account didn't work, in words for the person. */
+export class AccountProblem extends Error {}
+
+// The key opens the whole diary, so it lives in the phone's keychain, not in our database.
+const slot = "account";
+const keychain = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK };
+
+let account = load();
+const listeners = new Set<() => void>();
+
+function load(): Account | undefined {
+  try {
+    const saved = SecureStore.getItem(slot);
+    return saved ? (JSON.parse(saved) as Account) : undefined;
+  } catch (error) {
+    console.error(error);
+    return undefined;
+  }
+}
+
+async function keep(next: Account | undefined) {
+  if (next) await SecureStore.setItemAsync(slot, JSON.stringify(next), keychain);
+  else await SecureStore.deleteItemAsync(slot);
+  account = next;
+  for (const listener of listeners) listener();
+}
+
+export const readAccount = () => account;
+
+export function useProfile() {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => account?.profile,
+  );
+}
+
+/** Signs in or makes an account. Gives nothing if the person changed their mind. */
+export async function signIn(provider: Provider) {
+  const proof = await askFor(provider, await newCode());
+  if (!proof) return undefined;
+  const { name, ...sent } = proof;
+  const next = (await call("POST", "/sign-in", sent)) as Account;
+  await keep(next);
+  await fetchPhoto();
+  return { isNew: next.profile.name === null, name };
+}
+
+/** Lets the other one, Apple or Google, open this account too. */
+export async function connect(provider: Provider) {
+  const proof = await askFor(provider, await newCode());
+  if (!proof) return;
+  await update("POST", "/me/sign-ins", { provider, token: proof.token });
+}
+
+export const saveName = (name: string) => update("PATCH", "/me", { name });
+
+export async function savePhoto(original: string) {
+  const small = await preparePhoto(original, 512);
+  try {
+    const bytes = await new File(small).bytes();
+    await update("PUT", "/me/photo", bytes);
+    writePhoto(bytes);
+  } finally {
+    deletePhoto(small);
+  }
+}
+
+export async function removePhoto() {
+  await update("DELETE", "/me/photo");
+  clearPhoto();
+}
+
+export async function signOut() {
+  try {
+    await call("POST", "/sign-out");
+  } catch (error) {
+    // The phone must be able to sign out without signal. Its key stops working after a year unused.
+    console.error(error);
+  }
+  await keep(undefined);
+  clearPhoto();
+}
+
+/** Picks up what changed on another phone. Without signal, what's here stays. */
+export async function refreshAccount() {
+  if (!account) return;
+  try {
+    await update("GET", "/me");
+    await fetchPhoto();
+  } catch (error) {
+    if (!(error instanceof AccountProblem)) console.error(error);
+  }
+}
+
+const folder = () => new Directory(Paths.document, "profile");
+const photoFile = () =>
+  account?.profile.photo ? new File(folder(), `${account.profile.photo}.jpg`) : undefined;
+
+/** Where the photo of the person is on this phone, if it's here. */
+export function profilePhotoUri() {
+  const file = photoFile();
+  return file?.exists ? file.uri : undefined;
+}
+
+function clearPhoto() {
+  if (folder().exists) folder().delete();
+}
+
+function writePhoto(bytes: Uint8Array) {
+  const file = photoFile();
+  if (!file) return;
+  clearPhoto();
+  folder().create({ intermediates: true, idempotent: true });
+  file.write(bytes);
+  // A new object, because screens only draw again when the profile isn't the one they had.
+  if (account) account = { ...account, profile: { ...account.profile } };
+  for (const listener of listeners) listener();
+}
+
+async function fetchPhoto() {
+  const file = photoFile();
+  if (!file) return clearPhoto();
+  if (file.exists) return;
+  try {
+    const response = await send("GET", "/me/photo");
+    if (response.ok) writePhoto(new Uint8Array(await response.arrayBuffer()));
+  } catch (error) {
+    // The first letter of the name stands in for it until next time.
+    console.error(error);
+  }
+}
+
+async function update(method: string, path: string, body?: object) {
+  const key = account?.key;
+  const profile = (await call(method, path, body)) as Profile;
+  // Signed out, or in as someone else, while the answer was on its way.
+  if (key && account?.key === key) await keep({ key, profile });
+}
+
+async function newCode() {
+  const { code } = (await call("POST", "/sign-in/code")) as { code: string };
+  return code;
+}
+
+const words: Record<string, string> = {
+  has_another_account:
+    "That one already opens a different TasteDiary account. Sign out first if you want to use it.",
+  already_has_one: "Your account already has one of those connected.",
+  not_verified: "That sign-in couldn’t be checked. Please try again.",
+  too_many_tries: "That was a lot of tries. Wait a minute, then try again.",
+  too_large: "That photo is too large. Try another.",
+  not_a_photo: "That photo couldn’t be read. Try another.",
+};
+
+async function call(method: string, path: string, body?: object): Promise<unknown> {
+  let response: Response;
+  try {
+    response = await send(method, path, body);
+  } catch {
+    throw new AccountProblem("There’s no connection. Try again when you have signal.");
+  }
+  if (response.status === 204) return undefined;
+  const answer: unknown = await response.json().catch(() => undefined);
+  if (response.ok && answer) return answer;
+  const { error } = (answer ?? {}) as { error?: string };
+  if (error === "signed_out") {
+    await keep(undefined);
+    clearPhoto();
+    throw new AccountProblem("You’ve been signed out. Sign in again to carry on.");
+  }
+  throw new AccountProblem(
+    words[error ?? ""] ?? "Something went wrong on our side. Please try again in a little while.",
+  );
+}
+
+async function send(method: string, path: string, body?: object) {
+  const bytes = body instanceof Uint8Array;
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 20_000);
+  try {
+    return await fetch(`${serverAddress}${path}`, {
+      method,
+      signal: stop.signal,
+      headers: {
+        ...(account && { Authorization: `Bearer ${account.key}` }),
+        ...(body && { "Content-Type": bytes ? "image/jpeg" : "application/json" }),
+      },
+      ...(body && { body: bytes ? (body as Uint8Array<ArrayBuffer>) : JSON.stringify(body) }),
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}

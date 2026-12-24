@@ -26,7 +26,17 @@ Each is its own npm project, and so is `release/`, which works out the app's ver
 |---|---|---|
 | Places, visits and "want to try" | `tastediary.db`, in SQLite | Restored from a saved copy, if there is one |
 | Photos | Files in the app's `photos` folder. The database holds their names. | Restored from the same copy |
+| Your session key, name and how you sign in | The phone's keychain | Sign in again |
+| The photo of you | A file in the app's `profile` folder | Downloaded again |
 | UK places near you | `uk-places.db`, in the cache folder | Downloaded again |
+
+## Signing in
+
+1. The app asks the server for a one-time code, then opens Apple's or Google's own sign-in with it.
+2. Apple or Google returns a signed token with the code inside. The app sends it to the server, which checks it and returns a session key.
+3. Every later request about the account carries that key. If the server no longer knows it, the app signs out.
+
+The code is in `app/src/sign-in.ts` and `app/src/account.ts`, and in `server/src/accounts.ts`. Google opens in the phone's secure browser sheet through `expo-auth-session`, because the usual Google library charges for one-time codes.
 
 ## Logging a visit
 

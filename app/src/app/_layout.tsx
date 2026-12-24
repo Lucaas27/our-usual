@@ -9,6 +9,7 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
 import { AppState } from "react-native";
+import { refreshAccount } from "../account";
 import { clearLeftoverPhotos } from "../photos";
 import { reloadPlaces, today } from "../places";
 import { ThemeProvider, useTheme } from "../theme";
@@ -31,6 +32,9 @@ function Screens() {
       <Stack.Screen name="index" />
       <Stack.Screen name="place/[id]" />
       <Stack.Screen name="data" />
+      <Stack.Screen name="profile" />
+      <Stack.Screen name="sign-in" options={{ presentation: "modal" }} />
+      <Stack.Screen name="name" options={{ presentation: "modal" }} />
       <Stack.Screen name="search" options={{ animation: "fade" }} />
       <Stack.Screen name="log" options={{ presentation: "modal" }} />
       <Stack.Screen name="visit/[id]" options={{ presentation: "modal" }} />
@@ -51,6 +55,7 @@ export default function RootLayout() {
   const ready = loaded || error !== null;
 
   useEffect(clearLeftoverPhotos, []);
+  useEffect(() => void refreshAccount(), []);
 
   // Opened again on another day, the lists would still say "Today" for an earlier visit.
   useEffect(() => {

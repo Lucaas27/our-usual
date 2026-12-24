@@ -1,14 +1,7 @@
 import type { CameraRef, LngLatBounds } from "@maplibre/maplibre-react-native";
 import { Link, useRouter } from "expo-router";
-import {
-  CalendarDays,
-  List,
-  Map as MapIcon,
-  Plus,
-  Search,
-  SlidersHorizontal,
-} from "lucide-react-native";
-import { useMemo, useRef, useState } from "react";
+import { CalendarDays, List, Map as MapIcon, Plus, Search, UserRound } from "lucide-react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Pressable,
   ScrollView,
@@ -37,6 +30,8 @@ import { onPicture, useTheme } from "../theme";
 import { MapCredit } from "../ui/base-map";
 import { Button, RoundButton } from "../ui/button";
 import { EntryRow } from "../ui/entry-row";
+import { readAccount } from "../account";
+import { readSetting, saveSetting } from "../settings";
 import { MapSummary } from "../ui/map-summary";
 import { MonthView } from "../ui/month-view";
 import { Photo } from "../ui/photo";
@@ -63,7 +58,7 @@ type Order = "latest" | "best";
 
 const corner = [
   { label: "Search", icon: Search, href: "/search" },
-  { label: "Your data", icon: SlidersHorizontal, href: "/data" },
+  { label: "Your profile", icon: UserRound, href: "/profile" },
 ] as const;
 
 export default function DiaryScreen() {
@@ -73,6 +68,14 @@ export default function DiaryScreen() {
   const { colours } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+
+  // Offered once. After that it waits in the profile.
+  useEffect(() => {
+    if (readSetting("sign-in-offered") || readAccount()) return;
+    saveSetting("sign-in-offered", "yes");
+    router.push("/sign-in");
+  }, [router]);
+
   return (
     <View style={{ flex: 1, backgroundColor: colours.background }}>
       {view === "list" ? (

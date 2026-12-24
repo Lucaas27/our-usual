@@ -175,3 +175,36 @@ jest.mock("expo-image-picker", () => ({
   launchCameraAsync: jest.fn(),
   launchImageLibraryAsync: jest.fn(),
 }));
+
+// The keychain, Apple's sign-in and Google's all belong to the phone.
+jest.mock("expo-secure-store", () => {
+  const kept = new Map<string, string>();
+  return {
+    AFTER_FIRST_UNLOCK: 0,
+    getItem: (name: string) => kept.get(name) ?? null,
+    setItemAsync: async (name: string, value: string) => void kept.set(name, value),
+    deleteItemAsync: async (name: string) => void kept.delete(name),
+  };
+});
+jest.mock("expo-apple-authentication", () => {
+  const { Pressable, Text } = jest.requireActual("react-native");
+  return {
+    AppleAuthenticationButtonType: { SIGN_IN: 0 },
+    AppleAuthenticationButtonStyle: { WHITE: 0, BLACK: 2 },
+    AppleAuthenticationScope: { FULL_NAME: 0 },
+    AppleAuthenticationButton: ({ onPress }: { onPress: () => void }) => (
+      <Pressable accessibilityRole="button" onPress={onPress}>
+        <Text>Sign in with Apple</Text>
+      </Pressable>
+    ),
+    signInAsync: jest.fn(),
+  };
+});
+jest.mock("expo-auth-session", () => ({
+  Prompt: { SelectAccount: "select_account" },
+  AuthRequest: jest.fn(),
+  exchangeCodeAsync: jest.fn(),
+}));
+
+// Signing in is offered the first time the app opens. The tests about that take this away.
+jest.requireActual("../src/settings").saveSetting("sign-in-offered", "yes");

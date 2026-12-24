@@ -10,7 +10,7 @@ TasteDiary is an iPhone-first app for logging the places you eat and drink. `doc
 ## Where Things Live
 
 - `server/`: Cloudflare Worker (Hono) and its D1 database. Settings are in `cloudflare.config.ts`.
-- `app/`: Expo app. Screens are in `src/app/`, shared parts in `src/ui/`, colours in `src/theme.tsx`, saved places and visits in `src/places.ts`, the search for real places in `src/uk-places.ts`, location in `src/search-area.ts`.
+- `app/`: Expo app. Screens are in `src/app/`, shared parts in `src/ui/`, colours in `src/theme.tsx`, saved places and visits in `src/places.ts`, the search for real places in `src/uk-places.ts`, location in `src/search-area.ts`, the account in `src/account.ts`.
 - `place-data/`: the job that copies UK places from Overture Maps to the `places` bucket. See `docs/place-data.md`.
 - `release/`: works out the app's version from commit messages, and checks how they are written.
 - The four are separate npm projects. Run `npm install` inside the one you are changing.
@@ -29,6 +29,7 @@ TasteDiary is an iPhone-first app for logging the places you eat and drink. `doc
 - CI never creates Cloudflare resources. Create a new database or bucket by hand first, then add its name and ID to `cloudflare.config.ts`.
 - `app/ios` and `app/android` are generated and ignored by git. Change `app.json` instead.
 - `server/migrations/` holds the server's database steps. A push to `main` runs new ones just before the new code, so they must also suit the old code. Never edit one that has shipped.
+- Set `EXPO_PUBLIC_SERVER` to the test server's address when running the app, so that trying accounts doesn't fill the live database.
 - `app/src/db.ts` holds the phone's database steps. Add new ones to the end; never edit one that has shipped.
 - Tests run the phone's SQL on Node's SQLite, so only a simulated iPhone proves the real one.
 - Add app libraries with `npx expo install`, which picks the version that fits this Expo release.

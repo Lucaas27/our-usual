@@ -15,6 +15,7 @@
       },
       "bundleIdentifier": "com.tastediary.app",
       "supportsTablet": false,
+      "usesAppleSignIn": true,
       "config": {
         "usesNonExemptEncryption": false
       }
@@ -52,7 +53,8 @@
           "locationFullAccuracyPermission": false,
           "motionUsagePermission": false
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true

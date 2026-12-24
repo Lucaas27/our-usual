@@ -1,0 +1,112 @@
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useState } from "react";
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { profilePhotoUri, saveName, useProfile } from "../account";
+import { useTheme } from "../theme";
+import { Button } from "../ui/button";
+import { Face } from "../ui/face";
+import { Field } from "../ui/field";
+import { PhotoWall } from "../ui/photo-wall";
+import { useProfilePhoto } from "../ui/profile-photo";
+import { RimWithSeat, StatusBarOverPicture } from "../ui/rim";
+import { Text } from "../ui/text";
+import { useWork } from "../ui/work";
+
+/** What to call someone, and their photo. New accounts come here first, and it's changed here later. */
+export default function NameScreen() {
+  const { suggested = "" } = useLocalSearchParams<{ suggested?: string }>();
+  const { colours } = useTheme();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const profile = useProfile();
+  // Only while it opens: saving gives a new account its name just before the screen closes.
+  const [isNew] = useState(!profile?.name);
+  const [name, setName] = useState(profile?.name ?? suggested);
+  const { busy, problem, run } = useWork();
+  const askForPhoto = useProfilePhoto(run);
+  const photo = profilePhotoUri();
+  const close = () => (router.canGoBack() ? router.back() : router.replace("/"));
+
+  return (
+    <KeyboardAvoidingView
+      behavior="padding"
+      style={{ flex: 1, backgroundColor: colours.background }}
+    >
+      <StatusBarOverPicture isPast={false} />
+      <ScrollView
+        contentInsetAdjustmentBehavior="never"
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: Math.max(insets.bottom, 20) }}
+      >
+        <RimWithSeat
+          height={isNew ? 230 : 150}
+          picture={<PhotoWall />}
+          seat={<Face name={name} photo={photo} size={84} />}
+        />
+        <View style={styles.form}>
+          <View style={{ gap: 10 }}>
+            <Text accessibilityRole="header" weight={600} size={28} style={{ lineHeight: 34 }}>
+              {isNew ? "What should we call you?" : "Your profile"}
+            </Text>
+            <Text colour={colours.muted} style={{ lineHeight: 24 }}>
+              Only you see this for now. If you share a list later, the people in it will see it
+              too.
+            </Text>
+          </View>
+          <Field
+            label="Name"
+            value={name}
+            onChangeText={setName}
+            maxLength={50}
+            autoComplete="given-name"
+            textContentType="givenName"
+            autoCorrect={false}
+            returnKeyType="done"
+          />
+          <Pressable
+            accessibilityRole="button"
+            disabled={busy}
+            onPress={() => askForPhoto(photo !== undefined)}
+            style={styles.photo}
+          >
+            <Text weight={600} colour={colours.accent}>
+              {photo ? "Change photo" : "Add a photo of you"}
+            </Text>
+          </Pressable>
+          {problem ? (
+            <Text accessibilityRole="alert" weight={600}>
+              {problem}
+            </Text>
+          ) : null}
+          <View style={{ flex: 1, justifyContent: "flex-end", gap: 4 }}>
+            <Button
+              label={busy ? "Saving…" : isNew ? "Create my account" : "Save"}
+              disabled={busy || name.trim() === ""}
+              onPress={() =>
+                run(async () => {
+                  await saveName(name);
+                  close();
+                })
+              }
+              style={{ borderRadius: 18 }}
+            />
+            {isNew ? null : (
+              <Pressable accessibilityRole="button" onPress={close} style={styles.link}>
+                <Text weight={600} size={17}>
+                  Cancel
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  form: { flexGrow: 1, gap: 18, paddingHorizontal: 20, paddingTop: 8 },
+  photo: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
+  link: { minHeight: 48, alignItems: "center", justifyContent: "center" },
+});

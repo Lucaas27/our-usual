@@ -26,11 +26,11 @@ export function deletePhoto(uri: string) {
  * Makes a small copy of a photo, then deletes the one it was given. The copy is drawn again from
  * the picture alone, so where and when it was taken, and on what, are left behind.
  */
-export async function preparePhoto(original: string) {
+export async function preparePhoto(original: string, side = longestSide) {
   try {
     const context = ImageManipulator.manipulate(original, {
-      maxWidth: longestSide,
-      maxHeight: longestSide,
+      maxWidth: side,
+      maxHeight: side,
     });
     const image = await context.renderAsync();
     const { uri } = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.8 });
