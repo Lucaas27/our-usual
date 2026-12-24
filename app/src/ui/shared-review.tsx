@@ -1,0 +1,369 @@
+import { useRouter } from "expo-router";
+import { MessageCircle, Pencil, Trash2, X } from "lucide-react-native";
+import { useState } from "react";
+import { Alert, Pressable, StyleSheet, View } from "react-native";
+import { type Group, nameOf, namesOf } from "../list-places";
+import {
+  deleteComment,
+  react,
+  type Reaction,
+  reactions,
+  type SharedEntry,
+  takeOutEntry,
+} from "../lists";
+import { capital, countOf, dateName, today } from "../places";
+import { useTheme } from "../theme";
+import { MemberFace } from "./member-face";
+import { ScoreCup } from "./score-cup";
+import { myScoreLabel, otherScoreLabel } from "./score-pair";
+import { SharedPhoto } from "./shared-photo";
+import { Text } from "./text";
+import { useWork } from "./work";
+
+/** What each reaction is called by screen readers. */
+const reactionNames: Record<Reaction, string> = {
+  yum: "Yum",
+  fire: "Fire",
+  laugh: "Laugh",
+  eyes: "Eyes",
+};
+
+/** One person's visit, or their wish to go, with what everyone said about it. */
+export function SharedReview({
+  group,
+  entry,
+  onComment,
+  onTakenOut,
+}: {
+  group: Group;
+  entry: SharedEntry;
+  onComment: () => void;
+  onTakenOut: () => void;
+}) {
+  const { colours } = useTheme();
+  const router = useRouter();
+  const { busy, problem, run } = useWork();
+  const { listId, me, ownerId } = group;
+  const { personId, visit } = entry;
+  const isMine = personId === me;
+  const isOwner = me !== undefined && me === ownerId;
+  const name = nameOf(group, personId);
+  const at = { listId, personId, id: entry.id };
+  const day = visit && dateName(visit.visitedOn, "short");
+  const about = visit
+    ? [
+        capital(day ?? ""),
+        ...visit.dishes,
+        visit.wouldGoBack === undefined
+          ? undefined
+          : visit.wouldGoBack
+            ? "would go back"
+            : "wouldn’t go back",
+      ]
+        .filter(Boolean)
+        .join(", ")
+    : `${isMine ? "Want" : "Wants"} to try it`;
+  const scoreLabel = !visit
+    ? undefined
+    : isMine
+      ? myScoreLabel(visit.score)
+      : otherScoreLabel(group, { personId, score: visit.score });
+
+  const takeOut = () =>
+    Alert.alert(
+      "Take this out of the list?",
+      `It stays in ${name}’s diary, but nobody will see it here. Its comments go too.`,
+      [
+        { text: "Keep it", style: "cancel" },
+        {
+          text: "Take out",
+          style: "destructive",
+          onPress: () =>
+            run(async () => {
+              await takeOutEntry(at);
+              onTakenOut();
+            }),
+        },
+      ],
+    );
+
+  return (
+    <View style={[styles.review, { borderColor: colours.saucer }]}>
+      <View style={styles.head}>
+        <MemberFace group={group} personId={personId} size={42} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text accessibilityRole="header" weight={600} size={17}>
+            {name}
+          </Text>
+          <Text size={15} colour={colours.muted}>
+            {about}
+          </Text>
+        </View>
+        {!visit ? null : group.people.length > 2 ? (
+          <Text weight={600} size={20} accessibilityLabel={scoreLabel}>
+            {visit.score}
+          </Text>
+        ) : (
+          <ScoreCup
+            score={visit.score}
+            size={46}
+            tone={isMine ? "accent" : "highlight"}
+            label={scoreLabel}
+          />
+        )}
+      </View>
+      {visit && visit.photos.length > 0 ? (
+        <View style={styles.photos}>
+          {visit.photos.map((photo, index) => (
+            <SharedPhoto
+              key={photo}
+              group={group}
+              shots={[{ personId, id: entry.id, photo }]}
+              label={`Photo ${index + 1} from ${isMine ? "your" : `${name}’s`} visit`}
+              style={styles.photo}
+            />
+          ))}
+        </View>
+      ) : null}
+      <Reactions group={group} entry={entry} />
+      <View style={styles.actions}>
+        <Action
+          icon={MessageCircle}
+          text="Comment"
+          label={isMine ? "Comment on your own" : `Comment to ${name}`}
+          onPress={onComment}
+        />
+        {isMine && visit ? (
+          <Action
+            icon={Pencil}
+            text="Edit"
+            label={`Edit your visit, ${day}`}
+            onPress={() => router.push({ pathname: "/visit/[id]", params: { id: entry.id } })}
+          />
+        ) : null}
+        {isOwner && !isMine ? (
+          <Action
+            icon={X}
+            text="Take out"
+            label={`Take ${name}’s out of the list`}
+            disabled={busy}
+            onPress={takeOut}
+          />
+        ) : null}
+      </View>
+      {problem ? (
+        <Text accessibilityRole="alert" size={15}>
+          {problem}
+        </Text>
+      ) : null}
+      {entry.comments.map((comment) => (
+        <Comment
+          key={comment.id}
+          group={group}
+          comment={comment}
+          disabled={busy}
+          onDelete={
+            comment.personId === me || isOwner
+              ? () => run(() => deleteComment(listId, comment.id))
+              : undefined
+          }
+        />
+      ))}
+    </View>
+  );
+}
+
+function Action({
+  icon: Icon,
+  text,
+  label,
+  disabled = false,
+  onPress,
+}: {
+  icon: typeof Pencil;
+  text: string;
+  label: string;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const { colours } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[styles.action, { opacity: disabled ? 0.5 : 1 }]}
+    >
+      <Icon size={17} color={colours.muted} />
+      <Text size={15} weight={600} colour={colours.muted}>
+        {text}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** All four, always in the same place, so that one tap adds or takes back yours. */
+function Reactions({ group, entry }: { group: Group; entry: SharedEntry }) {
+  const { colours } = useTheme();
+  const { problem, run } = useWork();
+  // Shown at once, while the server hears of it.
+  const [pending, setPending] = useState<{ reaction: Reaction; isOn: boolean }>();
+  const { listId, me } = group;
+  const toggle = (reaction: Reaction, isOn: boolean) =>
+    run(async () => {
+      setPending({ reaction, isOn });
+      try {
+        await react({ listId, personId: entry.personId, id: entry.id }, reaction, isOn);
+      } finally {
+        setPending(undefined);
+      }
+    });
+  return (
+    <>
+      <View style={styles.reactions}>
+        {(Object.keys(reactions) as Reaction[]).map((reaction) => {
+          const others = entry.reactions
+            .filter((one) => one.reaction === reaction && one.personId !== me)
+            .map(({ personId }) => personId);
+          const isOn =
+            pending?.reaction === reaction
+              ? pending.isOn
+              : entry.reactions.some((one) => one.reaction === reaction && one.personId === me);
+          const who = isOn && me ? [...others, me] : others;
+          const [first] = who;
+          return (
+            <Pressable
+              key={reaction}
+              accessibilityRole="button"
+              accessibilityLabel={[
+                reactionNames[reaction],
+                who.length > 0 && `${who.length} from ${namesOf(group, who)}`,
+              ]
+                .filter(Boolean)
+                .join(", ")}
+              accessibilityState={{ selected: isOn }}
+              onPress={() => toggle(reaction, !isOn)}
+              style={[
+                styles.reaction,
+                {
+                  backgroundColor: isOn ? colours.saucer : colours.card,
+                  borderColor: isOn ? colours.accent : colours.card,
+                },
+              ]}
+            >
+              <Text size={16}>{reactions[reaction]}</Text>
+              {first ? (
+                <Text size={15} weight={600} numberOfLines={1} style={{ flexShrink: 1 }}>
+                  {who.length > 1 ? who.length : nameOf(group, first)}
+                </Text>
+              ) : null}
+            </Pressable>
+          );
+        })}
+      </View>
+      {problem ? (
+        <Text accessibilityRole="alert" size={15}>
+          {problem}
+        </Text>
+      ) : null}
+    </>
+  );
+}
+
+function Comment({
+  group,
+  comment: { personId, words, at },
+  disabled,
+  onDelete,
+}: {
+  group: Group;
+  comment: SharedEntry["comments"][number];
+  disabled: boolean;
+  onDelete?: () => void;
+}) {
+  const { colours } = useTheme();
+  const name = nameOf(group, personId);
+  const { short, long } = ago(at);
+  const confirm = () =>
+    Alert.alert("Delete this comment?", "It can’t be brought back.", [
+      { text: "Keep it", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: onDelete },
+    ]);
+  return (
+    <View style={{ flexDirection: "row", gap: 10 }}>
+      <MemberFace group={group} personId={personId} size={30} />
+      <View
+        accessible
+        accessibilityLabel={`${name}, ${long}, ${words}`}
+        style={{ flex: 1, gap: 2 }}
+      >
+        <Text weight={600} size={15}>
+          {name}{" "}
+          <Text size={14} colour={colours.muted}>
+            {short}
+          </Text>
+        </Text>
+        <Text>{words}</Text>
+      </View>
+      {onDelete ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Delete ${personId === group.me ? "your" : `${name}’s`} comment, ${words}`}
+          accessibilityState={{ disabled }}
+          disabled={disabled}
+          onPress={confirm}
+          style={[styles.delete, { opacity: disabled ? 0.5 : 1 }]}
+        >
+          <Trash2 size={17} color={colours.muted} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+/** "2 h" on screen and "2 hours ago" out loud. After a week, the day it was. */
+function ago(at: number) {
+  // Another clock may be a little ahead of this one.
+  const minutes = Math.max(0, Math.floor((Date.now() / 1000 - at) / 60));
+  if (minutes < 1) return { short: "now", long: "just now" };
+  const [count, unit] =
+    minutes < 60
+      ? [minutes, "minute"]
+      : minutes < 60 * 24
+        ? [Math.floor(minutes / 60), "hour"]
+        : [Math.floor(minutes / 60 / 24), "day"];
+  if (unit === "day" && count > 7) {
+    const day = dateName(today(new Date(at * 1000)), "short");
+    return { short: day, long: day };
+  }
+  return {
+    short: `${count} ${unit === "minute" ? "min" : unit.charAt(0)}`,
+    long: `${countOf(count, unit)} ago`,
+  };
+}
+
+const styles = StyleSheet.create({
+  review: { gap: 12, paddingVertical: 20, marginHorizontal: 20, borderTopWidth: 1 },
+  head: { flexDirection: "row", alignItems: "center", gap: 12 },
+  photos: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  // Up to three in a row, sharing the width.
+  photo: { flexGrow: 1, flexBasis: "30%", height: 116, borderRadius: 16 },
+  reactions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  reaction: {
+    minHeight: 44,
+    minWidth: 50,
+    maxWidth: "100%",
+    paddingHorizontal: 13,
+    borderRadius: 22,
+    borderWidth: 2,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  actions: { flexDirection: "row", flexWrap: "wrap", columnGap: 20, marginVertical: -6 },
+  action: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 },
+  delete: { width: 44, height: 44, marginTop: -8, marginRight: -12, padding: 13 },
+});
