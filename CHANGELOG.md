@@ -1,5 +1,16 @@
 # What's new in TasteDiary
 
+## 1.11.0 (2026-12-24)
+
+### New
+
+- Tap someone in a list to see their profile and the lists of theirs you can open
+
+### Fixed
+
+- Change what kind of place a saved one is, from its page or while editing a visit
+- Show your latest visit and best place in the diary's list, not only at the top
+
 ## 1.10.0 (2026-12-24)
 
 ### New
