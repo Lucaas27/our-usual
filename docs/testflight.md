@@ -13,7 +13,9 @@ Nobody sets these by hand.
 - **Version**, like `1.1.0`: worked out from the commits since the last version. `AGENTS.md` has the rules. If nothing in the app changed, it stays the same. The `version` in `app/app.json` is only used on your own computer.
 - **Build number**, like `12.1`: the run's number and attempt, so it is new every time.
 
-Once Apple has the app, GitHub tags a new version and publishes its notes under [Releases](https://github.com/Lucaas27/tastediary/releases).
+Once Apple has the app, GitHub adds the version's notes to [`CHANGELOG.md`](../CHANGELOG.md), tags that commit, and publishes the same notes under [Releases](https://github.com/Lucaas27/tastediary/releases). Run `git pull` afterwards, because `main` has one more commit.
+
+The notes come from the `feat` and `fix` summaries, so they are ready to paste into **What's New** in the App Store. Apple has no such box for an app's very first version there. Nothing sends them to Apple yet.
 
 ## What signs it
 
