@@ -12,6 +12,7 @@ import { AppState } from "react-native";
 import { refreshAccount } from "../account";
 import { clearLeftoverPhotos } from "../photos";
 import { reloadPlaces, today } from "../places";
+import { startSync } from "../sync";
 import { ThemeProvider, useTheme } from "../theme";
 
 // A link straight to another screen still gets the list behind it.
@@ -33,6 +34,7 @@ function Screens() {
       <Stack.Screen name="place/[id]" />
       <Stack.Screen name="data" />
       <Stack.Screen name="profile" />
+      <Stack.Screen name="welcome" options={{ animation: "fade" }} />
       <Stack.Screen name="sign-in" options={{ presentation: "modal" }} />
       <Stack.Screen name="name" options={{ presentation: "modal" }} />
       <Stack.Screen name="search" options={{ animation: "fade" }} />
@@ -55,7 +57,10 @@ export default function RootLayout() {
   const ready = loaded || error !== null;
 
   useEffect(clearLeftoverPhotos, []);
-  useEffect(() => void refreshAccount(), []);
+  useEffect(() => {
+    void refreshAccount();
+    startSync();
+  }, []);
 
   // Opened again on another day, the lists would still say "Today" for an earlier visit.
   useEffect(() => {

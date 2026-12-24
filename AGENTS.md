@@ -10,7 +10,7 @@ TasteDiary is an iPhone-first app for logging the places you eat and drink. `doc
 ## Where Things Live
 
 - `server/`: Cloudflare Worker (Hono) and its D1 database. Settings are in `cloudflare.config.ts`.
-- `app/`: Expo app. Screens are in `src/app/`, shared parts in `src/ui/`, colours in `src/theme.tsx`, saved places and visits in `src/places.ts`, the search for real places in `src/uk-places.ts`, location in `src/search-area.ts`, the account in `src/account.ts`.
+- `app/`: Expo app. Screens are in `src/app/`, shared parts in `src/ui/`, colours in `src/theme.tsx`, saved places and visits in `src/places.ts`, the search for real places in `src/uk-places.ts`, location in `src/search-area.ts`, the account in `src/account.ts`, saving to it in `src/sync.ts`.
 - `place-data/`: the job that copies UK places from Overture Maps to the `places` bucket. See `docs/place-data.md`.
 - `release/`: works out the app's version from commit messages, and checks how they are written.
 - The four are separate npm projects. Run `npm install` inside the one you are changing.
@@ -33,6 +33,7 @@ TasteDiary is an iPhone-first app for logging the places you eat and drink. `doc
 - `app/src/db.ts` holds the phone's database steps. Add new ones to the end; never edit one that has shipped.
 - Tests run the phone's SQL on Node's SQLite, so only a simulated iPhone proves the real one.
 - Add app libraries with `npx expo install`, which picks the version that fits this Expo release.
+- Any code that changes a visit or place to try must call `noteChange` from `app/src/outbox.ts` in the same database step, or the account never hears of it.
 - `app/src/squares.ts` is shared with `place-data/`, which runs it in Node, so it must not import anything.
 - Published place files never change. To fix one, publish a new version with `--again`.
 - TestFlight builds start by hand, from `main`. See `docs/testflight.md`. The part that builds must never get a secret.

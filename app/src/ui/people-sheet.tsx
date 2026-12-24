@@ -66,7 +66,7 @@ export function PeopleSheet({
       />
       {all.length === 0 ? (
         <Text colour={colours.muted}>
-          Type a name once and it will be here next time. Names stay on this phone.
+          Type a name once and it will be here next time. Only you can see these names.
         </Text>
       ) : null}
       {all.map(({ name, visits }) => {

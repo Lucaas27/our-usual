@@ -42,7 +42,7 @@ export async function preparePhoto(original: string, side = longestSide) {
   }
 }
 
-/** Puts a photo from a saved copy in beside the visits. */
+/** Puts a photo from a saved copy or an account in beside the visits. */
 export async function writePhoto(name: string, bytes: Uint8Array) {
   folder().create({ intermediates: true, idempotent: true });
   await new File(folder(), name).write(bytes);

@@ -1,0 +1,141 @@
+import { useSyncExternalStore } from "react";
+import { db } from "./db";
+
+// What this phone still has to tell the account, and which photos are still on their way. This file
+// only keeps the lists. sync.ts does the sending.
+
+export type Kind = "visit" | "want";
+
+/** How saving to the account is going. */
+export type Status = {
+  /** `behind` means the last try failed, and another will follow. */
+  state: "quiet" | "working" | "behind";
+  /** Visits and places to try that the account doesn't have yet. */
+  unsent: number;
+  photosToSend: number;
+  /** Photos the account has, or will have, that aren't on this phone yet. */
+  photosToFetch: ReadonlySet<string>;
+};
+
+let status: Status = { state: "quiet", unsent: 0, photosToSend: 0, photosToFetch: new Set() };
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+export const readStatus = () => status;
+export const useStatus = () => useSyncExternalStore(subscribe, readStatus);
+/** Whether a photo is still on its way to this phone. */
+export const useIsComing = (photo: string) =>
+  useSyncExternalStore(subscribe, () => status.photosToFetch.has(photo));
+
+export function refreshStatus(state = status.state) {
+  const jobs = photoJobs();
+  status = {
+    state,
+    unsent: db.getAllSync<{ count: number }>("SELECT count(*) AS count FROM unsent")[0]!.count,
+    photosToSend: jobs.filter(({ job }) => job === "send").length,
+    photosToFetch: new Set(jobs.filter(({ job }) => job === "fetch").map(({ file }) => file)),
+  };
+  for (const listener of listeners) listener();
+}
+
+/** Runs after something was saved on this phone. */
+let onChange = () => undefined as void;
+export const whenChanged = (listener: () => void) => {
+  onChange = listener;
+};
+
+/**
+ * The same for the same place on any phone, so that two phones can't add it twice. The database
+ * makes the same one for places saved before accounts, so its lower() is copied: only A to Z.
+ */
+export const wantKey = ({ name, overtureId }: { name: string; overtureId?: string }) =>
+  overtureId
+    ? `place:${overtureId}`
+    : `name:${[...name.replace(/[A-Z]/g, (letter) => letter.toLowerCase())].slice(0, 200).join("")}`;
+
+/**
+ * Notes that something is new, changed or about to be deleted, and gives the time to save with it.
+ * Always later than the change before, even if this phone's clock is slow.
+ */
+export function noteChange(kind: Kind, id: string, { at = Date.now(), after = 0 } = {}) {
+  const [known] = db.getAllSync<{ at: number }>(
+    `SELECT max(changed_at) AS at FROM
+       (SELECT changed_at FROM unsent WHERE id = ?1
+        UNION ALL SELECT changed_at FROM visits WHERE id = ?1)`,
+    [id],
+  );
+  const changedAt = Math.max(at, (known?.at ?? 0) + 1, after + 1);
+  db.runSync("INSERT OR REPLACE INTO unsent (id, kind, changed_at) VALUES (?, ?, ?)", [
+    id,
+    kind,
+    changedAt,
+  ]);
+  onChange();
+  return changedAt;
+}
+
+/** Somewhere you've been, or no longer want to go. Says whether it was there to take off. */
+export function takeOffWants(placeId: string) {
+  const [want] = readWantRows().filter(({ place_id }) => place_id === placeId);
+  if (!want) return false;
+  noteChange("want", want.key, { after: want.changed_at });
+  db.runSync("DELETE FROM wants WHERE place_id = ?", [placeId]);
+  return true;
+}
+
+export const readWantRows = () =>
+  db
+    .getAllSync<{ place_id: string; changed_at: number; name: string; overture_id: string | null }>(
+      `SELECT wants.place_id, wants.changed_at, places.name, places.overture_id
+       FROM wants JOIN places ON places.id = wants.place_id`,
+    )
+    .map((row) => ({
+      ...row,
+      key: wantKey({ name: row.name, overtureId: row.overture_id ?? undefined }),
+    }));
+
+/** When a row was made, for the database's own times and for those in old saved copies. */
+export const timeOf = (createdAt: string) => {
+  const time = Date.parse(`${createdAt.replace(" ", "T")}Z`);
+  return Number.isNaN(time) || time < 0 ? 0 : time;
+};
+
+type PhotoJob = "send" | "fetch";
+
+export const sendPhotos = (files: string[]) => addJobs(files, "send");
+export const fetchPhotos = (files: string[]) => addJobs(files, "fetch");
+
+function addJobs(files: string[], job: PhotoJob) {
+  for (const file of files) {
+    db.runSync("INSERT OR REPLACE INTO photo_jobs (file, job) VALUES (?, ?)", [file, job]);
+  }
+}
+
+/** Photos still to send or fetch, those of the latest visits first. */
+export const photoJobs = () =>
+  db.getAllSync<{ file: string; visit_id: string; job: PhotoJob }>(
+    `SELECT photo_jobs.file, photo_jobs.job, photos.visit_id
+     FROM photo_jobs JOIN photos ON photos.file = photo_jobs.file
+     JOIN visits ON visits.id = photos.visit_id
+     ORDER BY visits.visited_on DESC, photos.position`,
+  );
+
+export const finishJob = (file: string) =>
+  db.runSync("DELETE FROM photo_jobs WHERE file = ?", [file]);
+
+type AccountHere = { personId: string; seen: number };
+
+/** Whose diary this phone holds, and how much of the account it has seen. */
+export const accountHere = (): AccountHere | undefined =>
+  db.getAllSync<AccountHere>("SELECT person_id AS personId, seen FROM account_here")[0];
+
+export const hasAccountHere = () => accountHere() !== undefined;
+
+export const setAccountHere = ({ personId, seen }: AccountHere) =>
+  db.runSync("INSERT OR REPLACE INTO account_here (id, person_id, seen) VALUES (1, ?, ?)", [
+    personId,
+    seen,
+  ]);

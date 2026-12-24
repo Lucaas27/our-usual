@@ -32,7 +32,10 @@ const everything = () =>
   Object.fromEntries(
     ["places", "visits", "wants", "dishes", "companions"].map((table) => [
       table,
-      db.getAllSync(`SELECT * FROM ${table} ORDER BY 1, 2`),
+      // When something last changed is between this phone and an account, so it isn't in a copy.
+      db
+        .getAllSync<object>(`SELECT * FROM ${table} ORDER BY 1, 2`)
+        .map((row) => ({ ...row, changed_at: undefined })),
     ]),
   );
 

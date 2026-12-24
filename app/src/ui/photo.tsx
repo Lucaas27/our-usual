@@ -1,4 +1,5 @@
-import { Image, type ImageStyle, type StyleProp } from "react-native";
+import { Image, type ImageStyle, type StyleProp, View, type ViewStyle } from "react-native";
+import { useIsComing } from "../outbox";
 import { photoUri } from "../photos";
 import { useTheme } from "../theme";
 
@@ -13,6 +14,16 @@ export function Photo({
   style: StyleProp<ImageStyle>;
 }) {
   const { colours } = useTheme();
+  // Once it arrives, the picture is drawn for the first time, because it wouldn't try again.
+  if (useIsComing(name)) {
+    return (
+      <View
+        accessible={label !== undefined}
+        accessibilityLabel={label && `${label}, still on its way`}
+        style={[{ backgroundColor: colours.card }, style as StyleProp<ViewStyle>]}
+      />
+    );
+  }
   return (
     <Image
       source={{ uri: photoUri(name) }}

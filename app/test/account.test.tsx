@@ -6,6 +6,7 @@ import { renderRouter } from "expo-router/testing-library";
 import { Alert } from "react-native";
 import { type Profile, profilePhotoUri, readAccount, savePhoto, signOut } from "../src/account";
 import { db } from "../src/db";
+import { saveVisit } from "../src/places";
 import { readSetting } from "../src/settings";
 
 /** A stand-in for our server, with one account that either sign-in may open. */
@@ -20,6 +21,8 @@ beforeEach(() => {
     "POST /sign-in/code": () => Response.json({ code: "one-time" }),
     "POST /sign-in": () => Response.json({ key: "secret-key", profile }),
     "GET /me": () => Response.json(profile),
+    "POST /diary/changes": () => new Response(null, { status: 204 }),
+    "GET /diary/changes?since=0": () => Response.json({ changes: [], next: 0, more: false }),
     "POST /sign-out": () => new Response(null, { status: 204 }),
   };
   jest.spyOn(globalThis, "fetch").mockImplementation(async (address, options) => {
@@ -50,6 +53,14 @@ async function signInWithApple() {
   await press("Sign in with Apple");
 }
 
+async function openProfile() {
+  await waitFor(() => expect(screen).toHavePathname("/welcome"));
+  expect(screen.getByRole("header", { name: "Welcome back, Sam" })).toBeOnTheScreen();
+  await press("Open my diary");
+  expect(screen).toHavePathname("/");
+  await press("Your profile");
+}
+
 it("signs in with Apple, using our one-time code, and shows the profile", async () => {
   await signInWithApple();
   await waitFor(() => expect(readAccount()?.key).toBe("secret-key"));
@@ -58,8 +69,7 @@ it("signs in with Apple, using our one-time code, and shows the profile", async 
     provider: "apple",
     token: "apple-token",
   });
-  await waitFor(() => expect(screen).toHavePathname("/"));
-  await press("Your profile");
+  await openProfile();
   expect(screen.getByRole("header", { name: "Sam" })).toBeOnTheScreen();
   expect(screen.getByText("Connected")).toBeOnTheScreen();
 });
@@ -112,7 +122,6 @@ it("says nothing when someone closes Apple's sheet, and explains when there's no
 
 it("connects Google, and explains when it belongs to another account", async () => {
   await signInWithApple();
-  await waitFor(() => expect(screen).toHavePathname("/"));
   jest
     .mocked(AuthRequest)
     .mockImplementation(
@@ -121,7 +130,7 @@ it("connects Google, and explains when it belongs to another account", async () 
   jest.mocked(exchangeCodeAsync).mockResolvedValue({ idToken: "google-token" } as never);
   answers["POST /me/sign-ins"] = () =>
     Response.json({ error: "has_another_account" }, { status: 409 });
-  await press("Your profile");
+  await openProfile();
   await press("Connect Google");
   expect(await screen.findByText(/already opens a different TasteDiary/)).toBeOnTheScreen();
 
@@ -136,12 +145,35 @@ it("signs out even without signal, and leaves nothing of the account behind", as
   delete answers["POST /sign-out"];
   jest.spyOn(console, "error").mockImplementation(() => undefined);
   const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
-  await waitFor(() => expect(screen).toHavePathname("/"));
-  await press("Your profile");
+  await openProfile();
   await press("Sign out");
   await act(async () => alert.mock.calls[0]?.[2]?.[1]?.onPress?.());
   await waitFor(() => expect(readAccount()).toBeUndefined());
   expect(screen.getByRole("header", { name: "You’re not signed in" })).toBeOnTheScreen();
+});
+
+it("says what isn't saved yet, and warns before signing out loses it", async () => {
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+  await signInWithApple();
+  await openProfile();
+  expect(
+    await screen.findByRole("button", { name: "Your diary, Everything is saved" }),
+  ).toBeOnTheScreen();
+  delete answers["POST /diary/changes"];
+  await act(async () => saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 8 }));
+  await press("Your diary, 1 change to save");
+  expect(await screen.findByText(/No connection/)).toBeOnTheScreen();
+  await press("Sign out");
+  expect(alert.mock.lastCall?.[1]).toMatch(/doesn’t have 1 change yet/);
+
+  answers["POST /diary/changes"] = () => new Response(null, { status: 204 });
+  await press("Your diary, 1 change to save");
+  await screen.findByRole("button", { name: "Your diary, Everything is saved" });
+  await press("Sign out");
+  expect(alert.mock.lastCall?.[1]).toMatch(/stays in your account/);
+  await act(async () => alert.mock.lastCall?.[2]?.[1]?.onPress?.());
+  await waitFor(() => expect(readAccount()).toBeUndefined());
+  expect(db.getAllSync("SELECT id FROM visits")).toEqual([]);
 });
 
 it("signs the phone out when the server no longer knows its key", async () => {

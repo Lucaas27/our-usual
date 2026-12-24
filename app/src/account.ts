@@ -43,6 +43,8 @@ async function keep(next: Account | undefined) {
 
 export const readAccount = () => account;
 
+export const whenAccountChanges = (listener: () => void) => void listeners.add(listener);
+
 export function useProfile() {
   return useSyncExternalStore(
     (listener) => {
@@ -171,7 +173,7 @@ const words: Record<string, string> = {
   not_a_photo: "That photo couldn’t be read. Try another.",
 };
 
-async function call(method: string, path: string, body?: object): Promise<unknown> {
+export async function call(method: string, path: string, body?: object): Promise<unknown> {
   let response: Response;
   try {
     response = await send(method, path, body);
@@ -192,10 +194,10 @@ async function call(method: string, path: string, body?: object): Promise<unknow
   );
 }
 
-async function send(method: string, path: string, body?: object) {
+export async function send(method: string, path: string, body?: object) {
   const bytes = body instanceof Uint8Array;
   const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), 20_000);
+  const timer = setTimeout(() => stop.abort(), bytes ? 90_000 : 20_000);
   try {
     return await fetch(`${serverAddress}${path}`, {
       method,
