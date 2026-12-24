@@ -18,6 +18,7 @@ import {
   takeOut,
 } from "../../lists";
 import { useTheme } from "../../theme";
+import { AboveKeyboard } from "../../ui/above-keyboard";
 import { Button, RoundButton } from "../../ui/button";
 import { useConfirm } from "../../ui/confirm";
 import { Face } from "../../ui/face";
@@ -89,15 +90,13 @@ function Page({
   footer?: ReactNode;
   children: ReactNode;
 }) {
-  const { colours } = useTheme();
   const insets = useSafeAreaInsets();
   const close = useClose();
   // On iPhone the screen is a card that already starts below the status bar.
   const top = Platform.OS === "ios" ? 20 : insets.top + 12;
   return (
-    <View style={{ flex: 1, backgroundColor: colours.background }}>
+    <AboveKeyboard>
       <ScrollView
-        automaticallyAdjustKeyboardInsets
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: 20, paddingTop: top, gap: 24 }}
@@ -119,7 +118,7 @@ function Page({
         ) : null}
         {footer}
       </View>
-    </View>
+    </AboveKeyboard>
   );
 }
 
