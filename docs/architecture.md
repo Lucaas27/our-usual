@@ -68,6 +68,9 @@ The server can keep lists and who is in them. The app doesn't show them yet.
 5. The others get only the place, day, score, dishes, photos and whether the person would go back. `forOthers` in `server/src/list-entries.ts` names what is shared, so anything new stays private.
 6. When someone leaves, their visits leave the list with them. The owner can also take out a single visit.
 
+7. Comments and reactions belong to one visit in one list. They go when the visit leaves the list, or when whoever wrote them does.
+8. The server counts what others added since someone last looked. The phone sends back the time it got with the list, so nothing added in between is missed.
+
 `mayOpen` in `server/src/lists.ts` is the one rule for who can open a list.
 
 ## Deleting an account

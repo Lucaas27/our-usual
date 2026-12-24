@@ -88,6 +88,8 @@ it("never shares a note, a price, who was there, or anything it doesn't know", a
 					dishes: ["Ramen"],
 					photos: [],
 				},
+				comments: [],
+				reactions: [],
 			},
 			{
 				personId: alex.id,
@@ -95,6 +97,8 @@ it("never shares a note, a price, who was there, or anything it doesn't know", a
 				kind: "want",
 				addedAt: expect.any(Number),
 				body: { place: { name, kind, address } },
+				comments: [],
+				reactions: [],
 			},
 		]);
 	}
