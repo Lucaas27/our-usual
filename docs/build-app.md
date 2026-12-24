@@ -1,8 +1,8 @@
 # Build status
 
 - **Step:** live
-- **Latest on TestFlight:** v1.19.0, since 24 December 2026, with easier choosing among many lists, a filter by kind of place on the map, and a search there for a town, postcode or place. The owner still has to try the camera on a real menu.
-- **Change in progress:** the rest of Settings, asked for by the owner on 24 December 2026: reporting, blocking, softened swear words, contact and a privacy policy (Apple requires these), then notifications. The mockups are approved, in `design/v1.20/`. Reporting and blocking are built, on the phone and on the server. Next come contact and the privacy policy, which need the owner's public address and a yes to the text.
+- **Latest on TestFlight:** v1.19.1, since 24 December 2026, with the new list screens. Reporting, blocking and "Open in Maps" follow in v1.20.0. The owner still has to try the camera on a real menu.
+- **Change in progress:** the rest of Settings, asked for by the owner on 24 December 2026. Reporting, blocking and softened swear words are done. Contact and the privacy policy, whose text the owner approved, come now, then notifications. The mockups are in `design/v1.20/`.
 - **Before that:** many lists, in `design/v1.19/`, released as v1.19.0, and limits on the server. The owner agreed to at most three lists of one person in a search around a town. Still to do: a limit on how much one account can store, which the phone must handle without blocking the diary.
 - **Someone must look at reports every day.** The app promises it, and nothing sends a message about them yet. See `docs/safety.md`.
 - **Earlier:** sharing, in two releases. The design was approved by the owner on 24 December 2026.
@@ -12,4 +12,5 @@
 - **Mockups:** `design/v1.13/` for the profile and `design/sharing/` for lists, approved by the owner on 24 December 2026.
 - **Last:** a web page that explains the app and leads to the stores.
 - **Before anyone else can join:** open Google sign-in to everyone, and let friends install the app through TestFlight. The owner chose to leave both until just before launch.
+- **Check the privacy policy** before launch, and before adding ads, tracking, payments or a new outside service. Every sentence must still be true, above all "no ads and no tracking" and "we don't sell what you write". Change it, and tell people in the app, before the change goes live. App Store Connect's privacy answers must match. Decide by launch whether a company's name replaces the owner's.
 - **Releases:** Finished changes go to TestFlight without asking, once every part is merged.

@@ -4,11 +4,12 @@ import { AuthRequest, exchangeCodeAsync } from "expo-auth-session";
 import Constants from "expo-constants";
 import { File, Paths } from "expo-file-system";
 import { renderRouter } from "expo-router/testing-library";
-import { Alert } from "react-native";
+import { Alert, Linking } from "react-native";
 import { type Profile, profilePhotoUri, readAccount, savePhoto, signOut } from "../src/account";
 import { db } from "../src/db";
 import { saveVisit } from "../src/places";
 import { readSetting } from "../src/settings";
+import { serverAddress } from "../src/server";
 import { signOutAndClear, sync } from "../src/sync";
 
 /** A stand-in for our server, with one account that either sign-in may open. */
@@ -324,6 +325,28 @@ it("shows the version and the credits, even without an account", async () => {
   expect(screen.getByText("1.2.3")).toBeOnTheScreen();
   await press("Map and data credits");
   expect(screen).toHavePathname("/credits");
+});
+
+it("opens an email to us, or gives the address on a phone without a mail app", async () => {
+  const open = jest.spyOn(Linking, "openURL").mockResolvedValue();
+  const alert = jest.spyOn(Alert, "alert").mockReturnValue();
+  await renderRouter("./src/app", { initialUrl: "/settings" });
+  await press("Contact us");
+  expect(open).toHaveBeenLastCalledWith("mailto:tastediary@lucasgomes.dev");
+  expect(alert).not.toHaveBeenCalled();
+  open.mockRejectedValueOnce(new Error("No mail app"));
+  await press("Contact us");
+  expect(alert.mock.lastCall?.[1]).toContain("tastediary@lucasgomes.dev");
+  open.mockRestore();
+  alert.mockRestore();
+});
+
+it("opens the privacy policy, even without an account", async () => {
+  const open = jest.spyOn(Linking, "openURL").mockResolvedValue();
+  await renderRouter("./src/app", { initialUrl: "/settings" });
+  await press("Privacy policy");
+  expect(open).toHaveBeenLastCalledWith(`${serverAddress}/privacy`);
+  open.mockRestore();
 });
 
 it("remembers the look someone chose", async () => {

@@ -93,6 +93,8 @@ Blocking, reporting and the softer words are in `server/src/safety.ts` and `serv
 
 ## Privacy
 
+The privacy policy is `server/src/privacy-page.ts`, at `/privacy` on the server. The app's Settings open it. Its sentences are promises, so when what is kept, shared or logged changes, change the page in the same pull request.
+
 - With an account, notes and the names of who was there are stored on the server too. Only that person can read them.
 - The app reads your location only while a screen needs it, and never saves it.
 - The server is asked for a square about 3 km across, never your exact position. It keeps no log of which one.

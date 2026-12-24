@@ -1,0 +1,141 @@
+import { Hono } from "hono";
+import { newKey } from "./keys.ts";
+
+// The privacy policy, which the app's Settings open. Every sentence is a promise, and some name what
+// the code does: what is shared, what is logged, how long things last. When one of those changes,
+// change it here too, with the date at the top. Lucas approves the words.
+
+export const privacyPage = new Hono<{ Bindings: Cloudflare.Env }>();
+
+privacyPage.get("/privacy", (c) => {
+	const nonce = newKey();
+	return c.html(page(nonce), 200, {
+		"Content-Security-Policy": [
+			"default-src 'none'",
+			`style-src 'nonce-${nonce}'`,
+			"base-uri 'none'",
+			"form-action 'none'",
+			"frame-ancestors 'none'",
+		].join("; "),
+		"Cache-Control": "no-cache",
+		"Referrer-Policy": "no-referrer",
+		"X-Content-Type-Options": "nosniff",
+		// It names a person, so searches for them shouldn't bring it up.
+		"X-Robots-Tag": "noindex",
+	});
+});
+
+const page = (nonce: string) => `<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark light">
+<title>Privacy in TasteDiary</title>
+<style nonce="${nonce}">
+:root { --background: #171b27; --ink: #f3f5fb; --muted: #a9b1c6; --accent: #aebbff; --line: #2c3347; }
+@media (prefers-color-scheme: light) {
+	:root { --background: #ffffff; --ink: #171c2b; --muted: #59627a; --accent: #3b4cc0; --line: #dfe3ec; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--background); color: var(--ink); font: 1.0625rem/1.55 system-ui, sans-serif; }
+main { max-width: 40rem; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
+h1 { margin: 0 0 .25rem; font-size: 1.875rem; line-height: 1.2; }
+h2 { margin: 2.25rem 0 .5rem; font-size: 1.25rem; line-height: 1.3; }
+p { margin: 0 0 .75rem; }
+ul { margin: 0 0 .75rem; padding-left: 1.25rem; }
+li { margin-bottom: .4rem; }
+a { color: var(--accent); }
+a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.date { color: var(--muted); }
+.short { margin-top: 1.5rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<main>
+<h1>Privacy in TasteDiary</h1>
+<p class="date">Last changed on 24 December 2026</p>
+
+<div class="short">
+<ul>
+<li>Your diary is private unless you put a visit in a list you share.</li>
+<li>There are no ads and no tracking, and we don’t sell what you write.</li>
+<li>We don’t store where you are.</li>
+<li>You can delete your account, and everything in it, in Settings.</li>
+</ul>
+</div>
+
+<h2>Who we are</h2>
+<p>TasteDiary is made by Lucas Gomes in the United Kingdom, who is responsible for your information. For anything about privacy, write to <a href="mailto:tastediary@lucasgomes.dev">tastediary@lucasgomes.dev</a>.</p>
+
+<h2>Without an account</h2>
+<p>You can keep a diary without an account. It stays on your phone and we never receive it. If your phone makes its own backups, such as to iCloud, your diary may be in them.</p>
+
+<h2>What we keep if you have an account</h2>
+<ul>
+<li><strong>How you sign in.</strong> Apple or Google gives us a code that stands for you. We don’t ask for your email address or keep it, and we never see your password.</li>
+<li><strong>Your profile.</strong> The name you choose, and a photo if you add one.</li>
+<li><strong>Your diary.</strong> Places, dates, scores, dishes, prices, notes, photos, who you were with, and places you want to try.</li>
+<li><strong>Your lists.</strong> Who is in them, invitations, comments and reactions.</li>
+<li><strong>Safety.</strong> Who you’ve blocked, and what you report. A report keeps a copy of the words you reported.</li>
+</ul>
+<p>We use these to save your diary, show it on your phones, share what you choose to share, and keep people safe. We don’t use them for anything else. No computer makes decisions about you.</p>
+<p>Think before you write private things about other people, such as their health. You don’t need to give full names.</p>
+
+<h2>Who can see it</h2>
+<ul>
+<li><strong>Only you</strong> see your prices, who you were with, and any note you haven’t chosen to share.</li>
+<li><strong>People in a list with you</strong> see your name and photo, the visits you put there, and your comments and reactions. A visit shows its place, day, score, dishes, photos and whether you’d go back.</li>
+<li><strong>Anyone with an account</strong> can see the same in a public list. If you joined someone else’s list that is public, your visits show there only if you agree. If you comment or react on a public list, your name shows with it.</li>
+<li><strong>We</strong> look at someone’s entries only to act on a report, fix a problem they ask us about, or if the law requires it.</li>
+</ul>
+
+<h2>Your phone</h2>
+<ul>
+<li><strong>Location.</strong> If you allow it, the app uses your location to show places near you. To do that it asks our server for an area about 3 km across, never your exact position. We keep no record of which one.</li>
+<li><strong>Photos and camera.</strong> The app gets only the photos you choose or take. It removes hidden details, such as where a photo was taken, before saving it. Photos of menus are read on your phone and never sent.</li>
+</ul>
+<p>You can change both at any time in your iPhone’s settings.</p>
+
+<h2>Companies that help us</h2>
+<ul>
+<li><strong>Cloudflare</strong> runs our server and stores accounts, diaries and photos, in western Europe. It also passes on emails sent to our address. It works around the world, so some information may be handled outside the UK, under contract terms that UK law accepts for this. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a>.</li>
+<li><strong>OpenFreeMap</strong> sends the map to your phone. It can see your internet address and which area of the map you look at, but not who you are. See <a href="https://openfreemap.org/privacy/">OpenFreeMap’s privacy policy</a>.</li>
+<li><strong>Apple and Google</strong> handle signing in, if you use them, under their own privacy policies. Apple also runs the inbox that receives your emails to us.</li>
+</ul>
+<p>We share your information with nobody else, unless the law requires it.</p>
+
+<h2>How long we keep it</h2>
+<ul>
+<li><strong>Your account and diary:</strong> until you delete them. Deleting your account removes your diary, photos, lists, comments and reactions from our server straight away.</li>
+<li><strong>Safety copies of the database:</strong> what you delete can stay in these for up to 30 days, in case something breaks. Then it’s gone.</li>
+<li><strong>Reports:</strong> until the account they are about is deleted. If you delete yours, your name is taken off the reports you sent.</li>
+<li><strong>Records of errors on our server:</strong> up to 7 days.</li>
+<li><strong>Emails you send us:</strong> up to a year after the last one.</li>
+</ul>
+<p>To delete your account, open Settings in the app and choose Delete account. If you can’t open the app, write to us.</p>
+
+<h2>Your right to object</h2>
+<p>You can object to anything we do with your information for safety or to keep the app running. Write to us, and we’ll stop unless we have a strong reason not to, which we’ll explain.</p>
+
+<h2>Your other rights</h2>
+<p>You can also ask us for a copy of your information, to correct it, to delete it, to limit how we use it, or to give it to you in a form you can take elsewhere. It’s free, and we’ll answer within a month.</p>
+<p>If you’re unhappy with how we handle your information, please tell us first so we can put it right. You can also <a href="https://ico.org.uk/make-a-complaint/">complain to the Information Commissioner’s Office</a>, which looks after privacy in the UK.</p>
+
+<h2>Why the law lets us</h2>
+<ul>
+<li><strong>To give you what you signed up for:</strong> your account, diary and lists. Without this information, we can’t offer an account.</li>
+<li><strong>Because you said yes:</strong> your location, camera and photos. You can change your mind at any time.</li>
+<li><strong>Because we have a fair reason to:</strong> dealing with reports, stopping misuse, fixing errors, showing the map and answering emails.</li>
+</ul>
+
+<h2>Children</h2>
+<p>TasteDiary isn’t for anyone under 13. If you think a child has an account, write to us and we’ll delete it.</p>
+
+<h2>Changes</h2>
+<p>If we change this page, we’ll change the date at the top. If a change matters to you, we’ll tell you in the app before it happens.</p>
+</main>
+</body>
+</html>
+`;
