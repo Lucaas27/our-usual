@@ -30,6 +30,65 @@ export type SavedVisit = {
   createdAt: string;
 };
 export type SavedWant = { placeId: string; note?: string; lists?: string[]; createdAt: string };
+
+/** How a visit or a place to try is written in an account, with its place inside. */
+export type VisitBody = Omit<SavedVisit, "id" | "placeId"> & { place: SavedPlace };
+export type WantBody = Omit<SavedWant, "placeId"> & { place: SavedPlace };
+
+// Every field this version knows. The types make sure that a new one is added here too.
+const knownInPlace: Record<keyof SavedPlace, true> = {
+  id: true,
+  name: true,
+  kind: true,
+  overtureId: true,
+  address: true,
+  position: true,
+  createdAt: true,
+};
+const knownInWant: Record<keyof WantBody, true> = {
+  place: true,
+  note: true,
+  lists: true,
+  createdAt: true,
+};
+const knownInVisit: Record<keyof VisitBody, true> = {
+  ...knownInWant,
+  visitedOn: true,
+  score: true,
+  wouldGoBack: true,
+  pricePence: true,
+  noteShared: true,
+  dishes: true,
+  people: true,
+  photos: true,
+};
+
+const without = (body: object, known: object) =>
+  Object.fromEntries(Object.entries(body).filter(([field]) => !(field in known)));
+
+/**
+ * What a newer version of the app said that this one doesn't know, as its row holds it. A change
+ * here sends everything again, and without this it would erase that for every phone. The server's
+ * limit for the whole body also limits this.
+ */
+export const unknownIn = (kind: "visit" | "want", body: { place: object }) =>
+  JSON.stringify({
+    ...without(body, kind === "visit" ? knownInVisit : knownInWant),
+    place: without(body.place, knownInPlace),
+  });
+
+/** Puts that back. What this version knows wins, wherever it says something. */
+export function withUnknown<Body extends VisitBody | WantBody>(body: Body, column: string): Body {
+  const unknown = JSON.parse(column) as { place?: object };
+  return {
+    ...unknown,
+    ...said(body),
+    place: { ...unknown.place, ...said(body.place) },
+  };
+}
+const said = <T extends object>(fields: T) =>
+  Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as T;
+
 /** Everything on this phone, as it is written in an account. */
 export function readRecords() {
   const inOrder = (table: string, column: string) => {
@@ -168,12 +227,13 @@ export function insertRecord(
   visit: Omit<SavedVisit, "placeId">,
   placeId: string,
   changedAt: number,
+  unknown: string,
 ) {
   db.runSync(
     `INSERT INTO visits
        (id, place_id, visited_on, score, would_go_back, price_pence, note, note_shared, lists,
-        created_at, changed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        created_at, changed_at, unknown)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       visit.id,
       placeId,
@@ -186,6 +246,7 @@ export function insertRecord(
       fromLists(visit.lists),
       visit.createdAt,
       changedAt,
+      unknown,
     ],
   );
   const extras = { dishes: visit.dishes, companions: visit.people, photos: visit.photos };

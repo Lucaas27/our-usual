@@ -417,6 +417,82 @@ it("leaves out what it can't read, and brings back the rest", async () => {
   expect(visits(fresh).map(({ id }) => id)).toEqual([row.id]);
 });
 
+describe("details that a newer version of the app added", () => {
+  const newer = { mood: "sunny", tags: { quiet: true } };
+  const inAccount = (id: string) => server.rows.get(`sam/${id}`)!;
+  /** Someone's other phone has a newer app, which says more about a visit and its place. */
+  async function visitFromNewer() {
+    const old = newPhone("sam");
+    old.saveVisit({ place: cafe, score: 7, note: "Nice" });
+    await old.sync();
+    const [visit] = visits(old);
+    const row = inAccount(visit!.id);
+    row.body = { ...row.body, ...newer, place: { ...row.body.place, cuisine: "Test" } };
+    const phone = newPhone("sam");
+    await phone.sync();
+    return { phone, id: visit!.id };
+  }
+
+  it("stay when this version changes the visit", async () => {
+    const { phone, id } = await visitFromNewer();
+    change(phone, id, 9);
+    await phone.sync();
+    expect(inAccount(id).body).toMatchObject({ ...newer, score: 9, place: { cuisine: "Test" } });
+    // What this version does know about still goes when someone takes it away.
+    expect(inAccount(id).body).not.toHaveProperty("note");
+  });
+
+  it("stay when this version changes the kind of place", async () => {
+    const { phone, id } = await visitFromNewer();
+    phone.changeKind(phone.readRecords().places[0]!.id, "Restaurant");
+    await phone.sync();
+    expect(inAccount(id).body).toMatchObject({
+      ...newer,
+      place: { cuisine: "Test", kind: "Restaurant" },
+    });
+  });
+
+  it("stay on a place to try", async () => {
+    const old = newPhone("sam");
+    old.saveWant({ ...cafe, note: "Buns" });
+    await old.sync();
+    const row = inAccount("place:made-up-1");
+    row.body = { ...row.body, ...newer, place: { ...row.body.place, cuisine: "Test" } };
+    const phone = newPhone("sam");
+    await phone.sync();
+    phone.putWantInList(phone.readRecords().places[0]!.id, "a-list", true);
+    await phone.sync();
+    expect(inAccount("place:made-up-1").body).toMatchObject({
+      ...newer,
+      note: "Buns",
+      lists: ["a-list"],
+      place: { cuisine: "Test" },
+    });
+  });
+
+  it("go when the newer version takes them away", async () => {
+    const { phone, id } = await visitFromNewer();
+    const { mood: _, ...rest } = inAccount(id).body;
+    Object.assign(inAccount(id), { body: rest, changedAt: Date.now() + 1000, seq: 99 });
+    await phone.sync();
+    change(phone, id, 9);
+    await phone.sync();
+    expect(inAccount(id).body).not.toHaveProperty("mood");
+    expect(inAccount(id).body).toMatchObject({ tags: newer.tags });
+  });
+
+  it("don't go to the next person's account", async () => {
+    const { phone, id } = await visitFromNewer();
+    server.rows.clear();
+    // The diary here was another person's until now. Something unknown may be a choice to share.
+    phone.setAccountHere({ personId: "priya", seen: 7 });
+    await phone.sync();
+    expect(inAccount(id).body).toMatchObject({ score: 7, place: { name: "Test Café" } });
+    expect(inAccount(id).body).not.toHaveProperty("mood");
+    expect(inAccount(id).body.place).not.toHaveProperty("cuisine");
+  });
+});
+
 it("takes the diary off the phone when signing out, and keeps it in the account", async () => {
   const phone = newPhone("sam");
   phone.saveVisit({ place: cafe, score: 5, photos: [phone.take("one")] });

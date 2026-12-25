@@ -35,16 +35,15 @@ import {
   isWant,
   placeFinder,
   readRecords,
-  type SavedPlace,
-  type SavedVisit,
-  type SavedWant,
+  unknownIn,
+  type VisitBody,
+  type WantBody,
+  withUnknown,
 } from "./records";
 
 // Copies the diary to the account and back. Each visit or place to try travels whole, with its
 // place inside, so that one never waits for another. The words go first and the photos after.
 
-type VisitBody = Omit<SavedVisit, "id" | "placeId"> & { place: SavedPlace };
-type WantBody = Omit<SavedWant, "placeId"> & { place: SavedPlace };
 /** A body of null means it was deleted. */
 type Change = { id: string; kind: Kind; changedAt: number; body: unknown };
 
@@ -135,9 +134,9 @@ function settleIn(personId: string) {
     }
     if (here) {
       // Whoever was here before ticked these. The next person may be in the same lists, and would
-      // share things there without choosing to.
-      db.runSync("UPDATE visits SET lists = '[]', note_shared = 0");
-      db.runSync("UPDATE wants SET lists = '[]'");
+      // share things there without choosing to. What this version doesn't know may be such a choice.
+      db.runSync("UPDATE visits SET lists = '[]', note_shared = 0, unknown = '{}'");
+      db.runSync("UPDATE wants SET lists = '[]', unknown = '{}'");
       // What was sent to the last account must be sent again to this one.
       db.runSync(
         "INSERT OR IGNORE INTO unsent (id, kind, changed_at) SELECT id, 'visit', changed_at FROM visits",
@@ -189,12 +188,20 @@ async function failed(): Promise<never> {
 function readUnsent(): Change[] {
   const { places, visits, wants } = readRecords();
   const place = new Map(places.map((one) => [one.id, one]));
+  const unknown = new Map(
+    db
+      .getAllSync<{ id: string; unknown: string }>(
+        "SELECT id, unknown FROM visits UNION ALL SELECT place_id, unknown FROM wants",
+      )
+      .map((row) => [row.id, row.unknown]),
+  );
   const bodies = new Map<string, VisitBody | WantBody>();
   for (const { id, placeId, ...visit } of visits) {
-    bodies.set(id, { ...visit, place: place.get(placeId)! });
+    bodies.set(id, withUnknown({ ...visit, place: place.get(placeId)! }, unknown.get(id)!));
   }
   for (const { placeId, ...want } of wants) {
-    bodies.set(wantKey(place.get(placeId)!), { ...want, place: place.get(placeId)! });
+    const body = { ...want, place: place.get(placeId)! };
+    bodies.set(wantKey(body.place), withUnknown(body, unknown.get(placeId)!));
   }
   return db
     .getAllSync<{ id: string; kind: Kind; changed_at: number }>(
@@ -258,7 +265,7 @@ function applyVisit({ id, changedAt, body }: Change): string[] | undefined {
     const placeId = placeFinder().findOrAdd(visit.place, changedAt);
     // The same as logging a visit: somewhere you've been is no longer somewhere to try.
     takeOffWants(placeId);
-    insertRecord(visit, placeId, changedAt);
+    insertRecord(visit, placeId, changedAt, unknownIn("visit", body as VisitBody));
     fetchPhotos(
       visit.photos.filter((name) => !before.includes(name) && !new File(photoUri(name)).exists),
     );
@@ -290,13 +297,15 @@ function applyWant({ id, changedAt, body }: Change): string[] | undefined {
         removeUnusedPlaces();
       }
       db.runSync(
-        "INSERT INTO wants (place_id, note, lists, created_at, changed_at) VALUES (?, ?, ?, ?, ?)",
+        `INSERT INTO wants (place_id, note, lists, created_at, changed_at, unknown)
+         VALUES (?, ?, ?, ?, ?, ?)`,
         [
           placeFinder().findOrAdd(want.place, changedAt),
           want.note ?? null,
           fromLists(want.lists),
           want.createdAt,
           changedAt,
+          unknownIn("want", body as WantBody),
         ],
       );
     }
