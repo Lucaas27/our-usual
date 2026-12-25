@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { deletePhoto, preparePhoto } from "./photos";
 import { isListOf, isRecord } from "./records";
 import { serverAddress } from "./server";
-import { askAppleToLeave, askFor, type Provider } from "./sign-in";
+import { askFor, type Provider } from "./sign-in";
 import { noticeTooOld, saysVersion } from "./version";
 
 export type Profile = {
@@ -98,12 +98,28 @@ export function useProfile() {
   );
 }
 
-/** Signs in or makes an account. Gives nothing if the person changed their mind. */
-export async function signIn(provider: Provider) {
+/** Erases the diary, if it is that account's. sync.ts looks after the diary, so it does this. */
+let onDeleted = (_personId: string) => undefined as void;
+/** Runs only when the server is certain that the account was deleted. */
+export const whenAccountDeleted = (listener: (personId: string) => void) => {
+  onDeleted = listener;
+};
+
+/**
+ * Signs in or makes an account. Gives nothing if the person changed their mind. `mayOpen` can still
+ * say no, once it's known whose account it is.
+ */
+export async function signIn(provider: Provider, mayOpen?: (personId: string) => Promise<boolean>) {
   const proof = await askFor(provider, await newCode());
   if (!proof) return undefined;
-  const { name, ...sent } = proof;
-  const next = (await call("POST", "/sign-in", sent)) as Account;
+  const { name, token } = proof;
+  const next = (await call("POST", "/sign-in", { provider, token })) as Account;
+  if (mayOpen && !(await mayOpen(next.profile.id))) {
+    void send("POST", "/sign-out", undefined, next.key).catch((error: unknown) =>
+      console.error(error),
+    );
+    return undefined;
+  }
   await keep(next);
   await fetchPhoto();
   return { isNew: next.profile.name === null, name };
@@ -136,12 +152,40 @@ export async function signOut() {
 
 /** Deletes the account on the server. Says whether it did: someone can still change their mind. */
 export async function deleteAccount() {
-  const isWithApple = account?.profile.signIns.includes("apple");
-  const answer = isWithApple ? await askAppleToLeave() : {};
-  if (!answer) return false;
-  await call("POST", "/me/delete", answer);
+  const provider = confirmsWith(account?.profile);
+  const code = await newCode();
+  let proof;
+  try {
+    proof = await askFor(provider, code);
+  } catch (error) {
+    console.error(error);
+    throw new AccountProblem(
+      `${provider === "apple" ? "Apple" : "Google"} couldn’t confirm it’s you. Please try again. If it keeps happening, write to us from Contact us in Settings.`,
+    );
+  }
+  if (!proof) return false;
+  const { token, appleCode } = proof;
+  try {
+    await call("POST", "/me/delete", { provider, token, appleCode });
+  } catch (error) {
+    // An earlier try worked, and its answer was lost.
+    if (!(error instanceof AccountProblem && error.reason === accountDeleted)) throw error;
+  }
   return true;
 }
+
+/** Who confirms that it's really them. Apple also needs asking to take the app off an account. */
+export const confirmsWith = (profile?: Profile): Provider =>
+  profile?.signIns.includes("apple") ? "apple" : "google";
+
+/** How many other phones are signed in to this account. */
+export async function countOtherPhones() {
+  const { others } = (await call("GET", "/me/phones")) as { others: number };
+  return others;
+}
+
+/** Each of them keeps the diary that is on it, as when the server signs this one out. */
+export const signOutOtherPhones = () => call("POST", "/sign-out/others");
 
 /** Leaves nothing of the account on this phone. Nobody is signed in from the moment it's called. */
 export async function forgetAccount() {
@@ -211,10 +255,15 @@ async function newCode() {
   return code;
 }
 
+/** Why the server signed this phone out. Without this, someone only signed it out from elsewhere. */
+const accountDeleted = "account_deleted";
+
 const words: Record<string, string> = {
   too_old: "This version is too old. Update TasteDiary, then try again.",
   already_has_one: "Your account already has one of those connected.",
   not_verified: "That sign-in couldn’t be checked. Please try again.",
+  not_yours:
+    "That isn’t the one this account uses to sign in. Choose the same one, then try again.",
   too_many_tries: "That was a lot of tries. Wait a minute, then try again.",
   banned:
     "This sign-in is banned from TasteDiary. If you think it’s a mistake, write to us from Settings.",
@@ -246,13 +295,18 @@ export async function call(method: string, path: string, body?: object): Promise
   if (response.status === 204) return undefined;
   const answer: unknown = await response.json().catch(() => undefined);
   if (response.ok && answer) return answer;
-  const { error } = (answer ?? {}) as { error?: string };
+  const { error, why } = (answer ?? {}) as { error?: string; why?: string };
   if (error === "signed_out") {
+    // Nothing less certain than this may ever erase a diary.
+    const isDeleted = response.status === 401 && why === accountDeleted;
     // A late answer mustn't sign out whoever has signed in since.
     if (account?.key === asked) {
+      // Before the key goes, so that if erasing fails, asking again can finish it.
+      if (account && isDeleted) onDeleted(account.profile.id);
       clearPhoto();
       await keep(undefined);
     }
+    if (isDeleted) throw new AccountProblem("Your account was deleted.", accountDeleted);
     throw new AccountProblem("You’ve been signed out. Sign in again to carry on.");
   }
   // So that their profile says so too.
@@ -263,17 +317,21 @@ export async function call(method: string, path: string, body?: object): Promise
   );
 }
 
-export async function send(method: string, path: string, body?: object) {
+export async function send(method: string, path: string, body?: object, key = account?.key) {
   const bytes = body instanceof Uint8Array;
   const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), bytes ? 90_000 : 20_000);
+  // The server deletes every photo before it answers.
+  const isLong = bytes || path === "/me/delete";
+  const timer = setTimeout(() => stop.abort(), isLong ? 90_000 : 20_000);
   try {
     const response = await fetch(`${serverAddress}${path}`, {
       method,
       signal: stop.signal,
       headers: {
         ...saysVersion(),
-        ...(account && { Authorization: `Bearer ${account.key}` }),
+        // From then on, the server insists on it before it deletes the account.
+        "Can-Prove": "yes",
+        ...(key && { Authorization: `Bearer ${key}` }),
         ...(body && { "Content-Type": bytes ? "image/jpeg" : "application/json" }),
       },
       ...(body && { body: bytes ? (body as Uint8Array<ArrayBuffer>) : JSON.stringify(body) }),

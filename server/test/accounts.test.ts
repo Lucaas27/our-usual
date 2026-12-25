@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { decodeJwt, decodeProtectedHeader, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import app from "../src/index.ts";
+import { hashOf } from "../src/keys.ts";
 
 const ours = await generateKeyPair("RS256");
 const forged = await generateKeyPair("RS256");
@@ -24,6 +25,7 @@ const call = (
 	path: string,
 	key?: string,
 	body?: unknown,
+	headers: Record<string, string> = {},
 	server: Cloudflare.Env = env,
 ) =>
 	app.request(
@@ -31,6 +33,7 @@ const call = (
 		{
 			method,
 			headers: {
+				...headers,
 				"CF-Connecting-IP": `test-${(calls += 1)}`,
 				...(key && { Authorization: `Bearer ${key}` }),
 			},
@@ -121,6 +124,8 @@ it("keeps everything about a person behind their own key", async () => {
 		["POST", "/me/sign-ins"],
 		["POST", "/me/delete"],
 		["POST", "/sign-out"],
+		["POST", "/sign-out/others"],
+		["GET", "/me/phones"],
 	] as const) {
 		expect((await call(method, path)).status).toBe(401);
 		expect((await call(method, path, "a".repeat(43))).status).toBe(401);
@@ -145,6 +150,53 @@ it("signs out one phone and leaves the others", async () => {
 	expect((await call("POST", "/sign-out", phone.key)).status).toBe(204);
 	expect((await call("GET", "/me", phone.key)).status).toBe(401);
 	expect((await call("GET", "/me", other.key)).status).toBe(200);
+});
+
+const useDevice = (key: string, token: string) =>
+	call("PUT", "/me/device", key, { token: token.repeat(64), comments: true });
+const devices = async (personId: string) =>
+	env.DB.prepare(
+		"SELECT count(*) AS n FROM devices JOIN sessions USING (key_hash) WHERE person_id = ?",
+	)
+		.bind(personId)
+		.first("n");
+
+it("signs out every other phone, and stops their notifications", async () => {
+	const lost = await signIn("apple", "lost-phone");
+	const tablet = await signIn("apple", "lost-phone");
+	const mine = await signIn("apple", "lost-phone");
+	const stranger = await signIn("apple", "not-lost");
+	expect((await useDevice(lost.key, "a")).status).toBe(204);
+	expect((await useDevice(mine.key, "b")).status).toBe(204);
+	const others = async () => (await call("GET", "/me/phones", mine.key)).json();
+	expect(await others()).toEqual({ others: 2 });
+
+	expect((await call("POST", "/sign-out/others", mine.key)).status).toBe(204);
+	for (const { key } of [lost, tablet]) {
+		const response = await call("GET", "/me", key);
+		expect(response.status).toBe(401);
+		expect(await response.json()).toEqual({ error: "signed_out" });
+	}
+	expect(await others()).toEqual({ others: 0 });
+	expect(await devices(mine.profile.id)).toBe(1);
+	expect(await env.DB.prepare("SELECT count(*) AS n FROM devices").first("n")).toBe(1);
+	expect((await call("GET", "/me", stranger.key)).status).toBe(200);
+});
+
+it("removes phones that weren't used for a year, with where to notify them", async () => {
+	const away = await signIn("apple", "long-gone");
+	await useDevice(away.key, "c");
+	const mine = await signIn("apple", "long-gone");
+	await env.DB.prepare(
+		"UPDATE sessions SET last_used_at = unixepoch() - 366 * 86400 WHERE key_hash = ?",
+	)
+		.bind(await hashOf(away.key))
+		.run();
+	expect(await (await call("GET", "/me/phones", mine.key)).json()).toEqual({ others: 0 });
+	await signIn("apple", "someone-new");
+	expect((await rowsAbout(mine.profile.id))[2]).toBe(1);
+	expect(await devices(mine.profile.id)).toBe(0);
+	expect((await call("GET", "/me", mine.key)).status).toBe(200);
 });
 
 it("forgets a phone that hasn't been used for a year, and remembers one that has", async () => {
@@ -370,7 +422,7 @@ async function banAndDelete(provider: Provider, subject: string, server: Cloudfl
 	await env.DB.prepare("INSERT INTO suspensions (person_id, for_good) VALUES (?, 1)")
 		.bind(profile.id)
 		.run();
-	expect((await call("POST", "/me/delete", key, {}, server)).status).toBe(204);
+	expect((await call("POST", "/me/delete", key, {}, {}, server)).status).toBe(204);
 }
 const tryAgain = async (provider: Provider, subject: string, server: Cloudflare.Env) =>
 	call(
@@ -378,6 +430,7 @@ const tryAgain = async (provider: Provider, subject: string, server: Cloudflare.
 		"/sign-in",
 		undefined,
 		{ provider, token: await tokenFor(provider, subject) },
+		{},
 		server,
 	);
 const kept = () => env.DB.prepare("SELECT count(*) AS n FROM banned_sign_ins").first<number>("n");
@@ -391,7 +444,7 @@ it("lets nobody we banned make a new account after deleting the old one", async 
 	const other = await signIn("apple", "other");
 	const token = await tokenFor("google", "banned");
 	const body = { provider: "google", token };
-	expect((await call("POST", "/me/sign-ins", other.key, body, server)).status).toBe(403);
+	expect((await call("POST", "/me/sign-ins", other.key, body, {}, server)).status).toBe(403);
 	// The same code from Apple is someone else.
 	expect((await tryAgain("apple", "banned", server)).status).toBe(200);
 
@@ -408,7 +461,7 @@ it("keeps nothing of anyone else who deletes their account", async () => {
 		if (isSuspended) {
 			await env.DB.prepare("INSERT INTO suspensions (person_id) VALUES (?)").bind(profile.id).run();
 		}
-		expect((await call("POST", "/me/delete", key, {}, server)).status).toBe(204);
+		expect((await call("POST", "/me/delete", key, {}, {}, server)).status).toBe(204);
 		expect(await kept()).toBe(0);
 		expect((await tryAgain("google", "leaves", server)).status).toBe(200);
 	}
@@ -420,4 +473,121 @@ it("still deletes the account of someone banned while the key isn't set", async 
 	expect(log).toHaveBeenCalledWith("Someone banned can come back, because BAN_KEY isn’t set");
 	expect(await kept()).toBe(0);
 	expect((await tryAgain("google", "early", env)).status).toBe(200);
+});
+
+/** What a version of the app that can ask someone to sign in again says about itself. */
+const canProve = { "Can-Prove": "yes" };
+
+it("asks a phone that can for a new sign-in before it deletes the account", async () => {
+	const { key, profile } = await withDiary("proves");
+	const remove = (body?: object, headers = canProve) =>
+		call("POST", "/me/delete", key, body, headers);
+	const used = await tokenFor("apple", "proves");
+	await call("POST", "/sign-in", undefined, { provider: "apple", token: used });
+	for (const body of [
+		undefined,
+		{ appleCode: "fresh" },
+		{ provider: "apple", token: "nonsense" },
+		{ provider: "apple", token: used },
+	]) {
+		const response = await remove(body);
+		expect(response.status).toBe(401);
+		expect(await response.json()).toEqual({ error: "not_verified" });
+	}
+	const other = await remove({ provider: "apple", token: await tokenFor("apple", "stranger") });
+	expect(other.status).toBe(403);
+	expect(await other.json()).toEqual({ error: "not_yours" });
+	expect((await rowsAbout(profile.id))[0]).toBe(1);
+	expect(await filesOf(profile.id)).toBe(2);
+
+	const mine = { provider: "apple", token: await tokenFor("apple", "proves") };
+	expect((await remove(mine)).status).toBe(204);
+	expect(await rowsAbout(profile.id)).toEqual([0, 0, 0, 0]);
+});
+
+it("keeps asking once a phone has said that it can", async () => {
+	const token = await tokenFor("apple", "said-so");
+	const signedIn = await call(
+		"POST",
+		"/sign-in",
+		undefined,
+		{ provider: "apple", token },
+		canProve,
+	);
+	const { key: fromStart } = await signedIn.json<{ key: string }>();
+	// Signed in with an older version, and updated since.
+	const { key: updated } = await signIn("apple", "said-so");
+	await call("GET", "/me", updated, undefined, canProve);
+	for (const key of [fromStart, updated]) {
+		expect((await call("POST", "/me/delete", key)).status).toBe(401);
+		const google = { provider: "google", token: await tokenFor("google", "said-so-google") };
+		const added = await call("POST", "/me/sign-ins", key, google);
+		expect(added.status).toBe(403);
+		expect(await (await call("GET", "/me", key)).json()).toMatchObject({ signIns: ["apple"] });
+	}
+});
+
+it("tells every phone that the account was deleted, in a way that older versions understand", async () => {
+	const mine = await withDiary("two-to-tell");
+	const other = await signIn("apple", "two-to-tell");
+	const left = await signIn("apple", "two-to-tell");
+	await call("POST", "/sign-out", left.key);
+	expect((await call("POST", "/me/delete", mine.key)).status).toBe(204);
+
+	const deleted = { error: "signed_out", why: "account_deleted" };
+	// The one that asked too, in case it never got the answer.
+	for (const { key } of [mine, other]) {
+		for (const [method, path] of [
+			["GET", "/me"],
+			["GET", "/diary/changes?since=0"],
+			["POST", "/me/delete"],
+		] as const) {
+			const response = await call(method, path, key);
+			expect(response.status).toBe(401);
+			expect(await response.json()).toEqual(deleted);
+			expect(response.headers.get("Cache-Control")).toBe("no-store");
+		}
+	}
+	expect(await (await call("GET", "/me", left.key)).json()).toEqual({ error: "signed_out" });
+	expect(await (await call("GET", "/me", "a".repeat(43))).json()).toEqual({ error: "signed_out" });
+
+	// Signing in again makes another account, which has nothing to do with this.
+	const again = await signIn("apple", "two-to-tell");
+	expect((await call("GET", "/me", again.key)).status).toBe(200);
+});
+
+it("remembers nothing about the person, and forgets the phones after a year", async () => {
+	const { key, profile } = await withDiary("forgotten");
+	await call("POST", "/me/delete", key);
+	const kept = env.DB.prepare("SELECT * FROM deleted_sessions WHERE key_hash = ?").bind(
+		await hashOf(key),
+	);
+	const row = await kept.first();
+	expect(Object.keys(row ?? {})).toEqual(["key_hash", "expires_at"]);
+	expect(JSON.stringify(row)).not.toContain(profile.id);
+	await env.DB.prepare("UPDATE deleted_sessions SET expires_at = unixepoch() - 1").run();
+	expect(await (await call("GET", "/me", key)).json()).toEqual({ error: "signed_out" });
+	await signIn("apple", "tidies-up");
+	expect(await kept.first()).toBeNull();
+});
+
+it("never says that an account was deleted when it wasn't", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => undefined);
+	const { key, profile } = await withDiary("still-here");
+	await env.DB.prepare(
+		"CREATE TRIGGER no_deletes BEFORE DELETE ON people BEGIN SELECT RAISE(ABORT, 'no'); END",
+	).run();
+	try {
+		expect((await call("POST", "/me/delete", key)).status).toBe(500);
+	} finally {
+		await env.DB.prepare("DROP TRIGGER no_deletes").run();
+	}
+	expect((await call("GET", "/me", key)).status).toBe(200);
+	const kept = env.DB.prepare("SELECT 1 FROM deleted_sessions WHERE key_hash = ?");
+	expect(await kept.bind(await hashOf(key)).first()).toBeNull();
+	expect((await rowsAbout(profile.id))[0]).toBe(1);
+
+	// Removed by us, not by them: their phones keep what they have.
+	await env.DB.prepare("DELETE FROM people WHERE id = ?").bind(profile.id).run();
+	expect(await (await call("GET", "/me", key)).json()).toEqual({ error: "signed_out" });
 });

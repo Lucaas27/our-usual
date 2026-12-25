@@ -43,6 +43,9 @@ Each is its own npm project, and so is `release/`, which works out the app's ver
 1. The app asks the server for a one-time code, then opens Apple's or Google's own sign-in with it.
 2. Apple or Google returns a signed token with the code inside. The app sends it to the server, which checks it and returns a session key.
 3. Every later request about the account carries that key. If the server no longer knows it, the app signs out.
+4. If the phone holds a diary from another account, the app asks before it adds it to this one.
+
+Settings says how many other phones are signed in, and can sign them all out. They keep the diary already on them. A phone that isn't used for a year is signed out, and the server forgets it, with its address for notifications, at the next sign-in by anyone.
 
 The code is in `app/src/sign-in.ts` and `app/src/account.ts`, and in `server/src/accounts.ts`. Google opens in the phone's secure browser sheet through `expo-auth-session`, because the usual Google library charges for one-time codes.
 
@@ -62,7 +65,7 @@ Closing a form with something in it asks first. A new visit is also kept as a dr
 3. A row leaves `unsent` only once the server has it. If it changed again meanwhile, it stays.
 4. Each visit or place to try is one row on the server, with its place inside. The change with the latest time is kept. A phone always gives a change a later time than the one it replaces, even if its clock is slow. A deleted visit stays deleted, even if another phone changes it later.
 5. A phone may fetch details that only a newer version of the app knows. It keeps them beside the visit, unread, and sends them back with its next change, so that an older version never erases them. They are dropped if the diary moves to another person's account.
-6. Signing out removes the diary from the phone. If the account signs the phone out, the diary stays.
+6. Signing out removes the diary from the phone. If the account signs the phone out, the diary stays, unless the account was deleted.
 
 If this phone can't take something from the account, such as a visit that only a newer version of the app can read, it saves the rest and notes that one in the `unread` table. The profile counts them. After an update, the app goes back to just before the first of them and asks again, once for each version.
 
@@ -101,10 +104,12 @@ Blocking, reporting and the softer words are in `server/src/safety.ts`, `server/
 
 ## Deleting an account
 
-1. If the account opens with Apple, Apple asks the person to confirm. That gives the phone a code that works once, for five minutes.
+1. Apple or Google asks the person to sign in once more, and the server checks that it is the same account. Versions of the app that can't ask are let through: see `docs/old-versions.md`. Apple also gives the phone a code that works once, for five minutes.
 2. The server uses the code to take TasteDiary off their Apple account. If that fails, it deletes the account all the same, as Apple asks.
-3. The server deletes their photos, then their row in `people`. Everything else about them goes with that row. If we had banned them, a scrambled code of how they signed in stays, so that they can't start again.
-4. The phone deletes its diary. Any other phone is signed out, and keeps what it has.
+3. The server deletes their photos, then their row in `people`. Everything else about them goes with that row. In the same step, it notes the hash of each signed-in phone's key in `deleted_sessions`, for a year, with nothing about whose they were. If we had banned them, a scrambled code of how they signed in stays too, so that they can't start again.
+4. The phone deletes its diary. Any other phone that was signed in does so the next time it connects, when the server answers `signed_out` with `why: "account_deleted"`. The phone that asked gets the same answer if the first one was lost.
+
+Only that exact answer erases a diary, and only one that was in that account. An account that goes in any other way must not write to `deleted_sessions`, so that its phones keep what they have. Versions of the app that don't know the reason sign out and keep their copy.
 
 ## Notifications
 

@@ -1,10 +1,11 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { signIn } from "../account";
 import { photosOf, usePlaces } from "../places";
 import type { Provider } from "../sign-in";
+import { hasDiaryOfAnother } from "../sync";
 import { useTheme } from "../theme";
 import { Photo } from "../ui/photo";
 import { RimWithSeat, Saucers, StatusBarOverPicture } from "../ui/rim";
@@ -13,13 +14,27 @@ import { SignInButtons } from "../ui/sign-in-buttons";
 import { Text } from "../ui/text";
 import { useWork } from "../ui/work";
 
+/** Someone may be signing in on a phone that holds another person's diary. */
+const askToAdd = (isDark: boolean) =>
+  new Promise<boolean>((answer) =>
+    Alert.alert(
+      "Add this phone’s diary?",
+      "The diary on this phone is from another account. If you sign in, its visits and photos are added to yours.",
+      [
+        { text: "Cancel", style: "cancel", onPress: () => answer(false) },
+        { text: "Add and sign in", onPress: () => answer(true) },
+      ],
+      { userInterfaceStyle: isDark ? "dark" : "light" },
+    ),
+  );
+
 /**
  * One page for both: the first time makes an account, and after that it opens the same one. With
  * `then` as "back", it returns to the screen that asked, which is waiting to carry on.
  */
 export default function SignInScreen() {
   const { then } = useLocalSearchParams<{ then?: "back" }>();
-  const { colours } = useTheme();
+  const { colours, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [provider, setProvider] = useState<Provider>();
@@ -31,7 +46,10 @@ export default function SignInScreen() {
   const start = (chosen: Provider) => {
     setProvider(chosen);
     run(async () => {
-      const result = await signIn(chosen);
+      const result = await signIn(
+        chosen,
+        async (personId) => !hasDiaryOfAnother(personId) || askToAdd(isDark),
+      );
       if (!result) return;
       if (result.isNew) {
         router.replace({ pathname: "/name", params: { suggested: result.name ?? "" } });

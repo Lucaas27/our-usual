@@ -6,7 +6,7 @@
 - The phone gets a signed token from Apple or Google, made for a one-time code from our server. The server checks it, then gives the phone its own session key. Only a hash of that key is stored.
 - We store the ID that Apple or Google gives us for a person, plus the name and photo they choose. We don't ask for or store an email address.
 - An account opens with the one that made it. The app no longer offers to connect the other, because the owner found it unneeded. The server still accepts it from older versions, and accounts that have both keep both. Accounts are never joined because an email address matches.
-- Deleting an account also tells Apple to forget the app, which Apple requires.
+- Deleting an account also tells Apple to forget the app, which Apple requires. It asks for a new sign-in first: see "A deleted account is erased from every phone".
 
 ## Why
 

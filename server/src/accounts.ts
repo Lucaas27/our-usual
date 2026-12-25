@@ -9,7 +9,7 @@ import { hashOf, newKey } from "./keys.ts";
 import { readRows } from "./list-entries.ts";
 import { notTooManyCodes, notTooOften } from "./not-too-often.ts";
 import { whyPhotosWait } from "./safety.ts";
-import { isJpeg, noStore, signedIn } from "./signed-in.ts";
+import { canProve, isJpeg, noStore, sessionLasts, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
 const longestName = 50;
@@ -40,15 +40,41 @@ accounts.post("/sign-in", notTooOften, smallBody, async (c) => {
 	}
 	const personId = known ?? (await newPerson(c.env.DB, identity));
 	const key = newKey();
-	await c.env.DB.prepare("INSERT INTO sessions (key_hash, person_id) VALUES (?, ?)")
-		.bind(await hashOf(key), personId)
-		.run();
+	await c.env.DB.batch([
+		c.env.DB.prepare(
+			"INSERT INTO sessions (key_hash, person_id, must_prove) VALUES (?, ?, ?)",
+		).bind(await hashOf(key), personId, Number(canProve(c))),
+		// Where Apple finds those phones goes with them.
+		c.env.DB.prepare("DELETE FROM sessions WHERE last_used_at <= unixepoch() - ?").bind(
+			sessionLasts,
+		),
+		c.env.DB.prepare("DELETE FROM deleted_sessions WHERE expires_at <= unixepoch()"),
+	]);
 	return c.json({ key, profile: await profileOf(c.env.DB, personId) });
 });
 
 accounts.post("/sign-out", signedIn, async (c) => {
 	await c.env.DB.prepare("DELETE FROM sessions WHERE key_hash = ?").bind(c.get("keyHash")).run();
 	return c.body(null, 204);
+});
+
+/** For someone who lost a phone. The diary already on the others stays there. */
+accounts.post("/sign-out/others", signedIn, async (c) => {
+	await c.env.DB.prepare("DELETE FROM sessions WHERE person_id = ? AND key_hash <> ?")
+		.bind(c.get("personId"), c.get("keyHash"))
+		.run();
+	return c.body(null, 204);
+});
+
+/** How many other phones are signed in. */
+accounts.get("/me/phones", signedIn, async (c) => {
+	const others = await c.env.DB.prepare(
+		`SELECT count(*) AS others FROM sessions
+		WHERE person_id = ? AND key_hash <> ? AND last_used_at > unixepoch() - ?`,
+	)
+		.bind(c.get("personId"), c.get("keyHash"), sessionLasts)
+		.first<number>("others");
+	return c.json({ others });
 });
 
 accounts.get("/me", signedIn, async (c) => c.json(await profileOf(c.env.DB, c.get("personId"))));
@@ -67,6 +93,15 @@ accounts.patch("/me", signedIn, smallBody, async (c) => {
 /** Deletes the account and everything in it, for good. */
 accounts.post("/me/delete", signedIn, smallBody, async (c) => {
 	const personId = c.get("personId");
+	if (c.get("mustProve")) {
+		const identity = await identityFrom(c);
+		if (!identity) {
+			return c.json({ error: "not_verified" }, 401);
+		}
+		if ((await personOf(c.env.DB, identity)) !== personId) {
+			return c.json({ error: "not_yours" }, 403);
+		}
+	}
 	const { appleCode } = await bodyOf(c);
 	const subject = await c.env.DB.prepare(
 		"SELECT subject FROM sign_ins WHERE person_id = ? AND provider = 'apple'",
@@ -82,9 +117,14 @@ accounts.post("/me/delete", signedIn, smallBody, async (c) => {
 	}
 	// The files go first: once the person is gone, nobody could ask again after a problem.
 	await deleteFiles(c.env.PHOTOS, personId);
-	// The rest of what we keep about them goes with this row.
 	await c.env.DB.batch([
 		...(await keepOut(c.env, personId)),
+		// So that each phone still signed in hears why it no longer is. As long as it would have been.
+		c.env.DB.prepare(
+			`INSERT INTO deleted_sessions (key_hash, expires_at)
+			SELECT key_hash, unixepoch() + ? FROM sessions WHERE person_id = ?`,
+		).bind(sessionLasts, personId),
+		// The rest of what we keep about them goes with this row.
 		c.env.DB.prepare("DELETE FROM people WHERE id = ?").bind(personId),
 	]);
 	// Another phone may have sent a photo in between.
@@ -104,6 +144,10 @@ async function deleteFiles(bucket: R2Bucket, personId: string) {
 
 /** Adds the other way to sign in. It never moves one away from another account. */
 accounts.post("/me/sign-ins", signedIn, notTooOften, smallBody, async (c) => {
+	// Only versions from before the app stopped offering this ever ask.
+	if (c.get("mustProve")) {
+		return c.json({ error: "not_offered" }, 403);
+	}
 	const identity = await identityFrom(c);
 	if (!identity) {
 		return c.json({ error: "not_verified" }, 401);
