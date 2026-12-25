@@ -138,6 +138,17 @@ The privacy policy is `server/src/privacy-page.ts`, at `/privacy` on the server.
 
 There are two servers from the same code: a test one, then the live one. Each has its own database and photos, and both read the same UK places. A push to `main` deploys the test server first, and the live one only if that is healthy.
 
+## When something fails
+
+| What | How Lucas hears of it |
+|---|---|
+| The live server, its database or its files don't answer | GitHub asks `/health` about every ten minutes, though it can run late, and opens an issue for Lucas. The issue closes itself when the server answers again. See `.github/workflows/live-server.yml`. |
+| The server answers, but with errors | Cloudflare counts the error lines our own code logs, and emails when there are 5 in 15 minutes. This is a monitor in Cloudflare's dashboard, under Observability, Alerts. |
+
+Neither keeps anything new about people. GitHub only sees whether `/health` answers. `/health` also says which version is running.
+
+To try the first one out, start the workflow by hand with an address that doesn't exist, then again with one that does. GitHub stops a schedule after 60 days without a commit, and emails before it does.
+
 ## Limits on the server
 
 They are far above what anyone does by hand, and stop one person from filling the server or a public page. The phone says in words which one was met, except for how fast it may save: then it waits and tries again.
