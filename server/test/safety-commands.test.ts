@@ -1,0 +1,146 @@
+import { env } from "cloudflare:workers";
+import { beforeEach, expect, it } from "vite-plus/test";
+import { databases, run } from "../safety/commands.ts";
+import type { Step } from "../safety/commands.ts";
+import { join, person } from "./people.ts";
+import type { Person } from "./people.ts";
+
+beforeEach(async () => {
+	await env.DB.prepare("DELETE FROM reports").run();
+});
+
+/** Runs a command on the tests' own database, and gives what it printed. Nothing calls Cloudflare. */
+async function type(words: string, answer = "yes") {
+	const printed: Array<string> = [];
+	const asked: Array<string> = [];
+	const isDone = await run(words.split(" "), {
+		query: async (database: string, steps: Array<Step>) => {
+			asked.push(database);
+			const results = await env.DB.batch<Record<string, string | number | null>>(
+				steps.map(({ sql, params = [] }) => env.DB.prepare(sql).bind(...params)),
+			);
+			return results.map((one) => one.results);
+		},
+		ask: async () => answer,
+		print: (line) => printed.push(line),
+	});
+	return { isDone, text: printed.join("\n"), asked };
+}
+
+const report = async (who: Person, body: object) => {
+	const id = crypto.randomUUID();
+	expect(await who.status("PUT", `/reports/${id}`, { reason: "unkind", ...body })).toBe(204);
+	return id;
+};
+type Entries = { entries: Array<{ id: string; comments: Array<{ words: string }> }> };
+const inside = async (who: Person, list: string) =>
+	(await (await who.call("GET", `/lists/${list}/entries`)).json<Entries>()).entries;
+
+/** Sam's visit in a list with Alex and Kim, in a public one, and in one of his own. */
+async function shared() {
+	const [alex, kim, sam] = [await person("Alex"), await person("Kim"), await person("Sam")];
+	const [us, open, own] = [
+		await sam.make("Us"),
+		await sam.make("Open", "public"),
+		await sam.make("Mine", "me"),
+	];
+	for (const who of [alex, kim]) {
+		expect(await join(who, await sam.link(us))).toBe(200);
+	}
+	const body = { place: { name: "Place" }, photos: [], lists: [us, open, own] };
+	const send = (changedAt: number) =>
+		sam.status("POST", "/diary/changes", {
+			changes: [{ id: "s", kind: "visit", changedAt, body }],
+		});
+	expect(await send(1)).toBe(204);
+	const comment = crypto.randomUUID();
+	const path = `/lists/${us}/people/${sam.id}/entries/s/comments/${comment}`;
+	expect(await sam.status("PUT", path, { words: "Unkind\u001B[2J" })).toBe(204);
+	const visit = { personId: sam.id, listId: us, entryId: "s" };
+	return { alex, kim, sam, us, open, own, send, visit, comment: { ...visit, commentId: comment } };
+}
+const openReports = () =>
+	env.DB.prepare("SELECT count(*) AS n FROM reports WHERE handled_at IS NULL").first("n");
+
+it("shows what is waiting, and can't be steered by what someone wrote", async () => {
+	expect((await type("live reports")).text).toBe("Nothing is waiting.");
+	const { alex, sam, visit, comment } = await shared();
+	const [first, second] = [await report(alex, comment), await report(alex, visit)];
+	const third = await report(alex, { personId: sam.id });
+	const { isDone, text, asked } = await type("live reports");
+	expect(isDone).toBe(true);
+	expect(asked).toEqual([databases.live]);
+	expect(text).toContain("“Unkind [2J”");
+	expect(text).not.toContain("\u001B");
+	for (const next of [`delete-comment ${first}`, `take-out ${second}`, `close ${third}`, sam.id]) {
+		expect(text).toContain(next);
+	}
+	// Whoever sent it stays out of it.
+	expect(text).not.toContain("Alex");
+});
+
+it("changes nothing without a yes, a server, or a report that is there", async () => {
+	const { alex, us, comment } = await shared();
+	const id = await report(alex, comment);
+	const no = await type(`live delete-comment ${id}`, "y");
+	expect(no.isDone).toBe(false);
+	expect(no.text).toMatch(
+		/On the LIVE server:\nDeletes this comment of Sam’s.*Nothing was changed\.$/s,
+	);
+	for (const words of [
+		`delete-comment ${id}`,
+		`prod close ${id}`,
+		"live close",
+		"live constructor x",
+		"live",
+	]) {
+		const { isDone, text, asked } = await type(words);
+		expect([isDone, asked]).toEqual([false, []]);
+		expect(text).toContain("Say which server");
+	}
+	expect((await type("test close nothing")).text).toBe(
+		"There is no such report on the test server.",
+	);
+	expect((await type(`live take-out ${id}`)).text).toBe("That report isn’t about a visit.");
+	expect(await openReports()).toBe(1);
+	expect((await inside(alex, us))[0]?.comments).toEqual([]);
+});
+
+it("deletes the reported comment only, and closes every report of it", async () => {
+	const { alex, kim, sam, us, visit, comment } = await shared();
+	const id = await report(alex, comment);
+	await report(kim, comment);
+	await report(kim, { personId: sam.id });
+	const path = `/lists/${us}/people/${sam.id}/entries/s/comments/${crypto.randomUUID()}`;
+	expect(await sam.status("PUT", path, { words: "Kind" })).toBe(204);
+	expect((await type(`live delete-comment ${id}`)).isDone).toBe(true);
+	expect(await inside(sam, us)).toMatchObject([{ id: "s", comments: [{ words: "Kind" }] }]);
+	expect(await openReports()).toBe(1);
+	expect((await type(`live delete-comment ${id}`)).text).toContain("gone already");
+	expect((await type(`live delete-comment ${await report(alex, visit)}`)).text).toContain(
+		"isn’t about a comment",
+	);
+});
+
+it("takes a visit out where it was reported and wherever it is public, for good", async () => {
+	const { alex, sam, us, open, own, send, visit } = await shared();
+	const id = await report(alex, visit);
+	expect((await type(`live take-out ${id}`)).text).toContain("out of 2 lists");
+	await send(2);
+	expect(await inside(sam, us)).toEqual([]);
+	expect(await inside(sam, open)).toEqual([]);
+	// Nobody else can open this one.
+	expect(await inside(sam, own)).toHaveLength(1);
+	expect(await openReports()).toBe(0);
+	expect((await type(`live take-out ${id}`)).isDone).toBe(false);
+});
+
+it("closes a report and leaves what it is about", async () => {
+	const { alex, kim, sam, us, visit } = await shared();
+	const id = await report(alex, visit);
+	await report(kim, visit);
+	expect((await type(`test close ${id}`)).asked).toEqual([databases.test, databases.test]);
+	expect(await inside(sam, us)).toHaveLength(1);
+	expect(await openReports()).toBe(0);
+	expect((await type(`test close ${id}`)).text).toBe("That report is closed already.");
+});

@@ -86,7 +86,7 @@ The server keeps lists and who is in them. The app shows them to people with an 
 
 Everyone else finds public lists by town, in `app/src/app/public/`. The towns come with the app, in `app/src/towns.json`. The server's part is `server/src/public-lists.ts`, where `isShown` is the one rule for what they see: the owner's visits, those of anyone who agreed, and what was said about them while the list was public. They can comment and react too, through the same addresses as the people in the list (`server/src/list-talk.ts`). The phone never keeps these lists, so one that is made private is gone at once.
 
-Blocking, reporting and the softer words are in `server/src/safety.ts` and `server/src/mild-words.ts`. The app asks for them in `app/src/safety.ts`, and takes someone who was blocked out of the lists it keeps. Anything new that shows one person something of another's must use `areApart`, and `mild` too if everyone can read it.
+Blocking, reporting and the softer words are in `server/src/safety.ts`, `server/src/reports.ts` and `server/src/mild-words.ts`. What we do about a report is a command in `server/safety/`: see [Reports](safety.md). The app asks for them in `app/src/safety.ts`, and takes someone who was blocked out of the lists it keeps. Anything new that shows one person something of another's must use `areApart`, and `mild` too if everyone can read it.
 
 ## Deleting an account
 
@@ -106,7 +106,7 @@ Settings has a switch for each kind (`app/src/notices.ts`), and the iPhone asks 
 
 ## Writing to us
 
-The form in Settings sends to `/contact` (`server/src/contact.ts`), which emails it to us and keeps nothing. New reports send an email too, without what was said. `server/src/mail.ts` sends both, through Cloudflare. It is free, because it only writes to our own inbox, which was confirmed by hand. Writing to anyone else needs Cloudflare's paid plan. Emails from the test server come from "TasteDiary test".
+The form in Settings sends to `/contact` (`server/src/contact.ts`), which emails it to us and keeps nothing. New reports send an email too, without what was said. The live server looks three times a day for a report that has waited two days, and reminds us once a day at most (`remindUs` in `server/src/reports.ts`). `server/src/mail.ts` sends both, through Cloudflare. It is free, because it only writes to our own inbox, which was confirmed by hand. Writing to anyone else needs Cloudflare's paid plan. Emails from the test server come from "TasteDiary test".
 
 `tastediary@lucasgomes.dev` is forwarded to the same inbox by Cloudflare's Email Routing on that domain.
 
@@ -199,6 +199,6 @@ They are far above what anyone does by hand, and stop one person from filling th
 | Unused links for a list | 20, for 14 days each |
 | Comments on a visit in a list | 200, of which the last 50 are for people in the list, and 20 from anyone else |
 | Lists of one person in a search around a town | 3, those with the most places |
-| Reports | 50 a day for each person |
+| Reports | 10 a day for each person. The same thing reported again by the same person counts as one. |
 | Notifications to one person about another | 5 a minute of each kind |
-| Messages from Contact us | 3 a minute from one internet address, and 20 in all |
+| Messages from Contact us | 3 a minute from one internet address, and 20 in all. What the first turns down doesn't count for the second. |

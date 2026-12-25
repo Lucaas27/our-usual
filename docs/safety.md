@@ -1,22 +1,25 @@
 # Reports
 
-Reports wait in the `reports` table of the live database. The server emails us when a new one arrives, without what was said. The table is what counts, because an email can go missing.
+The app promises that we look at every report within three days. Reports wait in the `reports` table of the live database. The server emails us when a new one arrives, without what was said, and once a day while one has waited for two days or more. The table is what counts, because an email can go missing.
+
+Everything below is a command, so nobody types SQL into the live database. Run them inside `server/`, after `export CLOUDFLARE_ACCOUNT_ID=…`. Each names the server, `test` or `live`, says what it will do, and waits for you to type `yes`. They are in `server/safety/commands.ts`, with tests.
 
 ## Look at new ones
 
-Inside `server/`, run this against the live database with `npx cf`:
-
-```sql
-SELECT id, person_id, reason, list_id, entry_id, comment_id, words, datetime(created_at, 'unixepoch') AS sent
-FROM reports WHERE handled_at IS NULL ORDER BY created_at;
+```bash
+npm run safety live reports
 ```
 
-`words` is what the comment, the shared note or the name said when it was reported. A visit reported for its photos has them in the `photos` bucket, under `people/<person_id>/visits/<entry_id>/`.
+It shows what each comment, shared note or name said when it was reported, and the command to use next. A visit reported for its photos has them in the `photos` bucket, at the address it shows.
 
 ## Act on one
 
-- **A comment:** delete its row from `list_comments`.
-- **A visit:** set `taken_out = 1` on its row in `list_entries`. What was said about it is deleted. It stays in its author's own diary, but neither its author nor the list's owner can put it back in that list. It can still be in their other lists, which have rows of their own.
-- **Then** set `handled_at = unixepoch()` on the report.
+| Command | What it does |
+|---|---|
+| `npm run safety live delete-comment REPORT` | Deletes the comment, for good. |
+| `npm run safety live take-out REPORT` | Takes the visit out of the list it was reported in, and out of any other that is public. What was said about it there is deleted. It stays in its author's own diary, but neither its author nor the list's owner can put it back in those lists. |
+| `npm run safety live close REPORT` | Says that we looked, and changes nothing else. |
+
+Each also closes every other report of the same thing.
 
 Never edit someone's diary, and read only what the report is about.

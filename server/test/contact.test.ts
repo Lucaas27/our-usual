@@ -65,6 +65,13 @@ it("lets one address write only a few times a minute", async () => {
 	expect(statuses).toContain(429);
 });
 
+it("still takes a message when someone else sends too many", async () => {
+	for (let n = 0; n < 25; n += 1) {
+		await write(good, "flood");
+	}
+	expect((await write(good)).status).toBe(204);
+});
+
 it("says when it wasn't sent, and logs nothing about whoever wrote", async () => {
 	const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
 	mail.mockRejectedValue(

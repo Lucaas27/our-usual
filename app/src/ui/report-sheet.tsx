@@ -40,7 +40,7 @@ export function ReportSheet({
         footer={<Button label="Done" onPress={finish} style={styles.button} />}
       >
         <Text accessibilityRole="alert" colour={colours.muted} style={{ lineHeight: 24 }}>
-          We’ll look at your report within a day.
+          We’ll look at your report within three days.
           {blocksToo ? ` You and ${name} won’t see each other again.` : ""}
         </Text>
       </Sheet>
@@ -109,7 +109,7 @@ export function ReportSheet({
         />
       </View>
       <Text size={15} colour={colours.muted} style={{ lineHeight: 21 }}>
-        We look at every report within a day. {name} isn’t told who sent it.
+        We look at every report within three days. {name} isn’t told who sent it.
       </Text>
       {problem ? (
         <Text accessibilityRole="alert" weight={600}>

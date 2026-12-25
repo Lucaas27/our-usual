@@ -10,6 +10,7 @@ import { notices } from "./notices.ts";
 import { places } from "./places.ts";
 import { privacyPage } from "./privacy-page.ts";
 import { publicLists } from "./public-lists.ts";
+import { remindUs, reports } from "./reports.ts";
 import { safety } from "./safety.ts";
 import { notTooOld } from "./too-old.ts";
 
@@ -42,6 +43,7 @@ app.route("/", listEntries);
 app.route("/", listTalk);
 app.route("/", publicLists);
 app.route("/", safety);
+app.route("/", reports);
 app.route("/", contact);
 app.route("/", notices);
 
@@ -53,4 +55,9 @@ app.onError((error, c) => {
 	return c.json({ error: "server_error" }, 500);
 });
 
-export default app;
+// `triggers` in cloudflare.config.ts says when.
+const scheduled: ExportedHandlerScheduledHandler<Cloudflare.Env> = async (_controller, env) => {
+	await remindUs(env);
+};
+
+export default Object.assign(app, { scheduled });

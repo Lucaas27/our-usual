@@ -190,6 +190,8 @@ const words: Record<string, string> = {
   already_has_one: "Your account already has one of those connected.",
   not_verified: "That sign-in couldn’t be checked. Please try again.",
   too_many_tries: "That was a lot of tries. Wait a minute, then try again.",
+  too_many_reports:
+    "You’ve sent a lot of reports today. Try again tomorrow, or write to us from Settings.",
   too_large: "That photo is too large. Try another.",
   not_a_photo: "That photo couldn’t be read. Try another.",
   list_full: "This list is full. It has room for ten people.",

@@ -13,12 +13,12 @@ contact.post("/contact", noStore, bodyLimit({ maxSize: 32 * 1024 }), async (c) =
 	if (!sent) {
 		return c.json({ error: "invalid_message" }, 400);
 	}
-	// A few for each address, and not many in all, so that nobody can bury the inbox.
-	const limits = await Promise.all([
-		c.env.CONTACT_LIMIT.limit({ key: c.req.header("CF-Connecting-IP") ?? "unknown" }),
-		c.env.CONTACT_LIMIT_IN_ALL.limit({ key: "everyone" }),
-	]);
-	if (limits.some(({ success }) => !success)) {
+	// A few for each address, and not many in all, so that nobody can bury the inbox. One after the
+	// other, so that what the first turns down doesn't use up everyone's.
+	const mayWrite =
+		(await isWithin(c.env.CONTACT_LIMIT, c.req.header("CF-Connecting-IP") ?? "unknown")) &&
+		(await isWithin(c.env.CONTACT_LIMIT_IN_ALL, "everyone"));
+	if (!mayWrite) {
 		return c.json({ error: "too_many_tries" }, 429);
 	}
 	const { message, email, version, system } = sent;
@@ -34,6 +34,8 @@ contact.post("/contact", noStore, bodyLimit({ maxSize: 32 * 1024 }), async (c) =
 	}
 	return c.body(null, 204);
 });
+
+const isWithin = async (limit: RateLimit, key: string) => (await limit.limit({ key })).success;
 
 type Sent = { message?: unknown; email?: unknown; version?: unknown; system?: unknown };
 

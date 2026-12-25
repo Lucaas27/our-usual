@@ -126,7 +126,7 @@ it("reports a comment, sends it once however often it's tried, and hides it", as
   await press("Send report");
   expect(await screen.findByText(/There’s no connection/)).toBeOnTheScreen();
   await press("Send report");
-  expect(await screen.findByText("We’ll look at your report within a day.")).toBeOnTheScreen();
+  expect(await screen.findByText("We’ll look at your report within three days.")).toBeOnTheScreen();
   const [first, second] = reports();
   expect(second).toEqual(first);
   expect(first?.body).toEqual({
