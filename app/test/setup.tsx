@@ -53,6 +53,19 @@ jest.mock("expo-location", () => ({
   getCurrentPositionAsync: jest.fn(),
 }));
 
+// Until a test says otherwise, the phone hasn't asked about notifications yet.
+jest.mock("expo-notifications", () => ({
+  getPermissionsAsync: jest.fn(async () => ({ granted: false, canAskAgain: true })),
+  requestPermissionsAsync: jest.fn(),
+  getDevicePushTokenAsync: jest.fn(async () => ({ type: "ios", data: "ABC123" })),
+  unregisterForNotificationsAsync: jest.fn(async () => undefined),
+  dismissAllNotificationsAsync: jest.fn(async () => undefined),
+  setNotificationHandler: jest.fn(),
+  addNotificationReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+  useLastNotificationResponse: jest.fn(),
+  clearLastNotificationResponse: jest.fn(),
+}));
+
 // The phone's database also needs a phone. Node has a real SQLite, so tests run the same SQL.
 jest.mock("expo-sqlite", () => {
   const { DatabaseSync } = jest.requireActual("node:sqlite");

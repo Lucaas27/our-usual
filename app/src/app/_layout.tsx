@@ -11,6 +11,7 @@ import { useEffect } from "react";
 import { AppState } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { refreshAccount } from "../account";
+import { useNotices } from "../notices";
 import { clearLeftoverPhotos } from "../photos";
 import { reloadPlaces, today } from "../places";
 import { startSync } from "../sync";
@@ -23,6 +24,7 @@ void SplashScreen.preventAutoHideAsync();
 
 function Screens() {
   const { colours, isDark } = useTheme();
+  useNotices();
   return (
     <Stack
       screenOptions={{
@@ -37,6 +39,8 @@ function Screens() {
       <Stack.Screen name="list/[id]/place/[key]" />
       <Stack.Screen name="settings" />
       <Stack.Screen name="blocked" />
+      <Stack.Screen name="contact" />
+      <Stack.Screen name="notifications" />
       <Stack.Screen name="welcome" options={{ animation: "fade" }} />
       <Stack.Screen name="sign-in" options={{ presentation: "modal" }} />
       <Stack.Screen name="name" options={{ presentation: "modal" }} />

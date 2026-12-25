@@ -14,7 +14,11 @@ import { Text } from "../../../../ui/text";
 
 /** A place in a shared list: everyone's scores, their visits, and what was said about them. */
 export default function SharedPlaceScreen() {
-  const { id, key } = useLocalSearchParams<{ id: string; key: string }>();
+  const { id, key, about } = useLocalSearchParams<{
+    id: string;
+    key: string;
+    about?: string;
+  }>();
   const { content, places, group, problem, isGone, refresh } = useSharedList(id);
   const [isLeaving, setIsLeaving] = useState(false);
   const { colours } = useTheme();
@@ -45,6 +49,7 @@ export default function SharedPlaceScreen() {
           problem={problem}
           onRetry={() => void refresh()}
           onTakenOut={afterTakingOut}
+          startsAt={about}
         />
       ) : isLeaving || isGone ? null : (
         <View style={{ flex: 1, paddingTop: insets.top + 64 }}>

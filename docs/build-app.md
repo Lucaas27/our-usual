@@ -1,10 +1,10 @@
 # Build status
 
 - **Step:** live
-- **Latest on TestFlight:** v1.21.0, since 24 December 2026, with reporting, blocking, "Open in Maps" and the privacy policy. The owner still has to try the camera on a real menu, and "Open in Maps" with Google Maps.
-- **Change in progress:** the rest of Settings, asked for by the owner on 24 December 2026. Contact us becomes its own page with a form, as in `design/v1.22/`. Then notifications: the mockup is in `design/v1.20/`, and Apple's part is set up, which is the key on both servers and the signing profile in GitHub.
+- **Latest on TestFlight:** v1.22.0, since 24 December 2026, with the form in Contact us. Emails from it arrive. The owner still has to try the camera on a real menu, and "Open in Maps" with Google Maps.
+- **Change in progress:** notifications for invitations, comments and reactions, the last part of Settings, as in `design/v1.20/`. A simulated iPhone uses Apple's test service, so only a TestFlight build proves the live one.
 - **Before that:** many lists, in `design/v1.19/`, released as v1.19.0, and limits on the server. The owner agreed to at most three lists of one person in a search around a town. Still to do: a limit on how much one account can store, which the phone must handle without blocking the diary.
-- **Someone must look at reports every day.** The app promises it, and nothing sends a message about them yet. See `docs/safety.md`.
+- **Someone must look at reports every day.** The app promises it. The server emails the owner about each new one. See `docs/safety.md`.
 - **Earlier:** sharing, in two releases. The design was approved by the owner on 24 December 2026.
   1. Lists for people you choose, with reviews, comments, reactions and what's new. Released as v1.6.0.
   2. Public lists, released as v1.10.0, then other people's profiles, released as v1.11.0.

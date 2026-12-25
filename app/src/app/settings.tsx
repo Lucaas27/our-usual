@@ -80,6 +80,11 @@ export default function SettingsScreen() {
             />
           </View>
           {profile ? (
+            <Row label="Notifications" onPress={() => router.push("/notifications")}>
+              <ChevronRight size={18} color={colours.muted} />
+            </Row>
+          ) : null}
+          {profile ? (
             <Row label="Blocked people" onPress={() => router.push("/blocked")}>
               <View style={styles.value}>
                 {blocked ? <Text colour={colours.muted}>{blocked}</Text> : null}
