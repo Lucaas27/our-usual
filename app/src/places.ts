@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react";
-import { db, fromLists, toLists } from "./db";
+import { db, fromLists, toLists, newId } from "./db";
 import {
   noteChange,
   readWantRows,
@@ -315,9 +315,6 @@ export const samePlace = (a: PlaceInfo, b: PlaceInfo) =>
 /** The address of a place that could be confused with another on your lists. */
 export const addressToTellApart = (place: Place | Want) =>
   place.sharesName ? (place.address ?? "No address") : undefined;
-
-export const newId = () =>
-  db.getAllSync<{ id: string }>("SELECT lower(hex(randomblob(16))) AS id")[0]!.id;
 
 const addPlace = (id: string, { name, kind, overtureId, address, position }: PlaceInfo) =>
   db.runSync(

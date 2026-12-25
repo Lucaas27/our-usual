@@ -1,6 +1,6 @@
 import { Directory, File, Paths } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import { db } from "./db";
+import { db, newId } from "./db";
 
 export const maxPhotos = 6;
 
@@ -48,10 +48,12 @@ export async function writePhoto(name: string, bytes: Uint8Array) {
   await new File(folder(), name).write(bytes);
 }
 
-/** Copies prepared photos in beside the visits, then saves. If either fails, the copies go too. */
+/**
+ * Copies prepared photos in beside the visits, then saves. If either fails, the copies go too. We
+ * name them, because the account takes only names of a certain form.
+ */
 export function keepPhotos(uris: string[], save: (names: string[]) => void) {
-  const copies = uris.map((uri) => new File(folder(), new File(uri).name));
-  // Only these may be deleted. A file that was already there belongs to a saved visit.
+  const copies = uris.map(() => new File(folder(), `${newId()}.jpg`));
   const made: File[] = [];
   try {
     if (uris.length > 0) folder().create({ intermediates: true, idempotent: true });

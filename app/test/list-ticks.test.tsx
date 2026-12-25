@@ -391,3 +391,23 @@ describe("a place to try", () => {
     expect(savedVisits()).toMatchObject([{ lists: [] }]);
   });
 });
+
+it("takes no more than 500 of one person's in a list", async () => {
+  await signedIn();
+  saveVisit({ place: cafe, score: 8 });
+  const placeId = readRecords().places[0]!.id;
+  const fill = (count: number) =>
+    db.runSync(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${count})
+       INSERT INTO visits (id, place_id, visited_on, score, lists, changed_at)
+       SELECT 'full-' || i, ?, '2026-12-01', 5, '["us"]', 1 FROM n`,
+      [placeId],
+    );
+  fill(500);
+  reloadPlaces();
+  await open(`/log?placeId=${placeId}`);
+  await press("8");
+  const full = await screen.findByRole("checkbox", { name: "Us, Full. You can add up to 500." });
+  expect(full).toBeDisabled();
+  expect(box(/^Flat whites/)).toBeEnabled();
+});

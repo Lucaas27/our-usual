@@ -123,3 +123,6 @@ migrations.slice(current?.user_version ?? 0).forEach((migration, index) => {
     db.execSync(`PRAGMA user_version = ${version}`);
   });
 });
+
+export const newId = () =>
+  db.getAllSync<{ id: string }>("SELECT lower(hex(randomblob(16))) AS id")[0]!.id;

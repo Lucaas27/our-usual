@@ -11,8 +11,13 @@ import {
 } from "./account";
 import { db, fromLists } from "./db";
 import {
+  forgetRefused,
   forgetWaiting,
+  noteRefused,
+  noteRoomForPhotos,
   noteTry,
+  readWaiting,
+  whyRefused,
   accountHere,
   fetchPhotos,
   finishJob,
@@ -55,6 +60,10 @@ const retryAfter = [10, 30, 60, 300];
 let running: Promise<void> | undefined;
 let again = false;
 let failures = 0;
+/** Something was deleted or changed, so what a full account refused may fit now. */
+let mayHaveRoom = false;
+/** The account had no room for the last photo. */
+let photosMustWait = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 /** Starts keeping the account and this phone the same. Call it once, when the app starts. */
@@ -120,6 +129,7 @@ async function goRound() {
   };
   settleIn(account.profile.id);
   await sendChanges(check);
+  if (mayHaveRoom) await sendRefused(check);
   await fetchChanges(check);
   await sendPhotoFiles(check);
   await fetchPhotoFiles(check);
@@ -129,6 +139,8 @@ async function goRound() {
 function settleIn(personId: string) {
   const here = accountHere();
   if (here?.personId === personId) return;
+  forgetRefused();
+  photosMustWait = false;
   db.withTransactionSync(() => {
     forgetWaiting();
     // What was deleted before is no reason to delete it from this account.
@@ -159,29 +171,62 @@ function settleIn(personId: string) {
 }
 
 async function sendChanges(check: () => void) {
-  const waiting = readUnsent();
-  for (let from = 0; from < waiting.length; from += atOnce) {
-    await sendSome(waiting.slice(from, from + atOnce), check);
+  await sendAll(
+    readUnsent().filter(({ id, changedAt }) => !whyRefused(id, changedAt)),
+    check,
+  );
+}
+
+async function sendRefused(check: () => void) {
+  mayHaveRoom = false;
+  photosMustWait = false;
+  await sendAll(
+    readUnsent().filter(({ id, changedAt }) => whyRefused(id, changedAt) === "full"),
+    check,
+  );
+}
+
+async function sendAll(changes: Change[], check: () => void) {
+  for (let from = 0; from < changes.length; from += atOnce) {
+    await sendSome(changes.slice(from, from + atOnce), check);
   }
 }
 
 async function sendSome(changes: Change[], check: () => void) {
   const response = await send("POST", "/diary/changes", { changes });
   check();
-  if (response.status === 400 || response.status === 413) {
+  const full = await readFullAnswer(response);
+  check();
+  if (!full && (response.status === 400 || response.status === 413)) {
     // One that the server can't take mustn't hold up the rest. It stays in the outbox.
-    if (changes.length === 1) return console.error("The account refused", changes[0]!.id);
-    for (const change of changes) await sendSome([change], check);
-    return;
+    if (changes.length > 1) {
+      for (const change of changes) await sendSome([change], check);
+      return;
+    }
+    const [{ id, changedAt }] = changes as [Change];
+    noteRefused(id, changedAt, "wrong");
+    return console.error("The account refused", id);
   }
-  if (!response.ok) await failed();
+  if (!full && !response.ok) await failed();
+  const refused = new Set(full?.refused);
+  for (const { id, changedAt } of changes) if (refused.has(id)) noteRefused(id, changedAt, "full");
+  const taken = changes.filter(({ id }) => !refused.has(id));
+  if (taken.length > 0) mayHaveRoom = true;
   db.withTransactionSync(() => {
-    for (const { id, changedAt } of changes) {
+    for (const { id, changedAt } of taken) {
       // Changed again while it was being sent: the new change still has to go.
       db.runSync("DELETE FROM unsent WHERE id = ? AND changed_at = ?", [id, changedAt]);
     }
   });
   refreshStatus();
+}
+
+/** Says so if the account is full, and which changes it had no room for. The rest are saved. */
+async function readFullAnswer(response: Response) {
+  if (response.status !== 413) return undefined;
+  const answer: unknown = await response.json().catch(() => undefined);
+  if (!isRecord(answer) || answer.error !== "account_full") return undefined;
+  return { refused: Array.isArray(answer.refused) ? (answer.refused as unknown[]) : [] };
 }
 
 /** Asks who is signed in, which signs the phone out if nobody is, then gives up for now. */
@@ -208,16 +253,12 @@ function readUnsent(): Change[] {
     const body = { ...want, place: place.get(placeId)! };
     bodies.set(wantKey(body.place), withUnknown(body, unknown.get(placeId)!));
   }
-  return db
-    .getAllSync<{ id: string; kind: Kind; changed_at: number }>(
-      "SELECT id, kind, changed_at FROM unsent ORDER BY changed_at",
-    )
-    .map(({ id, kind, changed_at }) => ({
-      id,
-      kind,
-      changedAt: changed_at,
-      body: bodies.get(id) ?? null,
-    }));
+  return readWaiting().map(({ id, kind, changed_at }) => ({
+    id,
+    kind,
+    changedAt: changed_at,
+    body: bodies.get(id) ?? null,
+  }));
 }
 
 async function fetchChanges(check: () => void) {
@@ -237,6 +278,11 @@ async function fetchChanges(check: () => void) {
     // Only once nothing on this phone uses them.
     for (const name of gone) deletePhoto(photoUri(name));
     if (page.changes.length > 0) reloadPlaces();
+    // Another phone made room, so go round again for what was refused.
+    if (readStatus().full && page.changes.some(({ body }) => body === null)) {
+      mayHaveRoom = true;
+      again = true;
+    }
     more = page.more;
   }
 }
@@ -342,14 +388,31 @@ function readWant(body: unknown) {
 const photoPath = ({ file, visit_id }: { file: string; visit_id: string }) =>
   `/diary/visits/${visit_id}/photos/${file}`;
 
+/** Refused for good, until the app is opened again. */
+const refusedPhotos = new Set<string>();
+
 async function sendPhotoFiles(check: () => void) {
+  if (photosMustWait) return;
+  const refused = new Set(
+    readWaiting().flatMap((one) => (whyRefused(one.id, one.changed_at) ? [one.id] : [])),
+  );
   for (const photo of photoJobs().filter(({ job }) => job === "send")) {
+    // The account doesn't have its visit.
+    if (refused.has(photo.visit_id) || refusedPhotos.has(photo.file)) continue;
     const file = new File(photoUri(photo.file));
     // Lost from this phone, so there is nothing to send.
     if (file.exists) {
       const response = await send("PUT", photoPath(photo), await file.bytes());
+      const isFull = (await readFullAnswer(response)) !== undefined;
       check();
+      // The others won't fit either.
+      if (isFull) {
+        photosMustWait = true;
+        return noteRoomForPhotos(false);
+      }
+      if (response.ok) noteRoomForPhotos(true);
       if (response.status === 400 || response.status === 413) {
+        refusedPhotos.add(photo.file);
         console.error("The account refused a photo", photo.file);
         continue;
       }
@@ -406,6 +469,7 @@ function clearDiary() {
     }
   });
   forgetWaiting();
+  forgetRefused();
   clearLeftoverPhotos();
   reloadPlaces();
 }
