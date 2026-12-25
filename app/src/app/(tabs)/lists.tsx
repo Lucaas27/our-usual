@@ -218,8 +218,8 @@ function Waiting({ invitation: { id, name, from, audience } }: { invitation: Inv
           style={styles.answer}
         />
         <Button
-          label="No thanks"
-          accessibilityLabel={`No thanks to ${name}`}
+          label="Decline"
+          accessibilityLabel={`Decline ${name}`}
           tone="float"
           height={46}
           disabled={busy}

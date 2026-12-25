@@ -128,7 +128,7 @@ describe("at the next start", () => {
     closedBy(phoneError("Dinner with Priya"));
     await renderRouter("./src/app", { initialUrl: "/" });
     expect(alert.mock.lastCall?.[0]).toBe("Something went wrong last time");
-    await answer("Yes");
+    await answer("Report problem");
     expect(screen).toHavePathname("/contact");
     expect(screen.getByText(/insertRecord 1:48213/)).toBeOnTheScreen();
     expect(sent).toEqual([]);
@@ -144,7 +144,7 @@ describe("at the next start", () => {
   it("leaves them out when the switch is turned off", async () => {
     closedBy(phoneError("Oh no"));
     await renderRouter("./src/app", { initialUrl: "/" });
-    await answer("Yes");
+    await answer("Report problem");
     await fireEvent(screen.getByLabelText("Send details of the problem"), "valueChange", false);
     await fireEvent.changeText(screen.getByLabelText("Your email"), "alex@example.com");
     expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
@@ -156,7 +156,7 @@ describe("at the next start", () => {
   it("forgets them after a no", async () => {
     closedBy(phoneError("Oh no"));
     await renderRouter("./src/app", { initialUrl: "/" });
-    await answer("No, thanks");
+    await answer("Not now");
     expect(kept().exists).toBe(false);
     await screen.unmount();
     alert.mockClear();

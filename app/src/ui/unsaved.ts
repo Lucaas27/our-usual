@@ -18,7 +18,7 @@ export function useAskBeforeClosing(
     confirm(
       title,
       text,
-      "Throw away",
+      "Discard",
       () => {
         onThrow?.();
         setIsLeaving(true);

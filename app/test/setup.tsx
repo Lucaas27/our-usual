@@ -45,6 +45,8 @@ jest.mock(
 );
 
 // Until a test says otherwise, the phone hasn't asked about location yet.
+// The real one loads Expo again, which would put its own `fetch` over a test's stand-in.
+jest.mock("expo-device", () => ({ modelName: "iPhone 17" }));
 jest.mock("expo-location", () => ({
   Accuracy: { Balanced: 3 },
   getForegroundPermissionsAsync: jest.fn(async () => ({ granted: false, canAskAgain: true })),

@@ -2,7 +2,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { ArrowUpRight, ChevronRight, Download } from "lucide-react-native";
 import { type ReactNode, useCallback, useState } from "react";
 import { Alert, Linking, Pressable, StyleSheet, Switch, View } from "react-native";
-import { confirmsWith, countOtherPhones, signOutOtherPhones, useProfile } from "../account";
+import { confirmsWith, useProfile } from "../account";
 import { type Status, useStatus } from "../outbox";
 import { countOf, useTotals } from "../places";
 import { rulesAddress } from "../rules";
@@ -11,7 +11,6 @@ import { serverAddress } from "../server";
 import { deleteEverything, isAllSaved, signOutAndClear } from "../sync";
 import { useTheme } from "../theme";
 import { Button } from "../ui/button";
-import { useConfirm } from "../ui/confirm";
 import { useDownload } from "../ui/download";
 import { SettingsGroup, SettingsPage } from "../ui/settings-page";
 import { Sheet } from "../ui/sheet";
@@ -31,8 +30,6 @@ export default function SettingsScreen() {
   const isTooOld = useIsTooOld();
   const [isDeleting, setDeleting] = useState(false);
   const blocked = useBlockedCount(profile?.id);
-  const [others, countOthers] = useOtherPhones(profile?.id);
-  const confirm = useConfirm();
   const toProfile = () => router.dismissTo("/profile");
 
   const askToSignOut = () =>
@@ -54,18 +51,6 @@ export default function SettingsScreen() {
         },
       ],
       { userInterfaceStyle: isDark ? "dark" : "light" },
-    );
-
-  const askToSignOutOthers = (count: number) =>
-    confirm(
-      "Sign out other phones?",
-      `${count === 1 ? "1 other phone is" : `${count} other phones are`} signed in. Nothing new will reach ${count === 1 ? "it" : "them"}, but the diary already there stays. If you lost a phone, erase it with Apple’s Find My too.`,
-      "Sign out",
-      () =>
-        run(async () => {
-          await signOutOtherPhones();
-          await countOthers();
-        }),
     );
 
   return (
@@ -129,7 +114,7 @@ export default function SettingsScreen() {
         </SettingsGroup>
         <SettingsGroup>
           <Row
-            label={download.busy ? "Making your file…" : "Download my diary"}
+            label={download.busy ? "Preparing download…" : "Download my diary"}
             disabled={download.busy}
             onPress={download.ask}
           >
@@ -139,7 +124,7 @@ export default function SettingsScreen() {
             <ChevronRight size={18} color={colours.muted} />
           </Row>
           <Row
-            label="Rules"
+            label="Terms and Conditions"
             onPress={() =>
               profile?.rules ? router.push("/rules") : void Linking.openURL(rulesAddress)
             }
@@ -167,21 +152,9 @@ export default function SettingsScreen() {
         {profile ? (
           <>
             <SettingsGroup>
-              {others === 0 ? (
-                <View accessible style={styles.row}>
-                  <Text weight={500}>Phones signed in</Text>
-                  <Text colour={colours.muted}>Only this one</Text>
-                </View>
-              ) : null}
-              {others ? (
-                <Row
-                  label="Sign out other phones"
-                  disabled={busy}
-                  onPress={() => askToSignOutOthers(others)}
-                >
-                  <Text colour={colours.muted}>{others}</Text>
-                </Row>
-              ) : null}
+              <Row label="Devices" onPress={() => router.push("/devices")}>
+                <ChevronRight size={18} color={colours.muted} />
+              </Row>
               <Row label="Sign out" disabled={busy} onPress={askToSignOut} />
             </SettingsGroup>
             {/* At the foot of the page, well away from signing out. */}
@@ -225,16 +198,6 @@ function useBlockedCount(me?: string) {
   return count;
 }
 
-/** How many other phones are signed in, and a way to ask again. Undefined without signal. */
-function useOtherPhones(me?: string) {
-  const [count, setCount] = useState<number>();
-  const ask = useCallback(async () => {
-    if (me) await countOtherPhones().then(setCount, () => setCount(undefined));
-  }, [me]);
-  useFocusEffect(useCallback(() => void ask(), [ask]));
-  return [count, ask] as const;
-}
-
 function DeleteSheet({
   what,
   confirmer,
@@ -275,13 +238,13 @@ function DeleteSheet({
             onPress={onClose}
             style={[styles.keep, { opacity: busy ? 0.5 : 1 }]}
           >
-            <Text weight={600}>Keep my account</Text>
+            <Text weight={600}>Cancel</Text>
           </Pressable>
         </View>
       }
     >
       <Text colour={colours.muted} style={{ lineHeight: 24 }}>
-        This erases your {what} from your account and from this phone. Any other phone signed in to
+        This erases your {what} from your account and from this phone. Any other device signed in to
         your account erases its copy the next time it connects. Nobody can bring them back,
         including us. {confirmer} will ask you to confirm.
       </Text>

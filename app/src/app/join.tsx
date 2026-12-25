@@ -84,7 +84,7 @@ function Invitation({ code }: { code: string }) {
           }`}
           problem={problem}
           seat={<Face name={step.from} size={84} />}
-          no={{ label: "No thanks", onPress: close }}
+          no={{ label: "Not now", onPress: close }}
         >
           {isSignedIn ? (
             <Button

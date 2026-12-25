@@ -86,7 +86,7 @@ describe("closing a form", () => {
     expect(note()).toHaveProp("value", "Window seat");
 
     await press("Close");
-    await answer("Throw away");
+    await answer("Discard");
     expect(screen.queryByLabelText("Note for future me")).toBeNull();
     expect(readRecords().visits).toHaveLength(1);
   });
@@ -148,7 +148,7 @@ describe("closing a form", () => {
     await fireEvent.changeText(screen.getByLabelText("Note"), "Priya says so");
     await press("Close");
     expect(question()).toBe("Throw this away?");
-    await answer("Throw away");
+    await answer("Discard");
     expect(screen).toHavePathname("/");
   });
 });
@@ -161,11 +161,11 @@ describe("a visit being written when the app ends", () => {
     await addPhoto("one");
     await restart();
     expect(alert.mock.lastCall?.slice(0, 2)).toEqual([
-      "Carry on with your visit?",
+      "Continue your visit?",
       "You were writing about Test Café when TasteDiary closed.",
     ]);
     expect(drafts()).toEqual(["small one"]);
-    await answer("Carry on");
+    await answer("Continue");
     expect(note()).toHaveProp("value", "Window seat");
     expect(screen.getAllByLabelText(/^Photo \d$/)).toHaveLength(1);
 
@@ -191,7 +191,7 @@ describe("a visit being written when the app ends", () => {
     ]);
     await screen.unmount();
     await open("/");
-    await answer("Carry on");
+    await answer("Continue");
     await press("8");
     await press("Save visit");
     expect(readRecords().visits.map(({ visitedOn }) => visitedOn)).toContain(yesterday);
@@ -201,7 +201,7 @@ describe("a visit being written when the app ends", () => {
     await logAtCafe();
     await addPhoto("one");
     await restart();
-    await answer("Throw away");
+    await answer("Discard");
     expect(drafts()).toEqual([]);
     expect(readDraft()).toBeUndefined();
 
@@ -211,7 +211,7 @@ describe("a visit being written when the app ends", () => {
     await leaveApp();
     expect(readDraft()?.visit.photos).toHaveLength(1);
     await press("Close");
-    await answer("Throw away");
+    await answer("Discard");
     expect(drafts()).toEqual([]);
     await restart();
     expect(alert).not.toHaveBeenCalled();

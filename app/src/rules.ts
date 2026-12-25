@@ -2,12 +2,12 @@ import { readAccount } from "./account";
 import { serverAddress } from "./server";
 import { readSetting, saveSetting } from "./settings";
 
-// The rules of use. The server keeps their words, says who still has to accept them, and refuses what
+// The Terms and Conditions, which the code calls the rules. The server keeps their words, says who still has to accept them, and refuses what
 // they can't do in public until then. The diary itself never waits for them, except in an account
 // that is being made. See docs/adr/2026-12-25-rules-come-before-public.md.
 
 /** The whole rules, on the web. */
-export const rulesAddress = `${serverAddress}/rules`;
+export const rulesAddress = `${serverAddress}/terms`;
 
 /** Who is asked about which rules, if there are any left to accept. */
 const question = () => {

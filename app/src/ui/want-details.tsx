@@ -39,7 +39,7 @@ export function WantDetails({ want, onRemoved }: { want: Want; onRemoved: () => 
 
   const confirm = () =>
     Alert.alert(`Remove ${want.name}?`, "It will be taken off your want to try list.", [
-      { text: "Keep it", style: "cancel" },
+      { text: "Cancel", style: "cancel" },
       { text: "Remove", style: "destructive", onPress: remove },
     ]);
 

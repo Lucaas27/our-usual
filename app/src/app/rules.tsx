@@ -24,7 +24,7 @@ const inShort = [
   "Be kind. No threats, bullying or hate.",
   "Nothing illegal, sexual or violent. No spam or made-up visits.",
   "Share only your own words and photos, and nobody’s private details.",
-  "We look at every report within three days. We remove what breaks the rules, and can ban whoever posted it.",
+  "We look at every report as soon as possible. We remove what breaks the terms, and can ban whoever posted it.",
 ];
 
 /**
@@ -91,7 +91,7 @@ export default function RulesScreen() {
         />
         <View style={styles.words}>
           <Text accessibilityRole="header" weight={600} size={28} style={{ lineHeight: 34 }}>
-            Our rules, in short
+            Terms and Conditions
           </Text>
           {inShort.map((rule) => (
             <View key={rule} style={styles.rule}>
@@ -105,7 +105,7 @@ export default function RulesScreen() {
             style={styles.link}
           >
             <Text weight={600} colour={colours.accent}>
-              Read all the rules
+              Read the full terms
             </Text>
             <ArrowUpRight size={18} color={colours.accent} />
           </Pressable>
@@ -145,7 +145,7 @@ export default function RulesScreen() {
               </Text>
             ) : null}
             <Button
-              label="Accept the rules"
+              label="Accept"
               disabled={busy || !isOldEnough}
               onPress={() => accept(rules.version)}
               style={styles.button}
@@ -158,7 +158,7 @@ export default function RulesScreen() {
               style={styles.no}
             >
               <Text weight={600} size={17}>
-                {rules.isNew ? "Don’t make an account" : "Not now"}
+                {rules.isNew ? "Decline" : "Not now"}
               </Text>
             </Pressable>
           </>
