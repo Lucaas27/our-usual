@@ -107,20 +107,7 @@ listTalk.put(`${entryPath}/reactions/:reaction`, async (c) => {
 	]);
 	const me = c.get("personId");
 	if (added?.meta.changes && person !== me) {
-		// Whoever's visit it is always sees reactions to it, unless one of them blocked the other, and
-		// then this person couldn't have reacted.
-		c.executionCtx.waitUntil(
-			tell(c.env, {
-				kind: "reactions",
-				list,
-				from: me,
-				to: person,
-				did: "reacted to your visit",
-				// One person's reactions to one visit are one piece of news.
-				replaces: (await hashOf(`${list} ${person} ${entry} ${me}`)).slice(0, 64),
-				opens: { person, entry },
-			}),
-		);
+		c.executionCtx.waitUntil(tellAboutReaction(c.env, { list, person, entry }, me));
 	}
 	return found?.results.length ? c.body(null, 204) : c.json({ error: "no_entry" }, 404);
 });
@@ -158,14 +145,40 @@ const mostTold = 20;
 
 /**
  * Whether person ?1 can see comment ?5, by ?6, on the visit ?4 of ?3 in list ?2. The column says
- * whether they are in the list, because everyone else opens it from the public ones.
+ * whether they are in the list, because everyone else opens it from the public ones. For a reaction,
+ * ?5 is null.
  */
 const canHear = `SELECT 1 AS inside ${inList} AND entry.person_id = ?3 AND entry.entry_id = ?4
 		AND ${isIn} AND NOT ${areApart("?1", "?6")}
 	UNION ALL SELECT 0 ${shownVisits} AND lists.id = ?2 AND entry.person_id = ?3 AND entry.entry_id = ?4
 		AND NOT ${isIn} AND EXISTS (SELECT 1 FROM list_comments AS talk WHERE talk.id = ?5 AND ${isHeard})`;
 
-type Comment = { list: string; person: string; entry: string; comment: string };
+type Entry = { list: string; person: string; entry: string };
+type Comment = Entry & { comment: string };
+
+/** Tells whoever's visit it is, if they can see it in the list themselves. */
+async function tellAboutReaction(
+	env: Cloudflare.Env,
+	{ list, person, entry }: Entry,
+	from: string,
+) {
+	try {
+		if (await env.DB.prepare(canHear).bind(person, list, person, entry, null, from).first()) {
+			await tell(env, {
+				kind: "reactions",
+				list,
+				from,
+				to: person,
+				did: "reacted to your visit",
+				// One person's reactions to one visit are one piece of news.
+				replaces: (await hashOf(`${list} ${person} ${entry} ${from}`)).slice(0, 64),
+				opens: { person, entry },
+			});
+		}
+	} catch (error) {
+		console.error(problemOf(error));
+	}
+}
 
 /** Tells whoever's visit it is, and those who said something about it before. */
 async function tellAboutComment(

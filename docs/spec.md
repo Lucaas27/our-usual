@@ -69,7 +69,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 | People I choose | People you invited, up to 10 | The same people |
 | Public | Anyone signed in to the app | You and the people you invited |
 
-- **Inviting someone new:** the app makes a link, and you send it with WhatsApp, Messages or anything else on your phone. It works for one person, once, within 14 days.
+- **Inviting someone new:** the app makes a link, and you send it with WhatsApp, Messages or anything else on your phone. It works for one person, once, within 14 days. The app says how many links nobody has used yet, and can stop them all at once. Making the list "Only me", or removing someone, stops them too.
 - **While making a list,** you can invite people straight away. The first invitation saves the list.
 - **Opening the link:** they see who invited them and to which list, sign in if they haven't, then join or say no. Without the app, the link opens a web page that says how to get it.
 - **People you know:** anyone you share a list with now can be invited to another with one tap. The invitation waits in their lists until they accept it or say no.
@@ -79,6 +79,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - Everyone sees the comments and reactions on a public list, with the name and photo of whoever left them. What was said while the list was private stays between the people in it. So do places to try.
 - One person who isn't in the list can leave up to 20 comments on a visit.
 - Making a list private, or removing someone, works straight away.
+- **"Only me" pauses a list that others are in.** You see only what you put in it, and it goes from their phones. Everyone stays in it, and what they put in it comes back if you share it again.
 
 **Doing it together.** People who take part in a list can:
 
@@ -87,7 +88,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - comment on a visit, and react to it with one tap: 😋 🔥 😂 👀. Comments stay folded away until you tap the visit.
 - see what's new from the others since they last looked.
 
-You can change or delete only your own visits and comments. A list's owner can take any visit or comment out of the list.
+You can change or delete only your own visits and comments. A list's owner can take any visit or comment out of the list. That is for good: whoever's visit it was can't put it back in that list.
 
 **What others see:** the place, score, date, dishes, photos, and whether you'd go back. **Never** what you paid or who you were with. A visit's note is private too, unless you switch on **Share this note** for that visit. The switch shows once the visit has a note and is in a list.
 

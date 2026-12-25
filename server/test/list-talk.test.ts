@@ -167,6 +167,19 @@ it("counts what others added since someone last looked", async () => {
 	await say(alex, "And this");
 	expect(await news(sam)).toBe(1);
 
+	// While the list is private, only what was said about the owner's own visits is news.
+	const own = `/lists/${list}/people/${sam.id}/entries/s`;
+	await send(sam, visit("s", [list]));
+	await sam.status("PUT", `${own}/reactions/yum`);
+	await sam.status("PUT", `${entry}/reactions/yum`);
+	expect(await news(alex)).toBe(3);
+	const change = (audience: string) =>
+		alex.status("PUT", `/lists/${list}`, { name: "Us", audience });
+	await change("me");
+	expect(await news(alex)).toBe(1);
+	await change("people");
+	expect(await news(alex)).toBe(3);
+
 	expect(await eve.status("PUT", `/lists/${list}/seen`, { at: asOf })).toBe(404);
 	expect(await sam.status("PUT", `/lists/${list}/seen`, { at: "now" })).toBe(400);
 });

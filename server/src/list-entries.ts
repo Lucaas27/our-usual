@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { mostInList } from "./account-limits.ts";
 import { hashOf } from "./keys.ts";
-import { mayOpen } from "./lists.ts";
+import { isPaused, mayOpen } from "./lists.ts";
 import { mild } from "./mild-words.ts";
 import { areApart, isKeptAway, isReported } from "./safety.ts";
 import { noStore, signedIn } from "./signed-in.ts";
@@ -11,7 +11,7 @@ const page = 200;
 
 /**
  * What is in the list in `lists` for person ?1. Someone's visits leave when they do, and the
- * list's owner can take any of them out.
+ * list's owner can take any of them out. While it is "Only me", only its owner's are there.
  */
 export const inList = `FROM list_entries AS entry
 	JOIN lists ON lists.id = entry.list_id
@@ -19,7 +19,7 @@ export const inList = `FROM list_entries AS entry
 		AND author.person_id = entry.person_id AND author.joined_at IS NOT NULL
 	JOIN diary ON diary.person_id = entry.person_id AND diary.id = entry.entry_id
 	WHERE lists.id = ?2 AND ${mayOpen} AND entry.taken_out = 0 AND diary.body IS NOT NULL
-		AND NOT ${isKeptAway}`;
+		AND NOT ${isPaused("entry.person_id")} AND NOT ${isKeptAway}`;
 
 export const listEntries = new Hono<SignedIn>();
 listEntries.use(noStore);
@@ -84,7 +84,8 @@ listEntries.get("/lists/:list/entries", async (c) => {
 		c.env.DB.prepare(
 			`SELECT people.id, people.name, iif(lists.audience = 'public', people.photo, NULL) AS photo
 			FROM lists JOIN people ON people.id IN (
-				SELECT author_id FROM ${allTalk} AS talk WHERE talk.list_id = lists.id)
+				SELECT author_id FROM ${allTalk} AS talk
+				WHERE talk.list_id = lists.id AND NOT ${isPaused("talk.person_id")})
 			WHERE lists.id = ?2 AND ${mayOpen} AND NOT ${areApart("?1", "people.id")}
 				AND NOT EXISTS (SELECT 1 FROM list_people
 				WHERE list_id = lists.id AND person_id = people.id AND joined_at IS NOT NULL)`,
@@ -191,7 +192,10 @@ export function mildComments(text: string) {
 	return comments;
 }
 
-/** The list's owner takes something out of it. It stays in its author's diary. */
+/**
+ * The list's owner takes something out of it, for good. It stays in its author's diary, but nothing
+ * that either of them does later puts it back in this list.
+ */
 listEntries.delete("/lists/:list/people/:person/entries/:entry", async (c) => {
 	const { list, person, entry } = c.req.param();
 	const { meta } = await c.env.DB.prepare(
@@ -211,6 +215,8 @@ export const photoKeyOf = (personId: string, visitId: string, photo: string) =>
  * Puts these visits and places to try in the lists they now name, and takes them out of the others.
  * It reads the diary as it was kept, so a change that came too late does nothing. A list that the
  * person isn't in is passed over, and so is one where they have as many as one person may.
+ *
+ * The row of something that was taken out always stays, because it is what keeps it out.
  */
 export function fileInLists(db: D1Database, personId: string, ids: Array<string>) {
 	const named = `SELECT diary.id AS entry_id, list.value AS list_id
@@ -220,7 +226,7 @@ export function fileInLists(db: D1Database, personId: string, ids: Array<string>
 	return [
 		db
 			.prepare(
-				`DELETE FROM list_entries WHERE person_id = ?1
+				`DELETE FROM list_entries WHERE person_id = ?1 AND taken_out = 0
 					AND entry_id IN (SELECT value FROM json_each(?2))
 					AND (entry_id, list_id) NOT IN (${named})`,
 			)
@@ -236,7 +242,8 @@ export function fileInLists(db: D1Database, personId: string, ids: Array<string>
 							AND entry.entry_id = named.entry_id)
 				), had AS MATERIALIZED (
 					SELECT list_id, (SELECT count(*) FROM list_entries AS entry
-						WHERE entry.list_id = lists.list_id AND entry.person_id = ?1) AS count
+						WHERE entry.list_id = lists.list_id AND entry.person_id = ?1
+							AND entry.taken_out = 0) AS count
 					FROM (SELECT DISTINCT list_id FROM fresh) AS lists
 				)
 				INSERT INTO list_entries (list_id, person_id, entry_id)

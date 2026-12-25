@@ -16,7 +16,7 @@ FROM reports WHERE handled_at IS NULL ORDER BY created_at;
 ## Act on one
 
 - **A comment:** delete its row from `list_comments`.
-- **A visit:** set `taken_out = 1` on its row in `list_entries`. It stays in its author's own diary.
+- **A visit:** set `taken_out = 1` on its row in `list_entries`. What was said about it is deleted. It stays in its author's own diary, but neither its author nor the list's owner can put it back in that list. It can still be in their other lists, which have rows of their own.
 - **Then** set `handled_at = unixepoch()` on the report.
 
 Never edit someone's diary, and read only what the report is about.

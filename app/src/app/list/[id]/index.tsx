@@ -76,7 +76,10 @@ export default function SharedListScreen() {
 
   useEffect(() => {
     if (!isGone) return;
-    Alert.alert("This list isn’t there any more", "It was deleted, or you’re no longer in it.");
+    Alert.alert(
+      "You can’t open this list any more",
+      "It was deleted or made private, or you’re no longer in it.",
+    );
     if (router.canGoBack()) router.back();
     else router.replace("/");
   }, [isGone, router]);

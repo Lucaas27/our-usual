@@ -58,7 +58,7 @@ safety.put("/blocks/:person", async (c) => {
 		[
 			"INSERT INTO blocks (person_id, blocked_id) VALUES (?1, ?2) ON CONFLICT DO NOTHING",
 			`DELETE FROM list_people WHERE ${inEachOthers("person_id")}`,
-			`DELETE FROM list_entries WHERE ${inEachOthers("person_id")}`,
+			`DELETE FROM list_entries WHERE taken_out = 0 AND (${inEachOthers("person_id")})`,
 			`DELETE FROM list_comments WHERE ${inEachOthers("author_id")}`,
 			`DELETE FROM list_reactions WHERE ${inEachOthers("author_id")}`,
 		].map((step) => c.env.DB.prepare(step).bind(me, other)),

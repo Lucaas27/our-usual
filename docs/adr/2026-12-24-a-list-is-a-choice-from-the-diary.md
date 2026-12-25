@@ -10,14 +10,16 @@
 - Someone else signing in on a phone that still holds a diary takes its visits, but not which lists they were in.
 - Prices and the names of who was there never leave the server for anyone but their owner. Nor does a note, unless its author shares it, one visit at a time. The server takes them out. The phone isn't trusted to hide them.
 - Every note starts private, including those written before they could be shared. A visit that leaves its lists stops sharing its note. An app too old to know the choice makes the note private again when it changes the visit.
+- What a list's owner takes out stays out of that list for good, whatever its author or the owner does later. The comments and reactions about it are deleted. Its row in `list_entries` stays to keep it out, also when its author leaves. Taking a visit out after a report uses the same mark.
 - One rule in `server/src/lists.ts`, `mayOpen`, decides who is in a list. Everything for its people must use it.
+- While a list is "Only me", it is paused for everyone. Its owner sees only what they put in it themselves, and what was said about that. The others stay in it, but their phones no longer name it, and nothing of theirs shows or counts anywhere (`isPaused` in `server/src/lists.ts`). It all comes back if the list is shared again, and then they can leave it as before.
 - Anyone else reads a public list only through `server/src/public-lists.ts`, which has one rule of its own, `isShown`. It shows visits and what was said about them in public, and no places to try.
 - Anyone signed in can comment on and react to what they see in a public list. Only its owner and the people they invite can add visits. The server marks each comment and reaction with whether the list was public at that moment, and what was said in private stays between the people in the list.
 - Making a list public shows only its owner. Everyone else in it is hidden, with what they say there, until they agree, and making it private forgets their answers. An app too old to ask leaves them hidden.
 - Someone who joins a list that is already public shows at once, but only if their app told them so before they joined. Older apps promised to ask first, so the phone says which it was.
 - Looking at public lists needs an account, and the phone sends the middle of the town someone chose, not where they are.
 - Someone who may not see a list gets the same answer as for one that doesn't exist.
-- People join by a link that lets one person in, once, within 14 days. Only a hash of its code is stored. Afterwards, people who share a list can be asked straight into another.
+- People join by a link that lets one person in, once, within 14 days. Only a hash of its code is stored. The owner can stop every unused link of a list at once. They also stop, for good, when the list becomes "Only me" and when its owner removes someone. Afterwards, people who share a list can be asked straight into another.
 - A list has room for ten people, counting its owner and those who haven't answered yet.
 
 ## Why
@@ -30,4 +32,7 @@ Sharing the whole diary would make people careful about what they write in it. C
 - **A web page for each public list.** The owner wanted lists to be found by town inside the app instead.
 - **One list for each visit.** Simpler, but sharing a meal with two groups would mean logging it twice.
 - **Finding people by contacts, email or name.** We don't store emails or phone numbers, and being findable is a choice nobody made.
+- **Letting the owner go on seeing everyone's visits in a list that is "Only me".** The others would think the sharing had ended, while one person kept reading what they wrote.
+- **Telling members that a list is paused.** Nobody can see their visits in it, so there is nothing for them to act on until it is shared again.
+- **Letting the owner put back what they took out.** It would need a place to see it and a second, stronger mark for what we take out after a report. Its author can log the visit again.
 - **One link for the whole group.** Anyone it was forwarded to could get in.
