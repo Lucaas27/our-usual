@@ -1,5 +1,40 @@
 # What's new in TasteDiary
 
+## 1.24.0 (2026-12-25)
+
+### New
+
+- Show signed-in devices and use standard words
+- Someone who was banned can’t start again with the same sign-in
+- Someone who upsets others can be stopped from sharing, and keeps their diary
+- Keep nothing about someone who says no to the rules when signing up
+- New and reported photos wait before strangers see them in public lists
+- Reports are looked at within three days, and the same one counts once
+- Read and accept the rules before you share with everyone
+- Tell us what went wrong when the app has closed on you
+- Download your diary as one file, from Settings
+- Stop invitation links that nobody has used
+- Sign out your other phones from Settings
+- See when your account is full, and what is not backed up
+- Tell you when your visits have not reached your account for days
+- Say when it is time to update, and keep your diary readable until you do
+
+### Fixed
+
+- Keep both answers to the rules in sight
+- What TasteDiary has to tell you when it opens comes one thing at a time
+- Say what is really happening while your diary comes back, and when a link does not open
+- A place you add to try again reaches your account every time
+- Make text grow further, touch areas bigger and the map still with Reduce Motion
+- Stop waiting for photos that never reached your account
+- Closing a half-written visit asks first, and a new one is still there if the app closes
+- A visit that needs a newer version of the app is counted, and arrives once you update
+- Erase your diary from every phone when you delete your account
+- Making a list Only me now pauses it for everyone
+- A page that breaks says so and can be tried again, instead of closing the app
+- A visit taken out of a list stays out
+- Keep what a newer version of the app added to your visits
+
 ## 1.23.0 (2026-12-25)
 
 ### New
