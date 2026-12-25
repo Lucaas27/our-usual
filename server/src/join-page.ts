@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { newKey } from "./keys.ts";
+import { notTooManyPages } from "./not-too-often.ts";
 
 // The web page that an invitation link opens. The code comes after the # in the link, which browsers
 // keep to themselves, so this server never hears it. Only the page's own script reads it, to pass
@@ -7,7 +8,7 @@ import { newKey } from "./keys.ts";
 
 export const joinPage = new Hono<{ Bindings: Cloudflare.Env }>();
 
-joinPage.get("/join", (c) => {
+joinPage.get("/join", notTooManyPages, (c) => {
 	const nonce = newKey();
 	return c.html(page(nonce), 200, {
 		"Content-Security-Policy": [

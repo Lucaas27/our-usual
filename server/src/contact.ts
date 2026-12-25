@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { mailProblem, mailUs } from "./mail.ts";
+import { callerOf } from "./not-too-often.ts";
 import { noStore } from "./signed-in.ts";
 
 const longestMessage = 4000;
@@ -15,7 +16,7 @@ contact.post("/contact", noStore, bodyLimit({ maxSize: 32 * 1024 }), async (c) =
 	}
 	// A few for each address, and not many in all, so that nobody can bury the inbox.
 	const limits = await Promise.all([
-		c.env.CONTACT_LIMIT.limit({ key: c.req.header("CF-Connecting-IP") ?? "unknown" }),
+		c.env.CONTACT_LIMIT.limit({ key: callerOf(c) }),
 		c.env.CONTACT_LIMIT_IN_ALL.limit({ key: "everyone" }),
 	]);
 	if (limits.some(({ success }) => !success)) {
