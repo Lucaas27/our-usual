@@ -103,7 +103,7 @@ Blocking, reporting and the softer words are in `server/src/safety.ts`, `server/
 
 1. If the account opens with Apple, Apple asks the person to confirm. That gives the phone a code that works once, for five minutes.
 2. The server uses the code to take TasteDiary off their Apple account. If that fails, it deletes the account all the same, as Apple asks.
-3. The server deletes their photos, then their row in `people`. Everything else about them goes with that row.
+3. The server deletes their photos, then their row in `people`. Everything else about them goes with that row. If we had banned them, a scrambled code of how they signed in stays, so that they can't start again.
 4. The phone deletes its diary. Any other phone is signed out, and keeps what it has.
 
 ## Notifications
@@ -117,7 +117,7 @@ Settings has a switch for each kind (`app/src/notices.ts`), and the iPhone asks 
 
 ## Writing to us
 
-The form in Settings sends to `/contact` (`server/src/contact.ts`), which emails it to us and keeps nothing. New reports send an email too, without what was said. The live server looks three times a day for a report that has waited two days, and reminds us once a day at most (`remindUs` in `server/src/reports.ts`). `server/src/mail.ts` sends both, through Cloudflare. It is free, because it only writes to our own inbox, which was confirmed by hand. Writing to anyone else needs Cloudflare's paid plan. Emails from the test server come from "TasteDiary test".
+The form in Settings sends to `/contact` (`server/src/contact.ts`), which emails it to us and keeps nothing. New reports send an email too, without what was said. The live server looks three times a day for a report that has waited two days, and reminds us once a day at most (`remindUs` in `server/src/reports.ts`). Until a report is handled, it keeps what others could see of the visit it is about, with copies of the photos under `people/<person>/reports/`. The same job then lets go of them. `server/src/mail.ts` sends both, through Cloudflare. It is free, because it only writes to our own inbox, which was confirmed by hand. Writing to anyone else needs Cloudflare's paid plan. Emails from the test server come from "TasteDiary test".
 
 `tastediary@lucasgomes.dev` is forwarded to the same inbox by Cloudflare's Email Routing on that domain.
 
@@ -128,6 +128,7 @@ The form in Settings sends to `/contact` (`server/src/contact.ts`), which emails
 | `APPLE_PRIVATE_KEY` | The Sign in with Apple key, used only in `server/src/apple.ts` |
 | `CONTACT_INBOX` | The inbox for messages and reports. It is somebody's own address, so it is never in the code. |
 | `APNS_PRIVATE_KEY` | The key for sending notifications, used only in `server/src/apns.ts` |
+| `BAN_KEY` | Any long random text. It scrambles the sign-ins of banned people who delete their account (`server/src/banned.ts`). The server works without it, and then a ban ends with the account. A new key forgets the old bans, so don't change it. |
 
 The two servers have different Apple keys, named in `server/cloudflare.config.ts`. The test one's notification key reaches only Apple's test service and this app. Never put a live key on the test server: it runs pull requests before anyone has read them. Apple allows two Sign in with Apple keys for each app and both are in use, so to replace the live one, revoke the test one first.
 

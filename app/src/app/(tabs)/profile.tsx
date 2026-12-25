@@ -126,7 +126,7 @@ function NotShown() {
     .filter(Boolean)
     .join(" and ");
   return (
-    <View style={[styles.notSaved, { backgroundColor: colours.card }]}>
+    <View style={[styles.card, { backgroundColor: colours.card }]}>
       <Text accessibilityRole="header" weight={600} size={17}>
         {`${what} ${count === 1 ? "needs" : "need"} a newer version of TasteDiary`}
       </Text>

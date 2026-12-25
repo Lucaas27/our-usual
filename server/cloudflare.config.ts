@@ -13,7 +13,8 @@ export default defineConfig(({ mode }) => {
 			entrypoint,
 			// Only the newest version answers. Older ones are kept for going back, without an address.
 			previewUrls: false,
-			// Looks for reports that have waited too long, three times a day. Only on the live server,
+			// Looks for reports that have waited too long, three times a day, and clears away what was kept
+			// for those we have looked at. Only on the live server,
 			// because nobody answers what is reported on the test one.
 			triggers: isTest ? [] : [triggers.scheduled({ schedule: "0 7,13,19 * * *" })],
 			observability: {

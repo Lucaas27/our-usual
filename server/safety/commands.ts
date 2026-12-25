@@ -17,7 +17,7 @@ export type Tools = {
 
 type Command = {
 	/** What it needs after its name. */
-	about: "report" | "person";
+	about: "report" | "person" | "sign-in";
 	/** Finds what it is about, and names it in the words of `says`. */
 	look: string;
 	/** What it will do, or why it can't. */
@@ -126,6 +126,12 @@ const commands: Record<string, Command> = {
 					},
 		steps: ["DELETE FROM suspensions WHERE person_id = ?1"],
 	},
+	"let-back": {
+		about: "sign-in",
+		look: "SELECT hash FROM banned_sign_ins WHERE hash = ?1",
+		says: () => ({ will: "Lets this sign-in make a new account again. The old one stays gone." }),
+		steps: ["DELETE FROM banned_sign_ins WHERE hash = ?1"],
+	},
 };
 
 const usage = `Say which server, then what to do: npm run safety live reports
@@ -136,23 +142,29 @@ const usage = `Say which server, then what to do: npm run safety live reports
   close REPORT              says that we looked, and leaves it as it is
   suspend PERSON            stops someone from sharing, until you lift it
   ban PERSON                the same, for good
-  lift PERSON               undoes either`;
+  lift PERSON               undoes either
+  banned                    shows the sign-ins of banned people who deleted their account
+  let-back SIGN-IN          lets one of those make an account again`;
 
 /** Does what was asked, and says whether it did. */
 export async function run(
 	[server = "", name = "", id = ""]: Array<string>,
 	{ query, ask, print }: Tools,
 ) {
+	const listing = Object.hasOwn(listings, name) ? listings[name] : undefined;
 	const command = Object.hasOwn(commands, name) ? commands[name] : undefined;
-	if ((server !== "test" && server !== "live") || (name !== "reports" && !(command && id))) {
+	if ((server !== "test" && server !== "live") || !(listing ?? (command && id))) {
 		print(usage);
 		return false;
 	}
 	const database = databases[server];
-	if (!command) {
-		const [rows = []] = await query(database, [{ sql: waiting }]);
-		print(rows.length === 0 ? "Nothing is waiting." : rows.map(describe).join("\n\n"));
+	if (listing) {
+		const [rows = []] = await query(database, [{ sql: listing.sql }]);
+		print(rows.map((row) => listing.describe(row)).join("\n\n") || listing.none);
 		return true;
+	}
+	if (!command) {
+		return false;
 	}
 	const [[found] = []] = await query(database, [{ sql: command.look, params: [id] }]);
 	if (!found) {
@@ -180,11 +192,14 @@ export async function run(
 const waiting = `SELECT reports.*, people.name, datetime(reports.created_at, 'unixepoch') AS sent,
 	(SELECT count(*) FROM reports AS other WHERE other.person_id = reports.person_id) AS about_them,
 	(SELECT iif(for_good, ', banned', ', suspended') FROM suspensions
-		WHERE person_id = reports.person_id) AS stopped
+		WHERE person_id = reports.person_id) AS stopped,
+	kept ->> '$.visit.place.name' AS place,
+	(SELECT group_concat(value, ', ') FROM json_each(kept, '$.visit.dishes')) AS dishes,
+	(SELECT group_concat(value, char(10)) FROM json_each(kept, '$.photos')) AS photos
 	FROM reports JOIN people ON people.id = person_id
 	WHERE handled_at IS NULL ORDER BY reports.created_at, reports.id`;
 
-function describe(row: Row) {
+function describeReport(row: Row) {
 	const { id, reason, person_id, entry_id, comment_id, name, words, sent, about_them, stopped } =
 		row;
 	const [what, action] =
@@ -197,14 +212,44 @@ function describe(row: Row) {
 		`${what}, reported as ${tidy(reason)} on ${sent} UTC`,
 		`  From:   ${tidy(name)}, person ${person_id}${stopped ?? ""}`,
 		`  Said:   ${words === null ? "nothing they shared" : `“${tidy(words)}”`}`,
-		...(comment_id === null && entry_id !== null
-			? [`  Photos: people/${person_id}/visits/${entry_id}/ in the photos bucket`]
-			: []),
+		...describeKept(row),
 		`  Reports about this person so far: ${about_them}`,
 		`  Next:   ${action ? `${action} ${id}, or ` : ""}close ${id}`,
 	].join("\n");
 }
 
+/** What the server copied when it was reported. Reports from before it did that have nothing. */
+function describeKept(row: Row) {
+	const { id, person_id, entry_id, comment_id, kept, place, dishes, photos } = row;
+	if (kept === null) {
+		return comment_id === null && entry_id !== null
+			? [`  Photos: people/${person_id}/visits/${entry_id}/ in the photos bucket`]
+			: [];
+	}
+	return [
+		...(place === null ? [] : [`  Place:  ${tidy(place)}`]),
+		...(dishes === null ? [] : [`  Dishes: ${tidy(dishes)}`]),
+		...(photos === null
+			? []
+			: String(photos)
+					.split("\n")
+					.map((name) => `  Photo:  people/${person_id}/reports/${id}/${tidy(name)}`)),
+	];
+}
+
 /** Someone else wrote it, so nothing in it may steer the terminal. */
 const tidy = (text: string | number | null) =>
 	String(text ?? "someone without a name").replaceAll(/\p{C}+/gu, " ");
+
+const listings: Record<
+	string,
+	{ sql: string; none: string; describe: (row: Row) => string } | undefined
+> = {
+	reports: { sql: waiting, none: "Nothing is waiting.", describe: describeReport },
+	banned: {
+		sql: `SELECT hash, datetime(created_at, 'unixepoch') AS since FROM banned_sign_ins
+			ORDER BY created_at`,
+		none: "There are none.",
+		describe: ({ hash, since }) => `Deleted their account on ${since} UTC\n  let-back ${hash}`,
+	},
+};

@@ -19,7 +19,13 @@ afterEach(() => {
 
 // Each call comes from its own address, so the limit on tries only acts where a test asks for it.
 let calls = 0;
-const call = (method: string, path: string, key?: string, body?: unknown) =>
+const call = (
+	method: string,
+	path: string,
+	key?: string,
+	body?: unknown,
+	server: Cloudflare.Env = env,
+) =>
 	app.request(
 		path,
 		{
@@ -30,7 +36,7 @@ const call = (method: string, path: string, key?: string, body?: unknown) =>
 			},
 			body: ArrayBuffer.isView(body) ? body : body === undefined ? undefined : JSON.stringify(body),
 		},
-		env,
+		server,
 	);
 
 async function newCode() {
@@ -356,4 +362,62 @@ it("keeps the account when its photos couldn't be deleted, so that it can be tri
 	expect(await rowsAbout(profile.id)).toEqual([1, 1, 1, 1]);
 	expect((await call("POST", "/me/delete", key)).status).toBe(204);
 	expect(await rowsAbout(profile.id)).toEqual([0, 0, 0, 0]);
+});
+
+/** Signs in, bans whoever it is, and deletes the account, on a server with or without the key. */
+async function banAndDelete(provider: Provider, subject: string, server: Cloudflare.Env) {
+	const { key, profile } = await signIn(provider, subject);
+	await env.DB.prepare("INSERT INTO suspensions (person_id, for_good) VALUES (?, 1)")
+		.bind(profile.id)
+		.run();
+	expect((await call("POST", "/me/delete", key, {}, server)).status).toBe(204);
+}
+const tryAgain = async (provider: Provider, subject: string, server: Cloudflare.Env) =>
+	call(
+		"POST",
+		"/sign-in",
+		undefined,
+		{ provider, token: await tokenFor(provider, subject) },
+		server,
+	);
+const kept = () => env.DB.prepare("SELECT count(*) AS n FROM banned_sign_ins").first<number>("n");
+
+it("lets nobody we banned make a new account after deleting the old one", async () => {
+	const server = { ...env, BAN_KEY: "made up for this test" };
+	await banAndDelete("google", "banned", server);
+	const refused = await tryAgain("google", "banned", server);
+	expect([refused.status, await refused.json()]).toEqual([403, { error: "banned" }]);
+	// Nor can they add it to another account.
+	const other = await signIn("apple", "other");
+	const token = await tokenFor("google", "banned");
+	const body = { provider: "google", token };
+	expect((await call("POST", "/me/sign-ins", other.key, body, server)).status).toBe(403);
+	// The same code from Apple is someone else.
+	expect((await tryAgain("apple", "banned", server)).status).toBe(200);
+
+	const { results } = await env.DB.prepare("SELECT hash FROM banned_sign_ins").all();
+	expect(results).toEqual([{ hash: expect.stringMatching(/^[\da-f]{64}$/) }]);
+	await env.DB.prepare("DELETE FROM banned_sign_ins").run();
+	expect((await tryAgain("google", "banned", server)).status).toBe(200);
+});
+
+it("keeps nothing of anyone else who deletes their account", async () => {
+	const server = { ...env, BAN_KEY: "made up for this test" };
+	for (const isSuspended of [false, true]) {
+		const { key, profile } = await signIn("google", "leaves");
+		if (isSuspended) {
+			await env.DB.prepare("INSERT INTO suspensions (person_id) VALUES (?)").bind(profile.id).run();
+		}
+		expect((await call("POST", "/me/delete", key, {}, server)).status).toBe(204);
+		expect(await kept()).toBe(0);
+		expect((await tryAgain("google", "leaves", server)).status).toBe(200);
+	}
+});
+
+it("still deletes the account of someone banned while the key isn't set", async () => {
+	const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+	await banAndDelete("google", "early", env);
+	expect(log).toHaveBeenCalledWith("Someone banned can come back, because BAN_KEY isn’t set");
+	expect(await kept()).toBe(0);
+	expect((await tryAgain("google", "early", env)).status).toBe(200);
 });

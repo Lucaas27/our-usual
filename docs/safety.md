@@ -10,7 +10,13 @@ Everything below is a command, so nobody types SQL into the live database. Run t
 npm run safety live reports
 ```
 
-It shows what each comment, shared note or name said when it was reported, and the command to use next. A visit reported for its photos has them in the `photos` bucket, at the address it shows.
+It shows what each comment, shared note or name said when it was reported, and the command to use next. A visit also shows its place, dishes and photos as they were, even if its author has changed or deleted it since. So does the photo of a person. To see one, give its address as `KEY`, and delete the file afterwards:
+
+```bash
+npx cf r2 objects get KEY --bucket-name photos > photo.jpg
+```
+
+The server lets go of these copies within a day of the report being closed, or at once when the account they are about is deleted. The test server never does, because nothing runs there by itself.
 
 ## Act on one
 
@@ -38,4 +44,4 @@ The list of reports names the person each is about, and how many there have been
 
 Nobody else sees anything they shared, and their lists close to everyone else in them. They see nothing of others either. Their diary still works, and they can take it with them or delete their account. The app tells them the next time it opens. When it is lifted, everything comes back as it is in their diary by then, so look at what they changed if that matters.
 
-Someone suspended can delete their account and start again. See [the decision](adr/2026-12-25-someone-suspended-keeps-their-diary.md).
+Someone suspended can delete their account and start again. Someone banned can't, as long as the server has its `BAN_KEY` (see "Secrets" in [the architecture](architecture.md)). When they delete it, the server keeps a scrambled code of how they signed in, and nothing else. If one of them should come back after all, `npm run safety live banned` shows those codes with the day each account was deleted, and `npm run safety live let-back SIGN-IN` removes one. Nothing says whose it was, so ask the person for the day. See [the decision](adr/2026-12-25-someone-suspended-keeps-their-diary.md).

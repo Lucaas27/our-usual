@@ -11,7 +11,7 @@ import { notTooManyPages } from "./not-too-often.ts";
 import { places } from "./places.ts";
 import { privacyPage } from "./privacy-page.ts";
 import { publicLists } from "./public-lists.ts";
-import { remindUs, reports } from "./reports.ts";
+import { clearHandled, remindUs, reports } from "./reports.ts";
 import { safety } from "./safety.ts";
 import { notTooOld } from "./too-old.ts";
 
@@ -62,6 +62,7 @@ app.onError((error, c) => {
 // `triggers` in cloudflare.config.ts says when.
 const scheduled: ExportedHandlerScheduledHandler<Cloudflare.Env> = async (_controller, env) => {
 	await remindUs(env);
+	await clearHandled(env);
 };
 
 export default Object.assign(app, { scheduled });

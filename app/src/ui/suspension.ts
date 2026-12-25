@@ -17,7 +17,7 @@ export const suspensions: Record<
   },
   banned: {
     title: "You’re banned from sharing",
-    words: `${both} This is for good. If you think it’s a mistake, write to us from Settings.`,
+    words: `${both} This is for good, and deleting your account won’t undo it. If you think it’s a mistake, write to us from Settings.`,
   },
 };
 

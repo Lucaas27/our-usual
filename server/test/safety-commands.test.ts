@@ -47,7 +47,12 @@ async function shared() {
 	for (const who of [alex, kim]) {
 		expect(await join(who, await sam.link(us))).toBe(200);
 	}
-	const body = { place: { name: "Place" }, photos: [], lists: [us, open, own] };
+	const body = {
+		place: { name: "Place" },
+		dishes: ["Pie"],
+		photos: ["p.jpg"],
+		lists: [us, open, own],
+	};
 	const send = (changedAt: number) =>
 		sam.status("POST", "/diary/changes", {
 			changes: [{ id: "s", kind: "visit", changedAt, body }],
@@ -75,6 +80,8 @@ it("shows what is waiting, and can't be steered by what someone wrote", async ()
 	for (const next of [`delete-comment ${first}`, `take-out ${second}`, `close ${third}`, sam.id]) {
 		expect(text).toContain(next);
 	}
+	expect(text).toContain("Place:  Place\n  Dishes: Pie");
+	expect(text).toContain(`people/${sam.id}/reports/${second}/p.jpg`);
 	// Whoever sent it stays out of it.
 	expect(text).not.toContain("Alex");
 });
@@ -163,4 +170,15 @@ it("suspends, bans and lifts, and never makes a ban lighter by mistake", async (
 	expect(await inside(alex, us)).toHaveLength(1);
 	expect((await type(`live lift ${sam.id}`)).text).toBe("They aren’t suspended.");
 	expect((await type("live ban nobody")).text).toBe("There is no such person on the live server.");
+});
+
+it("shows banned sign-ins, and lets one back", async () => {
+	expect((await type("live banned")).text).toBe("There are none.");
+	await env.DB.prepare("INSERT INTO banned_sign_ins (hash) VALUES ('abc')").run();
+	expect((await type("live banned")).text).toContain("let-back abc");
+	expect((await type("live let-back ab")).text).toBe(
+		"There is no such sign-in on the live server.",
+	);
+	expect((await type("live let-back abc")).isDone).toBe(true);
+	expect((await type("live banned")).text).toBe("There are none.");
 });
