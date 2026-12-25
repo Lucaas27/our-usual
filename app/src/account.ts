@@ -72,12 +72,28 @@ export function useProfile() {
   );
 }
 
-/** Signs in or makes an account. Gives nothing if the person changed their mind. */
-export async function signIn(provider: Provider) {
+/** Erases the diary, if it is that account's. sync.ts looks after the diary, so it does this. */
+let onDeleted = (_personId: string) => undefined as void;
+/** Runs only when the server is certain that the account was deleted. */
+export const whenAccountDeleted = (listener: (personId: string) => void) => {
+  onDeleted = listener;
+};
+
+/**
+ * Signs in or makes an account. Gives nothing if the person changed their mind. `mayOpen` can still
+ * say no, once it's known whose account it is.
+ */
+export async function signIn(provider: Provider, mayOpen?: (personId: string) => Promise<boolean>) {
   const proof = await askFor(provider, await newCode());
   if (!proof) return undefined;
   const { name, token } = proof;
   const next = (await call("POST", "/sign-in", { provider, token })) as Account;
+  if (mayOpen && !(await mayOpen(next.profile.id))) {
+    void send("POST", "/sign-out", undefined, next.key).catch((error: unknown) =>
+      console.error(error),
+    );
+    return undefined;
+  }
   await keep(next);
   await fetchPhoto();
   return { isNew: next.profile.name === null, name };
@@ -123,7 +139,12 @@ export async function deleteAccount() {
   }
   if (!proof) return false;
   const { token, appleCode } = proof;
-  await call("POST", "/me/delete", { provider, token, appleCode });
+  try {
+    await call("POST", "/me/delete", { provider, token, appleCode });
+  } catch (error) {
+    // An earlier try worked, and its answer was lost.
+    if (!(error instanceof AccountProblem && error.reason === accountDeleted)) throw error;
+  }
   return true;
 }
 
@@ -208,6 +229,9 @@ async function newCode() {
   return code;
 }
 
+/** Why the server signed this phone out. Without this, someone only signed it out from elsewhere. */
+const accountDeleted = "account_deleted";
+
 const words: Record<string, string> = {
   too_old: "This version is too old. Update TasteDiary, then try again.",
   already_has_one: "Your account already has one of those connected.",
@@ -240,13 +264,18 @@ export async function call(method: string, path: string, body?: object): Promise
   if (response.status === 204) return undefined;
   const answer: unknown = await response.json().catch(() => undefined);
   if (response.ok && answer) return answer;
-  const { error } = (answer ?? {}) as { error?: string };
+  const { error, why } = (answer ?? {}) as { error?: string; why?: string };
   if (error === "signed_out") {
+    // Nothing less certain than this may ever erase a diary.
+    const isDeleted = response.status === 401 && why === accountDeleted;
     // A late answer mustn't sign out whoever has signed in since.
     if (account?.key === asked) {
+      // Before the key goes, so that if erasing fails, asking again can finish it.
+      if (account && isDeleted) onDeleted(account.profile.id);
       clearPhoto();
       await keep(undefined);
     }
+    if (isDeleted) throw new AccountProblem("Your account was deleted.", accountDeleted);
     throw new AccountProblem("You’ve been signed out. Sign in again to carry on.");
   }
   throw new AccountProblem(
@@ -255,10 +284,12 @@ export async function call(method: string, path: string, body?: object): Promise
   );
 }
 
-export async function send(method: string, path: string, body?: object) {
+export async function send(method: string, path: string, body?: object, key = account?.key) {
   const bytes = body instanceof Uint8Array;
   const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), bytes ? 90_000 : 20_000);
+  // The server deletes every photo before it answers.
+  const isLong = bytes || path === "/me/delete";
+  const timer = setTimeout(() => stop.abort(), isLong ? 90_000 : 20_000);
   try {
     const response = await fetch(`${serverAddress}${path}`, {
       method,
@@ -267,7 +298,7 @@ export async function send(method: string, path: string, body?: object) {
         ...saysVersion(),
         // From then on, the server insists on it before it deletes the account.
         "Can-Prove": "yes",
-        ...(account && { Authorization: `Bearer ${account.key}` }),
+        ...(key && { Authorization: `Bearer ${key}` }),
         ...(body && { "Content-Type": bytes ? "image/jpeg" : "application/json" }),
       },
       ...(body && { body: bytes ? (body as Uint8Array<ArrayBuffer>) : JSON.stringify(body) }),

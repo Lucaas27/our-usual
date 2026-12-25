@@ -1,5 +1,5 @@
 import { File } from "expo-file-system";
-import { AppState } from "react-native";
+import { Alert, AppState } from "react-native";
 import {
   call,
   deleteAccount,
@@ -8,6 +8,7 @@ import {
   send,
   signOut,
   whenAccountChanges,
+  whenAccountDeleted,
 } from "./account";
 import { db, fromLists } from "./db";
 import {
@@ -455,10 +456,26 @@ export async function signOutAndClear() {
 /** Deletes the account and the diary, there and here, for good. Says whether it did. */
 export async function deleteEverything() {
   if (!(await deleteAccount())) return false;
-  const leaving = forgetAccount();
+  // The diary first: if that fails, the key is still here to ask with again.
   clearDiary();
-  await leaving;
+  await forgetAccount();
   return true;
+}
+
+// From another phone, or from this one when the answer was lost.
+whenAccountDeleted((personId) => {
+  // A diary that was never in that account isn't what its owner deleted.
+  if (accountHere()?.personId !== personId) return;
+  clearDiary();
+  Alert.alert("Your account was deleted", "Its diary has been erased from this phone too.");
+});
+
+/** Whether the diary here came from someone else's account, or from another one of theirs. */
+export function hasDiaryOfAnother(personId: string) {
+  const here = accountHere();
+  if (!here || here.personId === personId) return false;
+  const { visits, wants } = readRecords();
+  return visits.length + wants.length > 0;
 }
 
 function clearDiary() {

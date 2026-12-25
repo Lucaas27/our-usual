@@ -259,7 +259,8 @@ function DeleteSheet({
       }
     >
       <Text colour={colours.muted} style={{ lineHeight: 24 }}>
-        This erases your {what} from your account and from this phone. Nobody can bring them back,
+        This erases your {what} from your account and from this phone. Any other phone signed in to
+        your account erases its copy the next time it connects. Nobody can bring them back,
         including us. {confirmer} will ask you to confirm.
       </Text>
       <Text colour={colours.muted} style={{ lineHeight: 24 }}>

@@ -1,5 +1,7 @@
+import type * as Apple from "expo-apple-authentication";
 import type * as FileSystem from "expo-file-system";
 import type * as SecureStore from "expo-secure-store";
+import { Alert } from "react-native";
 import type * as Account from "../src/account";
 import type * as Database from "../src/db";
 import type * as Outbox from "../src/outbox";
@@ -19,6 +21,8 @@ class Server {
   /** How many visits and places to try fit, and how many photos. */
   room = { entries: Infinity, photos: Infinity };
   asked: string[] = [];
+  /** What it says to everything instead. */
+  instead: (() => Response) | undefined;
   /** Runs once, just before the next answer. */
   meanwhile: (() => void | Promise<void>) | undefined;
   private seq = 0;
@@ -28,6 +32,7 @@ class Server {
     const { method = "GET", body, headers } = options;
     this.asked.push(`${method} ${path}`);
     if (this.isDown) throw new Error("no signal");
+    if (this.instead) return this.instead();
     const person = String((headers as Record<string, string>).Authorization).split("-")[1]!;
     if (person === "nobody") return Response.json({ error: "signed_out" }, { status: 401 });
     const response = this.route(person, method, path, body);
@@ -134,6 +139,7 @@ function newPhone(person?: string) {
       ...(require("../src/places") as typeof Places),
       ...(require("../src/records") as typeof Records),
       ...(require("../src/sync") as typeof Sync),
+      apple: require("expo-apple-authentication") as typeof Apple,
       take: (text: string) => {
         const file = new File(Paths.cache, `${text}.jpg`);
         void file.write(new TextEncoder().encode(text));
@@ -622,6 +628,123 @@ it("takes the diary off the phone when signing out, and keeps it in the account"
   const back = newPhone("sam");
   await back.sync();
   expect(diary(back)).toEqual(before);
+});
+
+const accountDeleted = () =>
+  Response.json({ error: "signed_out", why: "account_deleted" }, { status: 401 });
+
+/** A phone whose diary is in Sam's account, with a photo. */
+async function savedPhone() {
+  const phone = newPhone("sam");
+  phone.saveVisit({ place: cafe, score: 5, photos: [phone.take("one")] });
+  phone.saveWant({ name: "Test Bakery", kind: "Bakery" });
+  await phone.sync();
+  return phone;
+}
+
+it("erases its copy once the account says that it was deleted", async () => {
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+  const phone = await savedPhone();
+  const [name] = visits(phone)[0]!.photos;
+  server.instead = accountDeleted;
+  await phone.sync();
+  expect(phone.readRecords()).toEqual({ places: [], visits: [], wants: [] });
+  for (const table of ["photos", "unsent", "photo_jobs", "account_here"]) {
+    expect(phone.db.getAllSync(`SELECT * FROM ${table}`)).toEqual([]);
+  }
+  expect(phone.see("one", phone.photoUri(name!))).toBe("one is missing");
+  expect(phone.readAccount()).toBeUndefined();
+  expect(alert).toHaveBeenCalledTimes(1);
+});
+
+it("tries again later when erasing goes wrong", async () => {
+  jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+  const phone = await savedPhone();
+  server.instead = accountDeleted;
+  const broken = jest.spyOn(phone.db, "withTransactionSync").mockImplementationOnce(() => {
+    throw new Error("disk full");
+  });
+  await expect(phone.call("GET", "/me")).rejects.toThrow("disk full");
+  broken.mockRestore();
+  expect(phone.readAccount()).toBeDefined();
+  await phone.sync();
+  expect(visits(phone)).toEqual([]);
+});
+
+const text = (body: string, status: number) => () => new Response(body, { status });
+it.each<[string, () => Response]>([
+  ["signed out", () => Response.json({ error: "signed_out" }, { status: 401 })],
+  [
+    "signed out for another reason",
+    () => Response.json({ error: "signed_out", why: "banned" }, { status: 401 }),
+  ],
+  ["a reason without the error", () => Response.json({ why: "account_deleted" }, { status: 401 })],
+  ["the reason as the error", () => Response.json({ error: "account_deleted" }, { status: 401 })],
+  ["the reason as a success", () => Response.json({ error: "signed_out", why: "account_deleted" })],
+  [
+    "the reason with a server error",
+    () => Response.json({ error: "signed_out", why: "account_deleted" }, { status: 500 }),
+  ],
+  ["a server error", () => Response.json({ error: "server_error" }, { status: 500 })],
+  ["too old", () => Response.json({ error: "too_old" }, { status: 426 })],
+  ["not found", () => Response.json({ error: "not_found" }, { status: 404 })],
+  ["half an answer", text('{"error":"signed_out","why":"account_del', 401)],
+  ["only words", text('"account_deleted"', 401)],
+  ["a web page", text("<html>account_deleted</html>", 401)],
+  ["a list", text('["signed_out","account_deleted"]', 401)],
+  ["nothing at all", text("", 401)],
+  ["null", text("null", 401)],
+])("never erases the diary because of %s", async (_, answer) => {
+  jest.spyOn(console, "error").mockImplementation(() => undefined);
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+  const phone = await savedPhone();
+  const before = diary(phone);
+  const [name] = visits(phone)[0]!.photos;
+  server.instead = answer;
+  await phone.sync();
+  await phone.refreshAccount();
+  await phone.call("POST", "/me/delete", {}).catch(() => undefined);
+  expect(diary(phone)).toEqual(before);
+  expect(wants(phone)).toEqual(["Test Bakery"]);
+  expect(phone.see("one", phone.photoUri(name!))).toBe("one");
+  expect(alert).not.toHaveBeenCalled();
+});
+
+it("keeps a diary that never belonged to the account that was deleted", async () => {
+  const phone = await savedPhone();
+  phone.setAccountHere({ personId: "priya", seen: 0 });
+  server.instead = accountDeleted;
+  await expect(phone.call("GET", "/me")).rejects.toThrow("Your account was deleted.");
+  expect(phone.readAccount()).toBeUndefined();
+  expect(visits(phone)).toHaveLength(1);
+
+  const fresh = newPhone("sam");
+  fresh.saveVisit({ place: cafe, score: 5 });
+  await expect(fresh.call("GET", "/me")).rejects.toThrow("Your account was deleted.");
+  expect(visits(fresh)).toHaveLength(1);
+});
+
+it("doesn't erase for a late answer about whoever was signed in before", async () => {
+  const phone = await savedPhone();
+  let arrive: (response: Response) => void = () => undefined;
+  jest
+    .mocked(globalThis.fetch)
+    .mockImplementationOnce(() => new Promise<Response>((done) => (arrive = done)));
+  const late = phone.call("GET", "/me").catch(() => undefined);
+  await phone.forgetAccount();
+  const profile = { id: "sam", name: "Sam", photo: null, signIns: ["apple"] };
+  jest.mocked(globalThis.fetch).mockImplementation(async (address) => {
+    const path = String(address);
+    if (path.endsWith("/sign-in/code")) return Response.json({ code: "one-time" });
+    if (path.endsWith("/sign-in")) return Response.json({ key: "key-sam-again", profile });
+    throw new Error("no signal");
+  });
+  jest.mocked(phone.apple.signInAsync).mockResolvedValue({ identityToken: "apple" } as never);
+  await phone.signIn("apple");
+  arrive(accountDeleted());
+  await late;
+  expect(phone.readAccount()?.key).toBe("key-sam-again");
+  expect(visits(phone)).toHaveLength(1);
 });
 
 it("puts nothing back on the phone when someone signs out while it is fetching", async () => {
