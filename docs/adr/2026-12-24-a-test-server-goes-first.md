@@ -9,6 +9,7 @@ Replaces "One live server for now".
 - A pull request that changes the server is put on the test server once its checks pass, so it can be tried before merging. The latest one wins.
 - If a pull request with a database step is dropped, or the step is edited, the test database is emptied and its steps are run again.
 - A push to `main` deploys the test server first. The live one follows only if the test one answers that it is healthy.
+- On either server, a new version that isn't healthy within about a minute is replaced by the one before it, and the deploy fails.
 - The app uses the test server in development and the live one in TestFlight builds. The build stops if it finds the test address inside.
 - The test server holds made-up data only, and may be emptied at any time.
 

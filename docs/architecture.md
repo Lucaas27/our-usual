@@ -152,6 +152,17 @@ The privacy policy is `server/src/privacy-page.ts`, at `/privacy` on the server.
 
 There are two servers from the same code: a test one, then the live one. Each has its own database and photos, and both read the same UK places. A push to `main` deploys the test server first, and the live one only if that is healthy.
 
+`server/deploy.sh` does both. If the new version doesn't say it is healthy within about a minute, it puts the one before it back and fails. That doesn't undo database steps.
+
+A version can be healthy and still be wrong. To go back by hand, find the version you want, newest first, then put it back. Run both in `server/`:
+
+```bash
+npx cf workers deployments list --worker tastediary
+npx cf workers deployments create --worker tastediary --strategy percentage --versions '[{"version_id":"VERSION","percentage":100}]'
+```
+
+The next merge deploys `main` again, so undo the bad change there too.
+
 ## When something fails
 
 | What | How Lucas hears of it |

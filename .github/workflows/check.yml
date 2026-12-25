@@ -127,14 +127,10 @@ jobs:
       - run: npm ci
       - run: npm run build -- --mode staging
       - name: Deploy the test server
-        run: |
-          npx cf d1 migrations apply b63a076c-76b6-44a3-a39d-26a33e82ad33
-          npx cf deploy --prebuilt --no-provision --mode staging
+        run: ./deploy.sh test
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      - name: Ask the test server if it is healthy
-        run: curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 https://tastediary-staging.lucasggomees.workers.dev/health
 
   deploy-server:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -159,29 +155,19 @@ jobs:
           cache-dependency-path: server/package-lock.json
       - run: npm ci
       # The test server goes first. If it fails or isn't healthy, the live one is left alone.
-      # Without --no-provision, a typo in a name would quietly create a new, empty database.
       # Building runs everyone's code, so it never happens in a step that has the key.
       - run: npm run build -- --mode staging
       - name: Deploy the test server
-        # New database steps run before the code that needs them, so they must suit the old code too.
-        run: |
-          npx cf d1 migrations apply b63a076c-76b6-44a3-a39d-26a33e82ad33
-          npx cf deploy --prebuilt --no-provision --mode staging
+        run: ./deploy.sh test
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      - name: Ask the test server if it is healthy
-        run: curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 https://tastediary-staging.lucasggomees.workers.dev/health
       - run: npm run build
       - name: Deploy the live server
-        run: |
-          npx cf d1 migrations apply b1394878-f347-4886-b7c2-0fd716cec4f5
-          npx cf deploy --prebuilt --no-provision
+        run: ./deploy.sh live
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      - name: Ask the live server if it is healthy
-        run: curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 https://tastediary.lucasggomees.workers.dev/health
 
   # Nobody is watching when a security fix merges by itself, and GitHub would email nobody.
   report:
