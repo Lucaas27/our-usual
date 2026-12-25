@@ -1,8 +1,14 @@
+import {
+	createExecutionContext,
+	createScheduledController,
+	waitOnExecutionContext,
+} from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { decodeJwt, decodeProtectedHeader, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import app from "../src/index.ts";
 import { hashOf } from "../src/keys.ts";
+import { rulesVersion } from "../src/rules-page.ts";
 
 const ours = await generateKeyPair("RS256");
 const forged = await generateKeyPair("RS256");
@@ -632,4 +638,116 @@ it("never says that an account was deleted when it wasn't", async () => {
 	// Removed by us, not by them: their phones keep what they have.
 	await env.DB.prepare("DELETE FROM people WHERE id = ?").bind(profile.id).run();
 	expect(await (await call("GET", "/me", key)).json()).toEqual({ error: "signed_out" });
+});
+
+const deletedPhones = () =>
+	env.DB.prepare("SELECT count(*) AS n FROM deleted_sessions").first<number>("n");
+const stop = (personId: string, forGood: boolean) =>
+	env.DB.prepare("INSERT INTO suspensions (person_id, for_good) VALUES (?, ?)")
+		.bind(personId, Number(forGood))
+		.run();
+/** Signs in with a version of the app that can ask someone to sign in again. */
+async function signInNow(provider: Provider, subject: string) {
+	const token = await tokenFor(provider, subject);
+	const response = await call("POST", "/sign-in", undefined, { provider, token }, canProve);
+	return response.json<{ key: string; profile: Profile }>();
+}
+
+it.each([false, true])(
+	"leaves someone we stopped their phones, the rules, their diary and the way out (for good: %s)",
+	async (forGood) => {
+		const server = { ...env, BAN_KEY: "made up for this test" };
+		const subject = `stopped-${forGood}`;
+		const lost = await signInNow("apple", subject);
+		const { key, profile } = await signInNow("apple", subject);
+		const ask = (method: string, path: string, body?: unknown) =>
+			call(method, path, key, body, canProve, server);
+		await stop(profile.id, forGood);
+
+		expect(await (await ask("GET", "/me/phones")).json()).toEqual({ others: 1 });
+		expect((await ask("POST", "/sign-out/others")).status).toBe(204);
+		expect(await (await ask("GET", "/me/phones")).json()).toEqual({ others: 0 });
+		// Only signed out, so the diary on that phone stays.
+		expect(await (await call("GET", "/me", lost.key)).json()).toEqual({ error: "signed_out" });
+
+		const accepted = await ask("POST", "/me/rules", { version: rulesVersion });
+		expect(await accepted.json()).toMatchObject({ rules: null });
+		const visit = { id: "v", kind: "visit", changedAt: 1, body: { photos: [] } };
+		expect((await ask("POST", "/diary/changes", { changes: [visit] })).status).toBe(204);
+		expect((await ask("GET", "/diary/changes?since=0")).status).toBe(200);
+		expect((await ask("POST", "/me/refuse-rules")).status).toBe(409);
+		expect(await kept()).toBe(0);
+
+		expect((await ask("POST", "/me/delete", {})).status).toBe(401);
+		expect(await deletedPhones()).toBe(0);
+		const proof = { provider: "apple", token: await tokenFor("apple", subject) };
+		expect((await ask("POST", "/me/delete", proof)).status).toBe(204);
+		expect(await deletedPhones()).toBe(1);
+		await env.DB.batch(
+			["deleted_sessions", "banned_sign_ins"].map((table) =>
+				env.DB.prepare(`DELETE FROM ${table}`),
+			),
+		);
+	},
+);
+
+it("keeps out someone banned, tells their phones and deletes them all at once, or does none of it", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => undefined);
+	const server = { ...env, BAN_KEY: "made up for this test" };
+	const mine = await signIn("google", "all-at-once");
+	const other = await signIn("google", "all-at-once");
+	const { key, profile } = mine;
+	await stop(profile.id, true);
+	const now = async () => [await kept(), await deletedPhones(), (await rowsAbout(profile.id))[0]];
+	const remove = async () => (await call("POST", "/me/delete", key, {}, {}, server)).status;
+	await env.DB.prepare(
+		"CREATE TRIGGER no_deletes BEFORE DELETE ON people BEGIN SELECT RAISE(ABORT, 'no'); END",
+	).run();
+	try {
+		expect(await remove()).toBe(500);
+		expect(await now()).toEqual([0, 0, 1]);
+	} finally {
+		await env.DB.prepare("DROP TRIGGER no_deletes").run();
+	}
+	expect(await remove()).toBe(204);
+	expect(await now()).toEqual([1, 2, 0]);
+	for (const phone of [mine, other]) {
+		expect(await (await call("GET", "/me", phone.key)).json()).toEqual({
+			error: "signed_out",
+			why: "account_deleted",
+		});
+	}
+	expect((await tryAgain("google", "all-at-once", server)).status).toBe(403);
+});
+
+it("lets nobody get round a ban by refusing the rules, and never tells their phones to erase", async () => {
+	const server = { ...env, BAN_KEY: "made up for this test" };
+	const before = { banned: await kept(), phones: await deletedPhones() };
+	for (const [subject, forGood] of [
+		["refuses-suspended", false],
+		["refuses-banned", true],
+	] as const) {
+		const { key, profile } = await signInNow("apple", subject);
+		await stop(profile.id, forGood);
+		// It asks for no proof: there is nothing in the account to lose.
+		const refused = await call("POST", "/me/refuse-rules", key, {}, canProve, server);
+		expect(refused.status).toBe(204);
+		expect((await rowsAbout(profile.id))[0]).toBe(0);
+		expect(await (await call("GET", "/me", key)).json()).toEqual({ error: "signed_out" });
+		expect((await tryAgain("apple", subject, server)).status).toBe(forGood ? 403 : 200);
+	}
+	expect(await kept()).toBe((before.banned ?? 0) + 1);
+	expect(await deletedPhones()).toBe(before.phones);
+});
+
+it("forgets the phones of deleted accounts within a year, without anyone signing in", async () => {
+	const { key } = await signIn("google", "year");
+	await call("POST", "/me/delete", key);
+	const last = env.DB.prepare("SELECT max(expires_at) - unixepoch() AS left FROM deleted_sessions");
+	expect(await last.first("left")).toBeLessThan(365 * 86_400);
+	await env.DB.prepare("UPDATE deleted_sessions SET expires_at = unixepoch() - 1").run();
+	const context = createExecutionContext();
+	await app.scheduled(createScheduledController(), env, context);
+	await waitOnExecutionContext(context);
+	expect(await deletedPhones()).toBe(0);
 });

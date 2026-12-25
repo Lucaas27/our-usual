@@ -10,7 +10,7 @@ import { readRows } from "./list-entries.ts";
 import { notTooManyCodes, notTooOften } from "./not-too-often.ts";
 import { rulesVersion } from "./rules-page.ts";
 import { whyPhotosWait } from "./safety.ts";
-import { canProve, isJpeg, noStore, sessionLasts, signedIn } from "./signed-in.ts";
+import { aDay, canProve, isJpeg, noStore, sessionLasts, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
 const longestName = 50;
@@ -49,7 +49,7 @@ accounts.post("/sign-in", notTooOften, smallBody, async (c) => {
 		c.env.DB.prepare("DELETE FROM sessions WHERE last_used_at <= unixepoch() - ?").bind(
 			sessionLasts,
 		),
-		c.env.DB.prepare("DELETE FROM deleted_sessions WHERE expires_at <= unixepoch()"),
+		forgetDeleted(c.env.DB),
 	]);
 	return c.json({ key, profile: await profileOf(c.env.DB, personId) });
 });
@@ -171,11 +171,12 @@ accounts.post("/me/delete", signedIn, smallBody, async (c) => {
 	await deleteFiles(c.env.PHOTOS, personId);
 	await c.env.DB.batch([
 		...(await keepOut(c.env, personId)),
-		// So that each phone still signed in hears why it no longer is. As long as it would have been.
+		// So that each phone still signed in hears why it no longer is. For a day less than it could have
+		// stayed signed in, so that all of these are gone within the year that the privacy policy says.
 		c.env.DB.prepare(
 			`INSERT INTO deleted_sessions (key_hash, expires_at)
 			SELECT key_hash, unixepoch() + ? FROM sessions WHERE person_id = ?`,
-		).bind(sessionLasts, personId),
+		).bind(sessionLasts - aDay, personId),
 		// The rest of what we keep about them goes with this row.
 		c.env.DB.prepare("DELETE FROM people WHERE id = ?").bind(personId),
 	]);
@@ -183,6 +184,10 @@ accounts.post("/me/delete", signedIn, smallBody, async (c) => {
 	await deleteFiles(c.env.PHOTOS, personId).catch((error: unknown) => console.error(error));
 	return c.body(null, 204);
 });
+
+/** Lets go of phones that have had their year to hear that the account was deleted. */
+export const forgetDeleted = (db: D1Database) =>
+	db.prepare("DELETE FROM deleted_sessions WHERE expires_at <= unixepoch()");
 
 async function deleteFiles(bucket: R2Bucket, personId: string) {
 	for (;;) {

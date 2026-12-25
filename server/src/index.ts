@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { accounts } from "./accounts.ts";
+import { accounts, forgetDeleted } from "./accounts.ts";
 import { contact } from "./contact.ts";
 import { diary } from "./diary.ts";
 import { joinPage } from "./join-page.ts";
@@ -66,6 +66,7 @@ app.onError((error, c) => {
 const scheduled: ExportedHandlerScheduledHandler<Cloudflare.Env> = async (_controller, env) => {
 	await remindUs(env);
 	await clearHandled(env);
+	await forgetDeleted(env.DB).run();
 };
 
 export default Object.assign(app, { scheduled });

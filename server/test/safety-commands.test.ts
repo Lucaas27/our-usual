@@ -164,6 +164,8 @@ it("suspends, bans and lifts, and never makes a ban lighter by mistake", async (
 	expect((await type(`live suspend ${sam.id}`)).text).toBe("They are suspended already.");
 	expect((await type(`live ban ${sam.id}`)).isDone).toBe(true);
 	expect(await how()).toBe("banned");
+	// Their phones must never take it for a deleted account, and erase the diary.
+	expect(await env.DB.prepare("SELECT count(*) AS n FROM deleted_sessions").first("n")).toBe(0);
 	expect((await type(`live suspend ${sam.id}`)).text).toBe("They are banned already.");
 	expect((await type(`live lift ${sam.id}`)).isDone).toBe(true);
 	expect(await how()).toBeNull();

@@ -5,7 +5,7 @@ People update when they like, so the server meets old versions for a long time. 
 ## What always works
 
 - The diary on the phone stays readable, and people can still log visits. Those wait on the phone, and go to the account after the update.
-- Signing out, deleting the account and Contact us work from any version. Never change those requests in a way that an old version doesn't know.
+- Signing out, saying no to the rules, deleting the account and Contact us work from any version. So does asking for the code that deleting starts with. Never change those requests in a way that an old version doesn't know.
 
 ## Proving who someone is
 

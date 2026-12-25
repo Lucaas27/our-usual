@@ -3,7 +3,7 @@ import { hashOf } from "./keys.ts";
 
 /** A phone that hasn't been used for this long has to sign in again. */
 export const sessionLasts = 365 * 24 * 60 * 60;
-const aDay = 24 * 60 * 60;
+export const aDay = 24 * 60 * 60;
 
 export type SignedIn = {
 	Bindings: Cloudflare.Env;
