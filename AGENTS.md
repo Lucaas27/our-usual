@@ -13,6 +13,7 @@ TasteDiary is an iPhone-first app for logging the places you eat and drink. `doc
 - `app/`: Expo app. Screens are in `src/app/`, shared parts in `src/ui/`, colours in `src/theme.tsx`, saved places and visits in `src/places.ts`, the search for real places in `src/uk-places.ts`, location in `src/search-area.ts`, the account in `src/account.ts`, saving to it in `src/sync.ts`, reading menus in `src/menu.ts` with its native part in `modules/menu-reader/`.
 - `place-data/`: the job that copies UK places from Overture Maps to the `places` bucket. See `docs/place-data.md`.
 - `release/`: works out the app's version from commit messages, and checks how they are written.
+- `docs/privacy-promises.md`: what each promise on the privacy page (`server/src/privacy-page.ts`) rests on. Read it before changing what is kept, shared, logged or sent to another company, and change the page first.
 - `docs/runbook.md`: what to do when the server, the data or a key goes wrong. Read it before changing the live database by hand.
 - The four are separate npm projects. Run `npm install` inside the one you are changing.
 

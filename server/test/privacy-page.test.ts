@@ -16,3 +16,25 @@ it("shows the privacy policy to anyone, and runs nothing", async () => {
 	expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
 	expect(html).not.toMatch(/<script|<link|\ssrc=/);
 });
+
+// What the page says must be what the code does. docs/privacy-promises.md names the code for each.
+it.each([
+	"<strong>The rules.</strong> When you accepted them, and which version.",
+	"that we stopped you from sharing and when, if we did.",
+	"it also keeps a copy of what others could see of the visit or profile, with its photos.",
+	"They wait for the first three days of a new account.",
+	"once two people have reported that visit, and your own photo once two people have reported you, until a person has looked.",
+	"you can choose to add details of the problem: what kind it was, and where in the app’s code.",
+	"If you comment or react on a public list, your name and photo show with it.",
+	"<strong>Phones signed in to an account you delete:</strong> up to a year.",
+	"a scrambled code of how you signed in stays after that, with the day you left, until we lift the ban.",
+	"The copy of a visit or profile goes within a day of us dealing with the report.",
+	"You can download your diary yourself, with its photos, in Settings.",
+	"When you accept the rules, you also say that you’re 13 or over.",
+])("promises: %s", async (sentence) => {
+	expect(await (await request("GET", "/privacy")).text()).toContain(sentence);
+});
+
+it("no longer says that no computer makes decisions", async () => {
+	expect(await (await request("GET", "/privacy")).text()).not.toContain("No computer");
+});

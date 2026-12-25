@@ -31,6 +31,10 @@ Each is its own npm project, and so is `release/`, which works out the app's ver
 | The photo of you | A file in the app's `profile` folder | Downloaded again |
 | UK places near you | `uk-places.db`, in the cache folder | Downloaded again |
 
+## What opens by itself
+
+When the app starts it may have several things to say: this version is too old, the rules have to be accepted, the account was suspended, something went wrong last time, or a visit was left half-written. `app/src/ui/start-questions.ts` shows them in that order, one at a time, and never over a form someone is in, except for the first. Add anything new that opens by itself there.
+
 ## When something breaks
 
 - **A screen that can't be drawn** says so in its own place, with a way to try again. The menu and the other screens stay. The root layout sets this for every screen, in `app/src/app/_layout.tsx`.
@@ -167,7 +171,7 @@ See `docs/adr/2026-12-25-a-download-is-a-copy-to-keep.md`.
 
 ## Privacy
 
-The privacy policy is `server/src/privacy-page.ts`, at `/privacy` on the server. The app's Settings open it. Its sentences are promises, so when what is kept, shared or logged changes, change the page in the same pull request.
+The privacy policy is `server/src/privacy-page.ts`, at `/privacy` on the server. The app's Settings open it. Its sentences are promises, so when what is kept, shared or logged changes, change the page in the same pull request. [Privacy promises](privacy-promises.md) says what each one rests on.
 
 - With an account, notes and the names of who was there are stored on the server too. Only that person can read them.
 - The app reads your location only while a screen needs it, and never saves it.
@@ -235,6 +239,6 @@ They are far above what anyone does by hand, and stop one person or script from 
 | Messages from Contact us | 3 a minute from one internet address, and 20 in all. What the first turns down doesn't count for the second. |
 | Codes for signing in | 10 a minute from one internet address |
 | Files of UK places | 300 a minute from one internet address. A move of the map asks for up to nine |
-| `/health`, `/join` and `/privacy` | 60 a minute each from one internet address |
+| `/health`, `/join`, `/privacy` and `/rules` | 60 a minute each from one internet address |
 
 A whole IPv6 network, a /64, counts as one internet address. The server reads the address to count and never logs or saves it. Cloudflare counts in each of its locations separately, and only roughly. We tried it on the test server: a steady stream over one connection was held back, but hundreds of requests over new connections all got through. So these slow a careless script down, and don't stop a determined one.
