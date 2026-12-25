@@ -3,7 +3,8 @@ import { newKey } from "./keys.ts";
 
 // The privacy policy, which the app's Settings open. Every sentence is a promise, and some name what
 // the code does: what is shared, what is logged, how long things last. When one of those changes,
-// change it here too, with the date at the top. Lucas approves the words.
+// change it here too, with the date at the top. docs/privacy-promises.md says what each one rests on.
+// Lucas approves the words.
 
 export const privacyPage = new Hono<{ Bindings: Cloudflare.Env }>();
 
@@ -76,22 +77,23 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 <ul>
 <li><strong>How you sign in.</strong> Apple or Google gives us a code that stands for you. We don’t ask for your email address or keep it, and we never see your password.</li>
 <li><strong>Your profile.</strong> The name you choose, and a photo if you add one.</li>
+<li><strong>The rules.</strong> When you accepted them, and which version.</li>
 <li><strong>Your diary.</strong> Places, dates, scores, dishes, prices, notes, photos, who you were with, and places you want to try.</li>
 <li><strong>Your lists.</strong> Who is in them, invitations, comments and reactions.</li>
 <li><strong>Notifications.</strong> If you switch them on, a code from Apple that lets us reach your phone. We delete it when you switch them all off or sign out.</li>
-<li><strong>Safety.</strong> Who you’ve blocked, and what you report. A report keeps a copy of the words you reported.</li>
+<li><strong>Safety.</strong> Who you’ve blocked, what you report, and that we stopped you from sharing and when, if we did. A report keeps a copy of the words you reported. If it’s about a visit or a person, it also keeps a copy of what others could see of the visit or profile, with its photos.</li>
 </ul>
-<p>We use these to save your diary, show it on your phones, share what you choose to share, and keep people safe. We don’t use them for anything else. No computer makes decisions about you.</p>
+<p>We use these to save your diary, show it on your phones, share what you choose to share, and keep people safe. We don’t use them for anything else. A computer decides one thing about you by itself: whether your photos wait before everyone can see them in public lists. They wait for the first three days of a new account. A visit’s photos also wait once two people have reported that visit, and your own photo once two people have reported you, until a person has looked. The people in your lists still see them.</p>
 <p>Think before you write private things about other people, such as their health. You don’t need to give full names.</p>
 
 <h2>When you write to us</h2>
-<p>Contact us, in Settings, sends us your message, your email address, and the versions of the app and of your iPhone. We use them only to answer you and to fix problems. They reach us as an email, and our server keeps no copy.</p>
+<p>Contact us, in Settings, sends us your message, your email address, and the versions of the app and of your iPhone. If something went wrong in the app, you can choose to add details of the problem: what kind it was, and where in the app’s code. You see them before you send them. We use all this only to answer you and to fix problems. It reaches us as an email, and our server keeps no copy.</p>
 
 <h2>Who can see it</h2>
 <ul>
 <li><strong>Only you</strong> see your prices, who you were with, and any note you haven’t chosen to share.</li>
 <li><strong>People in a list with you</strong> see your name and photo, the visits you put there, and your comments and reactions. A visit shows its place, day, score, dishes, photos and whether you’d go back.</li>
-<li><strong>Anyone with an account</strong> can see the same in a public list. If you joined someone else’s list that is public, your visits show there only if you agree. If you comment or react on a public list, your name shows with it.</li>
+<li><strong>Anyone with an account</strong> can see the same in a public list. If you joined someone else’s list that is public, your visits show there only if you agree. If you comment or react on a public list, your name and photo show with it.</li>
 <li><strong>We</strong> look at someone’s entries only to act on a report, fix a problem they ask us about, or if the law requires it.</li>
 </ul>
 
@@ -113,8 +115,10 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 <h2>How long we keep it</h2>
 <ul>
 <li><strong>Your account and diary:</strong> until you delete them. Deleting your account removes your diary, photos, lists, comments and reactions from our server straight away.</li>
+<li><strong>Phones signed in to an account you delete:</strong> up to a year. We keep a scrambled code for each, only so that it can erase its copy of your diary.</li>
+<li><strong>That we stopped you from sharing:</strong> until we lift it or you delete your account. If we banned you, a scrambled code of how you signed in stays after that, with the day you left, until we lift the ban. We use it only to stop a new account.</li>
 <li><strong>Safety copies of the database:</strong> what you delete can stay in these for up to 30 days, in case something breaks. Then it’s gone.</li>
-<li><strong>Reports:</strong> until the account they are about is deleted. If you delete yours, your name is taken off the reports you sent.</li>
+<li><strong>Reports:</strong> until the account they are about is deleted. If you delete yours, your name is taken off the reports you sent. The copy of a visit or profile goes within a day of us dealing with the report.</li>
 <li><strong>Records of errors on our server:</strong> up to 7 days.</li>
 <li><strong>Messages you send us:</strong> up to a year after the last one.</li>
 </ul>
@@ -124,7 +128,7 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 <p>You can object to anything we do with your information for safety or to keep the app running. Write to us, and we’ll stop unless we have a strong reason not to, which we’ll explain.</p>
 
 <h2>Your other rights</h2>
-<p>You can also ask us for a copy of your information, to correct it, to delete it, to limit how we use it, or to give it to you in a form you can take elsewhere. It’s free, and we’ll answer within a month.</p>
+<p>You can download your diary yourself, with its photos, in Settings. You can also ask us for a copy of your information, to correct it, to delete it, to limit how we use it, or to give it to you in a form you can take elsewhere. It’s free, and we’ll answer within a month.</p>
 <p>If you’re unhappy with how we handle your information, please tell us first so we can put it right. You can also <a href="https://ico.org.uk/make-a-complaint/">complain to the Information Commissioner’s Office</a>, which looks after privacy in the UK.</p>
 
 <h2>Why the law lets us</h2>
@@ -135,7 +139,7 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 </ul>
 
 <h2>Children</h2>
-<p>TasteDiary isn’t for anyone under 13. If you think a child has an account, write to us and we’ll delete it.</p>
+<p>TasteDiary isn’t for anyone under 13. When you accept the rules, you also say that you’re 13 or over. We don’t ask for your age or date of birth. If you think a child has an account, write to us and we’ll delete it.</p>
 
 <h2>Changes</h2>
 <p>If we change this page, we’ll change the date at the top. If a change matters to you, we’ll tell you in the app before it happens.</p>

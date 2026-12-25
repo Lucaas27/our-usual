@@ -1,0 +1,73 @@
+# Privacy promises
+
+Each promise on the privacy page (`server/src/privacy-page.ts`), and the code, setting or habit that keeps it true. Before you change one of those, change the page, with its date. Lucas approves the words. Then update this list and `server/test/privacy-page.test.ts`.
+
+Read all of it before launch, and whenever a new company, a paid plan or a new kind of log comes in.
+
+## What we keep
+
+| The page says | It rests on |
+|---|---|
+| No email address, and never a password | `server/src/identity.ts` reads only the provider's code for a person. `sign_ins` has no other column for it |
+| When they accepted the rules, and which version | `/me/rules` in `server/src/accounts.ts`, and `rules_version` and `rules_accepted_at` in `people` |
+| Your phone's code for notifications goes when they are all off, or on signing out | `server/src/notices.ts`, and `devices`, which goes with the session |
+| That we stopped someone, and when | `suspensions`. Only a command in `server/safety/` writes there |
+| A report keeps the words, and what others could see of a visit or profile with its photos | `keepWhatItIsAbout` in `server/src/reports.ts`, through `forOthers`. A new field that others can see is then kept too |
+| One thing a computer decides: which photos wait. Three days, two people, until a person has looked | `whyPhotosWait`, `newFor` and `enoughReports` in `server/src/safety.ts`. Anything else that is decided about a person by itself needs a sentence first |
+| No ads and no tracking, and nothing is sold | Habit: no advertising, measuring or crash-reporting service in `app/package.json` or on the server. Look at what a new library sends before adding it |
+
+## Writing to us
+
+| The page says | It rests on |
+|---|---|
+| The message, the email address, and the versions | `server/src/contact.ts` and `app/src/ui/contact-form.tsx` |
+| Details of a problem only if they choose, and they see them first | `app/src/last-error.ts` never keeps an error's own words. The form shows the details above the button, and a switch leaves them out |
+| Our server keeps no copy | `server/src/contact.ts` writes to no table, and logs only that sending failed |
+| Messages go a year after the last one | Habit: nothing deletes them by itself. Clear the inbox at least once a year, or set a rule in it |
+
+## Who can see it
+
+| The page says | It rests on |
+|---|---|
+| Prices, who was there and unshared notes stay with the person | `forOthers` in `server/src/list-entries.ts` picks what others get, one field at a time |
+| Someone's visits show in another person's public list only if they agree | `shown` in `list_people`, and `shownVisits` in `server/src/public-lists.ts` |
+| Name and photo show with a comment or reaction on a public list | `speakers` in `server/src/public-lists.ts` |
+| We look at entries only to act on a report, fix a problem or obey the law | Habit: `docs/safety.md`. Read only what the report is about |
+
+## The phone
+
+| The page says | It rests on |
+|---|---|
+| We don't store where someone is, and keep no record of the area they looked at | `app/src/search-area.ts` and `app/src/squares.ts` ask for a square of about 3 km. `invocationLogs`, `traces` and `issues` are off in `server/cloudflare.config.ts`. `/places` stays on an address where Cloudflare keeps no record of requests, so don't move it to our own domain or behind another service |
+| Hidden details, such as where a photo was taken, are removed | `preparePhoto` in `app/src/photos.ts` draws every photo again. Tests on a computer can't prove it: on a simulated iPhone, save a photo that has a location and read the saved file. Do it before launch and after each update of the image library |
+| Photos of menus are never sent | `app/src/menu.ts` and `app/modules/menu-reader/` read them on the phone |
+
+## Other companies
+
+| The page says | It rests on |
+|---|---|
+| Cloudflare stores everything in western Europe, and may handle some of it elsewhere | Where the database and the buckets were made. It can't be changed later, so choose it again for any new one. Don't make the sentence stronger |
+| OpenFreeMap sees an internet address and an area of the map, not who it is | `app/src/ui/map-style.ts`. Nothing about the person goes with those requests |
+| Notifications name a person and a list, not what was said | `tell` in `server/src/notices.ts` |
+| Nobody else gets anything | Habit: a new company goes on the page before it goes in the code |
+
+## How long
+
+| The page says | It rests on |
+|---|---|
+| Deleting an account removes everything straight away | `/me/delete` in `server/src/accounts.ts`. Every table about a person must go with their row in `people`, and every file must be under `people/<person>/` |
+| Scrambled codes of a deleted account's phones, up to a year | `deleted_sessions`, `sessionLasts` in `server/src/signed-in.ts`, and `forgetDeleted`, which the live server runs three times a day |
+| A banned person's scrambled sign-in, until the ban is lifted, and nothing for anyone else | `server/src/banned.ts` and its `BAN_KEY`. To lift it after they left: `let-back` in `docs/safety.md` |
+| The copy of a reported visit or profile goes within a day | `clearHandled` in `server/src/reports.ts`, three times a day, 20 at a time |
+| Safety copies, up to 30 days | The rules of the `tastediary-backups` bucket delete each after 29 days, and Cloudflare's own history of the database is no longer than 30. Photos are not copied |
+| Records of errors, up to 7 days | How long Cloudflare keeps the server's logs. Nothing passed to `console.error` may hold someone's words or an address of the map. Don't send logs anywhere else |
+
+## What people can do
+
+| The page says | It rests on |
+|---|---|
+| Download the diary, with its photos, in Settings | `app/src/download.ts` |
+| Delete the account in Settings, or by writing to us | `app/src/app/settings.tsx`, and answering the inbox |
+| An answer within a month | Habit: look at the inbox every few days |
+| People say that they are 13 or over, and we don't ask for an age | `app/src/app/rules.tsx`. The server keeps only that the rules were accepted |
+| We tell people in the app before a change that matters to them | Habit: nothing in the app does this by itself. Decide how each time the page changes |

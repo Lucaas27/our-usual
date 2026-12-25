@@ -1,0 +1,255 @@
+// What we do about reports, so that nobody types SQL into the live database. `run.ts` starts it, and
+// docs/safety.md says when to use which. Each command says what it will do, and waits for a yes.
+
+export const databases = {
+	test: "b63a076c-76b6-44a3-a39d-26a33e82ad33",
+	live: "b1394878-f347-4886-b7c2-0fd716cec4f5",
+};
+
+export type Step = { sql: string; params?: Array<string> };
+type Row = Record<string, string | number | null>;
+export type Tools = {
+	/** Runs these together in one database, and gives the rows of each. */
+	query: (database: string, steps: Array<Step>) => Promise<Array<Array<Row>>>;
+	ask: (question: string) => Promise<string>;
+	print: (line: string) => void;
+};
+
+type Command = {
+	/** What it needs after its name. */
+	about: "report" | "person" | "sign-in";
+	/** Finds what it is about, and names it in the words of `says`. */
+	look: string;
+	/** What it will do, or why it can't. */
+	says: (found: Row) => { will: string } | { cannot: string };
+	/** Each takes the ID once or more, as ?1. */
+	steps: Array<string>;
+};
+
+/** Every report of the same thing as report ?1. We only look at it once. */
+const handle = `UPDATE reports SET handled_at = unixepoch() WHERE handled_at IS NULL
+	AND person_id = (SELECT person_id FROM reports WHERE id = ?1)
+	AND entry_id IS (SELECT entry_id FROM reports WHERE id = ?1)
+	AND comment_id IS (SELECT comment_id FROM reports WHERE id = ?1)`;
+
+/** Where the visit in report ?1 is: the list it was reported in, and any other that is public. */
+const itsPlaces = `(person_id, entry_id) = (SELECT person_id, entry_id FROM reports WHERE id = ?1
+		AND comment_id IS NULL)
+	AND taken_out = 0 AND list_id IN (SELECT list_id FROM reports WHERE id = ?1
+		UNION SELECT id FROM lists WHERE audience = 'public')`;
+
+const reported = `SELECT reports.*, people.name,
+	(SELECT count(*) FROM list_comments WHERE id = reports.comment_id) AS comments,
+	(SELECT count(*) FROM list_entries WHERE ${itsPlaces}) AS lists
+	FROM reports JOIN people ON people.id = person_id WHERE reports.id = ?1`;
+
+const someone = `SELECT people.name, suspensions.for_good,
+	(SELECT count(*) FROM lists WHERE owner_id = people.id AND audience <> 'me') AS lists
+	FROM people LEFT JOIN suspensions ON suspensions.person_id = people.id WHERE people.id = ?1`;
+
+const whatStops = ({ name, lists }: Row) =>
+	`Nobody else sees what ${tidy(name)} shares, and they see nothing of others. ${lists === 1 ? "1 list" : `${lists} lists`} of theirs ${lists === 1 ? "closes" : "close"} to everyone else. They keep their diary, and the app tells them.`;
+
+const commands: Record<string, Command> = {
+	"delete-comment": {
+		about: "report",
+		look: reported,
+		says: ({ comment_id, comments, name, words }) =>
+			comment_id === null
+				? { cannot: "That report isn’t about a comment." }
+				: comments === 0
+					? { cannot: "That comment is gone already. Close the report instead." }
+					: {
+							will: `Deletes this comment of ${tidy(name)}’s, for good: “${tidy(words)}”. The report is closed.`,
+						},
+		steps: [
+			"DELETE FROM list_comments WHERE id = (SELECT comment_id FROM reports WHERE id = ?1)",
+			handle,
+		],
+	},
+	"take-out": {
+		about: "report",
+		look: reported,
+		says: ({ entry_id, comment_id, lists, name }) =>
+			entry_id === null || comment_id !== null
+				? { cannot: "That report isn’t about a visit." }
+				: lists === 0
+					? { cannot: "That visit isn’t in the list any more. Close the report instead." }
+					: {
+							will: `Takes this visit of ${tidy(name)}’s out of ${lists === 1 ? "1 list" : `${lists} lists`}, for good, with what was said about it. That is the list it was reported in, and any other that is public. It stays in their diary. The report is closed.`,
+						},
+		steps: [`UPDATE list_entries SET taken_out = 1 WHERE ${itsPlaces}`, handle],
+	},
+	close: {
+		about: "report",
+		look: reported,
+		says: ({ handled_at, name }) =>
+			handled_at === null
+				? {
+						will: `Closes every report of this, and changes nothing else of ${tidy(name)}’s. Photos that were hidden because of them show again.`,
+					}
+				: { cannot: "That report is closed already." },
+		steps: [handle],
+	},
+	suspend: {
+		about: "person",
+		look: someone,
+		says: (found) =>
+			found.for_good === null
+				? { will: `Suspends ${tidy(found.name)}. ${whatStops(found)} To undo it, use lift.` }
+				: { cannot: `They are ${found.for_good ? "banned" : "suspended"} already.` },
+		steps: [
+			`INSERT INTO suspensions (person_id) SELECT id FROM people WHERE id = ?1
+			ON CONFLICT DO NOTHING`,
+		],
+	},
+	ban: {
+		about: "person",
+		look: someone,
+		says: (found) =>
+			found.for_good === 1
+				? { cannot: "They are banned already." }
+				: { will: `Bans ${tidy(found.name)}. ${whatStops(found)} To undo it, use lift.` },
+		steps: [
+			`INSERT INTO suspensions (person_id, for_good) SELECT id, 1 FROM people WHERE id = ?1
+			ON CONFLICT DO UPDATE SET for_good = 1`,
+		],
+	},
+	lift: {
+		about: "person",
+		look: someone,
+		says: ({ name, for_good }) =>
+			for_good === null
+				? { cannot: "They aren’t suspended." }
+				: {
+						will: `Lets ${tidy(name)} share again. What they shared before comes back as it is in their diary now.`,
+					},
+		steps: ["DELETE FROM suspensions WHERE person_id = ?1"],
+	},
+	"let-back": {
+		about: "sign-in",
+		look: "SELECT hash FROM banned_sign_ins WHERE hash = ?1",
+		says: () => ({ will: "Lets this sign-in make a new account again. The old one stays gone." }),
+		steps: ["DELETE FROM banned_sign_ins WHERE hash = ?1"],
+	},
+};
+
+const usage = `Say which server, then what to do: npm run safety live reports
+
+  reports                   shows what is waiting
+  delete-comment REPORT     deletes a comment that was reported
+  take-out REPORT           takes a visit out of the lists where it is a problem
+  close REPORT              says that we looked, and leaves it as it is
+  suspend PERSON            stops someone from sharing, until you lift it
+  ban PERSON                the same, for good
+  lift PERSON               undoes either
+  banned                    shows the sign-ins of banned people who deleted their account
+  let-back SIGN-IN          lets one of those make an account again`;
+
+/** Does what was asked, and says whether it did. */
+export async function run(
+	[server = "", name = "", id = ""]: Array<string>,
+	{ query, ask, print }: Tools,
+) {
+	const listing = Object.hasOwn(listings, name) ? listings[name] : undefined;
+	const command = Object.hasOwn(commands, name) ? commands[name] : undefined;
+	if ((server !== "test" && server !== "live") || !(listing ?? (command && id))) {
+		print(usage);
+		return false;
+	}
+	const database = databases[server];
+	if (listing) {
+		const [rows = []] = await query(database, [{ sql: listing.sql }]);
+		print(rows.map((row) => listing.describe(row)).join("\n\n") || listing.none);
+		return true;
+	}
+	if (!command) {
+		return false;
+	}
+	const [[found] = []] = await query(database, [{ sql: command.look, params: [id] }]);
+	if (!found) {
+		print(`There is no such ${command.about} on the ${server} server.`);
+		return false;
+	}
+	const answer = command.says(found);
+	if ("cannot" in answer) {
+		print(answer.cannot);
+		return false;
+	}
+	print(`On the ${server.toUpperCase()} server:\n${answer.will}`);
+	if ((await ask("Type yes to go on: ")).trim() !== "yes") {
+		print("Nothing was changed.");
+		return false;
+	}
+	await query(
+		database,
+		command.steps.map((sql) => ({ sql, params: [id] })),
+	);
+	print("Done.");
+	return true;
+}
+
+const waiting = `SELECT reports.*, people.name, datetime(reports.created_at, 'unixepoch') AS sent,
+	(SELECT count(*) FROM reports AS other WHERE other.person_id = reports.person_id) AS about_them,
+	(SELECT iif(for_good, ', banned', ', suspended') FROM suspensions
+		WHERE person_id = reports.person_id) AS stopped,
+	kept ->> '$.visit.place.name' AS place,
+	(SELECT group_concat(value, ', ') FROM json_each(kept, '$.visit.dishes')) AS dishes,
+	(SELECT group_concat(value, char(10)) FROM json_each(kept, '$.photos')) AS photos
+	FROM reports JOIN people ON people.id = person_id
+	WHERE handled_at IS NULL ORDER BY reports.created_at, reports.id`;
+
+function describeReport(row: Row) {
+	const { id, reason, person_id, entry_id, comment_id, name, words, sent, about_them, stopped } =
+		row;
+	const [what, action] =
+		comment_id !== null
+			? ["A comment", "delete-comment"]
+			: entry_id !== null
+				? ["A visit", "take-out"]
+				: ["A person", undefined];
+	return [
+		`${what}, reported as ${tidy(reason)} on ${sent} UTC`,
+		`  From:   ${tidy(name)}, person ${person_id}${stopped ?? ""}`,
+		`  Said:   ${words === null ? "nothing they shared" : `“${tidy(words)}”`}`,
+		...describeKept(row),
+		`  Reports about this person so far: ${about_them}`,
+		`  Next:   ${action ? `${action} ${id}, or ` : ""}close ${id}`,
+	].join("\n");
+}
+
+/** What the server copied when it was reported. Reports from before it did that have nothing. */
+function describeKept(row: Row) {
+	const { id, person_id, entry_id, comment_id, kept, place, dishes, photos } = row;
+	if (kept === null) {
+		return comment_id === null && entry_id !== null
+			? [`  Photos: people/${person_id}/visits/${entry_id}/ in the photos bucket`]
+			: [];
+	}
+	return [
+		...(place === null ? [] : [`  Place:  ${tidy(place)}`]),
+		...(dishes === null ? [] : [`  Dishes: ${tidy(dishes)}`]),
+		...(photos === null
+			? []
+			: String(photos)
+					.split("\n")
+					.map((name) => `  Photo:  people/${person_id}/reports/${id}/${tidy(name)}`)),
+	];
+}
+
+/** Someone else wrote it, so nothing in it may steer the terminal. */
+const tidy = (text: string | number | null) =>
+	String(text ?? "someone without a name").replaceAll(/\p{C}+/gu, " ");
+
+const listings: Record<
+	string,
+	{ sql: string; none: string; describe: (row: Row) => string } | undefined
+> = {
+	reports: { sql: waiting, none: "Nothing is waiting.", describe: describeReport },
+	banned: {
+		sql: `SELECT hash, datetime(created_at, 'unixepoch') AS since FROM banned_sign_ins
+			ORDER BY created_at`,
+		none: "There are none.",
+		describe: ({ hash, since }) => `Deleted their account on ${since} UTC\n  let-back ${hash}`,
+	},
+};

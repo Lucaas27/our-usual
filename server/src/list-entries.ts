@@ -3,7 +3,7 @@ import { mostInList } from "./account-limits.ts";
 import { hashOf } from "./keys.ts";
 import { isPaused, mayOpen } from "./lists.ts";
 import { mild } from "./mild-words.ts";
-import { areApart, isKeptAway, isReported } from "./safety.ts";
+import { areApart, isKeptAway, isReported, isWaiting, whyPhotosWait } from "./safety.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
@@ -33,6 +33,7 @@ type Row = {
 	body: string;
 	comments: string;
 	reactions: string;
+	wait: string | null;
 	now: number;
 	audience: string;
 };
@@ -76,13 +77,17 @@ listEntries.get("/lists/:list/entries", async (c) => {
 		).bind(...bound),
 		c.env.DB.prepare(
 			`SELECT diary.person_id, diary.id, diary.kind, entry.added_at, diary.body,
+				iif(entry.person_id = ?1 AND lists.audience = 'public'
+					AND (lists.owner_id = ?1 OR author.shown = 1),
+					${whyPhotosWait("entry.person_id", "entry.entry_id")}, NULL) AS wait,
 				${saidAbout()} ${inList}
 				AND (entry.person_id, entry.entry_id) > (?3, ?4)
 			ORDER BY entry.person_id, entry.entry_id LIMIT ${page}`,
 		).bind(...bound, afterPerson, afterId),
 		// Their photos can be seen only for as long as the list is public.
 		c.env.DB.prepare(
-			`SELECT people.id, people.name, iif(lists.audience = 'public', people.photo, NULL) AS photo
+			`SELECT people.id, people.name, iif(lists.audience = 'public' AND NOT ${isWaiting("people.id")},
+				people.photo, NULL) AS photo
 			FROM lists JOIN people ON people.id IN (
 				SELECT author_id FROM ${allTalk} AS talk
 				WHERE talk.list_id = lists.id AND NOT ${isPaused("talk.person_id")})
@@ -98,12 +103,14 @@ listEntries.get("/lists/:list/entries", async (c) => {
 	const rows = entries?.results ?? [];
 	const isPublic = list?.results[0]?.audience === "public";
 	return c.json({
-		entries: rows.map(({ person_id, id, kind, added_at, body, ...talk }) => ({
+		entries: rows.map(({ person_id, id, kind, added_at, body, wait, ...talk }) => ({
 			personId: person_id,
 			id,
 			kind,
 			addedAt: added_at,
 			body: forOthers(body, isPublic),
+			// For its author only: why people outside the list don't see its photos yet.
+			photosWait: wait ? readRows(wait) : undefined,
 			comments: isPublic ? mildComments(talk.comments) : readRows(talk.comments),
 			reactions: readRows(talk.reactions),
 		})),
@@ -214,11 +221,17 @@ export const photoKeyOf = (personId: string, visitId: string, photo: string) =>
 /**
  * Puts these visits and places to try in the lists they now name, and takes them out of the others.
  * It reads the diary as it was kept, so a change that came too late does nothing. A list that the
- * person isn't in is passed over, and so is one where they have as many as one person may.
+ * person isn't in is passed over, and so is one where they have as many as one person may. So is a
+ * public one, unless `inPublic`: the diary must still be saved for someone who said no to the rules.
  *
  * The row of something that was taken out always stays, because it is what keeps it out.
  */
-export function fileInLists(db: D1Database, personId: string, ids: Array<string>) {
+export function fileInLists(
+	db: D1Database,
+	personId: string,
+	ids: Array<string>,
+	inPublic: boolean,
+) {
 	const named = `SELECT diary.id AS entry_id, list.value AS list_id
 		FROM diary, json_each(diary.body, '$.lists') AS list
 		WHERE diary.person_id = ?1 AND diary.body IS NOT NULL
@@ -240,6 +253,8 @@ export function fileInLists(db: D1Database, personId: string, ids: Array<string>
 					WHERE NOT EXISTS (SELECT 1 FROM list_entries AS entry
 						WHERE entry.list_id = named.list_id AND entry.person_id = ?1
 							AND entry.entry_id = named.entry_id)
+						AND (?3 OR NOT EXISTS (SELECT 1 FROM lists
+							WHERE lists.id = named.list_id AND lists.audience = 'public'))
 				), had AS MATERIALIZED (
 					SELECT list_id, (SELECT count(*) FROM list_entries AS entry
 						WHERE entry.list_id = lists.list_id AND entry.person_id = ?1
@@ -253,6 +268,6 @@ export function fileInLists(db: D1Database, personId: string, ids: Array<string>
 					FROM fresh JOIN had ON had.list_id = fresh.list_id)
 				WHERE place <= ${mostInList} ON CONFLICT DO NOTHING`,
 			)
-			.bind(personId, JSON.stringify(ids)),
+			.bind(personId, JSON.stringify(ids), inPublic ? 1 : 0),
 	];
 }

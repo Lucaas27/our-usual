@@ -4,7 +4,8 @@ import { bodyLimit } from "hono/body-limit";
 import { notTooMuch, notTooOften } from "./not-too-often.ts";
 import { hashOf, newKey } from "./keys.ts";
 import { tell } from "./notices.ts";
-import { areApart } from "./safety.ts";
+import { mustAcceptRules, rulesFirst } from "./rules.ts";
+import { areApart, isSuspended } from "./safety.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
@@ -26,9 +27,10 @@ const isFull = (c: Context) => c.json({ error: "list_full" }, 409);
 /**
  * Whether person ?1 is in the list in `lists` and may open it. Everything for the people in a list
  * must use this, so that there is one rule to get right. Anyone else goes through `public-lists.ts`,
- * which shows less.
+ * which shows less. While its owner is suspended, a list is closed to everyone else in it.
  */
-export const mayOpen = `(lists.owner_id = ?1 OR (lists.audience <> 'me' AND EXISTS (
+export const mayOpen = `(lists.owner_id = ?1 OR (lists.audience <> 'me'
+	AND NOT ${areApart("?1", "lists.owner_id")} AND EXISTS (
 	SELECT 1 FROM list_people AS me
 	WHERE me.list_id = lists.id AND me.person_id = ?1 AND me.joined_at IS NOT NULL)))`;
 
@@ -96,7 +98,8 @@ lists.get("/lists", async (c) => {
 		c.env.DB.prepare(
 			`SELECT lists.id, lists.name, audience, owner.name AS owner FROM list_people
 			JOIN lists ON lists.id = list_id JOIN people AS owner ON owner.id = lists.owner_id
-			WHERE person_id = ?1 AND joined_at IS NULL AND audience <> 'me' ORDER BY lists.id`,
+			WHERE person_id = ?1 AND joined_at IS NULL AND audience <> 'me'
+				AND NOT ${areApart("?1", "lists.owner_id")} ORDER BY lists.id`,
 		).bind(personId),
 	]);
 	const inLists = await Promise.all(
@@ -142,6 +145,13 @@ lists.put("/lists/:list", bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
 		return c.json({ error: "invalid_list" }, 400);
 	}
 	const personId = c.get("personId");
+	if (
+		list.audience === "public" &&
+		(await ownList(c, id))?.audience !== "public" &&
+		(await mustAcceptRules(c))
+	) {
+		return rulesFirst(c);
+	}
 	const [saved] = await c.env.DB.batch([
 		c.env.DB.prepare(
 			`INSERT INTO lists (id, owner_id, name, audience)
@@ -180,6 +190,9 @@ lists.put("/lists/:list/shown", bodyLimit({ maxSize: 1024 }), async (c) => {
 		typeof sent === "object" && sent !== null && "shown" in sent ? sent.shown : undefined;
 	if (typeof shown !== "boolean") {
 		return c.json({ error: "invalid_answer" }, 400);
+	}
+	if (shown && (await mustAcceptRules(c))) {
+		return rulesFirst(c);
 	}
 	const { meta } = await c.env.DB.prepare(
 		`UPDATE list_people SET shown = ?3 WHERE list_id = ?1 AND person_id = ?2
@@ -261,11 +274,17 @@ lists.put("/lists/:list/people/:person", async (c) => {
 
 /**
  * Whether the phone told this person that everyone would see them in the list. Older apps promise
- * the opposite, and ask them afterwards.
+ * the opposite, and ask them afterwards. So does anyone who hasn't accepted the rules.
  */
 async function agreedToShow(c: Context<SignedIn>) {
 	const sent: unknown = await c.req.json().catch(() => undefined);
-	return typeof sent === "object" && sent !== null && "shown" in sent && sent.shown === true;
+	return (
+		typeof sent === "object" &&
+		sent !== null &&
+		"shown" in sent &&
+		sent.shown === true &&
+		!(await mustAcceptRules(c))
+	);
 }
 
 /** Says yes to being asked. */
@@ -322,7 +341,8 @@ lists.delete("/lists/:list/people/:person", async (c) => {
 });
 
 const linkedList = `FROM list_links JOIN lists ON lists.id = list_id
-	WHERE code_hash = ?1 AND expires_at > unixepoch() AND audience <> 'me'`;
+	WHERE code_hash = ?1 AND expires_at > unixepoch() AND audience <> 'me'
+		AND NOT ${isSuspended("lists.owner_id")}`;
 
 /** Who a link is from. It works before signing in, because the link itself is the proof. */
 lists.get("/invitations/:code", notTooOften, async (c) => {

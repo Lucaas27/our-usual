@@ -1,6 +1,13 @@
 import { db } from "./db";
 
-type Setting = "look" | "sign-in-offered" | "town" | "notices" | "waiting-since" | "draft";
+type Setting =
+  | "look"
+  | "sign-in-offered"
+  | "town"
+  | "notices"
+  | "waiting-since"
+  | "draft"
+  | "rules-asked";
 
 export function readSetting(name: Setting) {
   return db.getAllSync<{ value: string }>("SELECT value FROM settings WHERE name = ?", [name])[0]

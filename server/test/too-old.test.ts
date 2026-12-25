@@ -32,6 +32,9 @@ it("lets a version that is too old sign out, delete its account and write to us"
 	for (const path of ["/sign-out", "/me/delete"]) {
 		expect((await ask(path, "1.0.0", "POST")).status).toBe(401);
 	}
+	// Without a code, nobody could prove that the account is theirs to delete.
+	expect((await ask("/sign-in/code", "1.0.0", "POST")).status).toBe(200);
+	expect((await ask("/sign-in", "1.0.0", "POST")).status).toBe(426);
 	expect((await ask("/contact", "1.0.0", "POST")).status).toBe(400);
 });
 

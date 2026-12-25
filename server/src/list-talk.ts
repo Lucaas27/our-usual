@@ -1,10 +1,12 @@
 import { Hono } from "hono";
+import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { hashOf } from "./keys.ts";
 import { inList } from "./list-entries.ts";
 import { mayOpen } from "./lists.ts";
 import { problemOf, tell, wants } from "./notices.ts";
 import { isHeard, shownVisits } from "./public-lists.ts";
+import { mustAcceptRules, rulesFirst } from "./rules.ts";
 import { areApart } from "./safety.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
@@ -26,10 +28,20 @@ const isIn = `EXISTS (SELECT 1 FROM list_people WHERE list_id = ?2 AND person_id
  * everyone can then read what they say.
  */
 const entryToTalkAbout = `SELECT lists.id, entry.person_id, entry.entry_id, ?1,
-		lists.audience = 'public' ${inList}
+		lists.audience = 'public' AS public ${inList}
 		AND entry.person_id = ?3 AND entry.entry_id = ?4 AND ${isIn}
 	UNION SELECT lists.id, entry.person_id, entry.entry_id, ?1, 1 ${shownVisits}
 		AND lists.id = ?2 AND entry.person_id = ?3 AND entry.entry_id = ?4`;
+
+/** Whether what this person says here could be read by everyone, and they must accept the rules first. */
+async function needsRules(c: Context<SignedIn>, bound: Array<string>) {
+	return (
+		(await mustAcceptRules(c)) &&
+		(await c.env.DB.prepare(`SELECT 1 FROM (${entryToTalkAbout}) WHERE public = 1`)
+			.bind(...bound)
+			.first()) !== null
+	);
+}
 
 export const listTalk = new Hono<SignedIn>();
 listTalk.use(noStore);
@@ -44,6 +56,9 @@ listTalk.put(`${entryPath}/comments/:comment`, bodyLimit({ maxSize: 8 * 1024 }),
 		return c.json({ error: "invalid_comment" }, 400);
 	}
 	const bound = [c.get("personId"), list, person, entry];
+	if (await needsRules(c, bound)) {
+		return rulesFirst(c);
+	}
 	const { meta } = await c.env.DB.prepare(
 		`INSERT INTO list_comments (list_id, person_id, entry_id, author_id, public, id, words)
 		SELECT found.*, ?5, ?6 FROM (${entryToTalkAbout}) AS found
@@ -98,6 +113,9 @@ listTalk.put(`${entryPath}/reactions/:reaction`, async (c) => {
 		return c.json({ error: "invalid_reaction" }, 400);
 	}
 	const bound = [c.get("personId"), list, person, entry];
+	if (await needsRules(c, bound)) {
+		return rulesFirst(c);
+	}
 	const [found, added] = await c.env.DB.batch([
 		c.env.DB.prepare(entryToTalkAbout).bind(...bound),
 		c.env.DB.prepare(

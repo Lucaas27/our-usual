@@ -19,6 +19,7 @@ import { Photo } from "../../ui/photo";
 import { TextButton } from "../../ui/place-search";
 import { ProfileTop, useProfileHeight } from "../../ui/profile-top";
 import { PictureButton, StatusBarOverPicture, usePastPicture } from "../../ui/rim";
+import { suspensions } from "../../ui/suspension";
 import { Text } from "../../ui/text";
 import { openUpdate, useIsTooOld } from "../../version";
 
@@ -65,6 +66,7 @@ export default function ProfileScreen() {
           onFace={profile ? () => router.push("/name") : undefined}
         />
         <View style={styles.body}>
+          {profile?.suspended ? <Card {...suspensions[profile.suspended]} /> : null}
           {profile ? <NotSaved /> : null}
           {profile ? <NotShown /> : null}
           {profile ? null : (
@@ -92,14 +94,18 @@ export default function ProfileScreen() {
 
 /** Only when the account is full, or saving has stopped for days. Less than that mends itself. */
 function NotSaved() {
-  const { colours } = useTheme();
   const { stuck, full } = useStatus();
   // Settings already says what to do about that.
   const isTooOld = useIsTooOld();
   if (isTooOld || !(full || stuck)) return null;
-  const { title, words } = full ? whenFull[full] : whenStuck(stuck?.newVisits);
+  return <Card {...(full ? whenFull[full] : whenStuck(stuck?.newVisits))} />;
+}
+
+/** Something about the account that the person should know. */
+function Card({ title, words }: { title: string; words: string }) {
+  const { colours } = useTheme();
   return (
-    <View style={[styles.notSaved, { backgroundColor: colours.card }]}>
+    <View style={[styles.card, { backgroundColor: colours.card }]}>
       <Text accessibilityRole="header" weight={600} size={17}>
         {title}
       </Text>
@@ -123,7 +129,7 @@ function NotShown() {
     .filter(Boolean)
     .join(" and ");
   return (
-    <View style={[styles.notSaved, { backgroundColor: colours.card }]}>
+    <View style={[styles.card, { backgroundColor: colours.card }]}>
       <Text accessibilityRole="header" weight={600} size={17}>
         {`${what} ${count === 1 ? "needs" : "need"} a newer version of TasteDiary`}
       </Text>
@@ -257,7 +263,7 @@ function Part({
 
 const styles = StyleSheet.create({
   body: { paddingHorizontal: 20, paddingTop: 12, gap: 26 },
-  notSaved: { borderRadius: 22, padding: 18, gap: 6 },
+  card: { borderRadius: 22, padding: 18, gap: 6 },
   heading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   nobody: { width: 76, height: 76, alignItems: "center", justifyContent: "center" },
   people: { flexDirection: "row", flexWrap: "wrap", gap: 16 },

@@ -9,6 +9,7 @@ import { Button } from "../ui/button";
 import { Face } from "../ui/face";
 import { Field } from "../ui/field";
 import { PhotoWall } from "../ui/photo-wall";
+import { waitFrom } from "../ui/photos-wait";
 import { useProfilePhoto } from "../ui/profile-photo";
 import { RimWithSeat, StatusBarOverPicture } from "../ui/rim";
 import { Text } from "../ui/text";
@@ -27,6 +28,7 @@ export default function NameScreen() {
   const { busy, problem, run } = useWork();
   const askForPhoto = useProfilePhoto(run);
   const photo = profilePhotoUri();
+  const wait = photo ? waitFrom(profile?.photoWaits) : undefined;
   const close = () => (router.canGoBack() ? router.back() : router.replace("/"));
 
   return (
@@ -73,6 +75,13 @@ export default function NameScreen() {
               {photo ? "Change photo" : "Add a photo of you"}
             </Text>
           </Pressable>
+          {wait ? (
+            <Text size={15} colour={colours.muted}>
+              {wait.why === "new"
+                ? `Your account is new, so your photo shows in public lists from ${wait.day}.`
+                : "Your profile was reported, so your photo stays out of public lists until we’ve looked at it."}
+            </Text>
+          ) : null}
           {problem ? (
             <Text accessibilityRole="alert" weight={600}>
               {problem}

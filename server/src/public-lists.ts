@@ -12,7 +12,7 @@ import {
 import type { Speaker } from "./list-entries.ts";
 import { mild } from "./mild-words.ts";
 import { notTooMuchReading } from "./not-too-often.ts";
-import { areApart, isKeptAway } from "./safety.ts";
+import { areApart, isKeptAway, isWaiting, whyPhotosWait } from "./safety.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
@@ -64,6 +64,10 @@ const speakers = `SELECT talk.author_id FROM ${allTalk} AS talk
 	WHERE talk.list_id = ?2 AND ${isHeard} AND (talk.person_id, talk.entry_id) IN (
 		SELECT entry.person_id, entry.entry_id ${shownVisits} AND lists.id = ?2)`;
 
+const isPhotoWaiting = isWaiting("entry.person_id", "entry.entry_id");
+/** The photo of the person in `people`, once person ?1 may see it. */
+const face = `iif(${isWaiting("people.id")}, NULL, people.photo) AS photo`;
+
 export const publicLists = new Hono<SignedIn>();
 publicLists.use("/public/*", noStore, signedIn, notTooMuchReading);
 
@@ -86,7 +90,7 @@ const foundLists = (
 ) => `WITH found AS (
 		SELECT lists.id AS list_id, entry.person_id, entry.entry_id, entry.added_at,
 			coalesce(diary.body ->> '$.place.overtureId', lower(trim(diary.body ->> '$.place.name'))) AS place,
-			diary.body ->> '$.photos[0]' AS photo
+			iif(${isPhotoWaiting}, NULL, diary.body ->> '$.photos[0]') AS photo
 		${shownVisits} ${matching}
 	)
 	SELECT * FROM (SELECT lists.id, lists.name, lists.owner_id, owner.name AS owner,
@@ -144,7 +148,7 @@ publicLists.get("/public/people/:person", async (c) => {
 	const isTheirs = `SELECT lists.id FROM lists JOIN list_people AS who ON who.list_id = lists.id
 		WHERE ${isShown} AND who.person_id = ?2`;
 	const person = await c.env.DB.prepare(
-		`SELECT name, photo FROM people WHERE id = ?2 AND EXISTS (${isTheirs})`,
+		`SELECT name, ${face} FROM people WHERE id = ?2 AND EXISTS (${isTheirs})`,
 	)
 		.bind(me, id)
 		.first<{ name: string | null; photo: string | null }>();
@@ -196,18 +200,21 @@ publicLists.get("/public/lists/:list", async (c) => {
 		Record<string, string | number | null> & Speaker
 	>([
 		c.env.DB.prepare(
-			`SELECT lists.name AS list, lists.owner_id, people.id, people.name, people.photo, unixepoch() AS now
+			`SELECT lists.name AS list, lists.owner_id, people.id, people.name, ${face}, unixepoch() AS now
 			FROM lists JOIN list_people AS who ON who.list_id = lists.id
 			JOIN people ON people.id = who.person_id WHERE ${isShown} AND lists.id = ?2
 			ORDER BY people.id <> lists.owner_id, who.joined_at, people.id`,
 		).bind(me, id),
 		c.env.DB.prepare(
-			`SELECT diary.person_id, diary.id, entry.added_at, diary.body, ${saidAbout(`AND ${isHeard}`)}
+			`SELECT diary.person_id, diary.id, entry.added_at, diary.body,
+				${isPhotoWaiting} AS hidden,
+				iif(entry.person_id = ?1, ${whyPhotosWait("entry.person_id", "entry.entry_id")}, NULL) AS wait,
+				${saidAbout(`AND ${isHeard}`)}
 			${shownVisits} AND lists.id = ?2 AND (entry.person_id, entry.entry_id) > (?3, ?4)
 			ORDER BY entry.person_id, entry.entry_id LIMIT ${page}`,
 		).bind(me, id, afterPerson, afterId),
 		c.env.DB.prepare(
-			`SELECT id, name, photo FROM people WHERE id IN (${speakers}) AND NOT EXISTS (
+			`SELECT id, name, ${face} FROM people WHERE id IN (${speakers}) AND NOT EXISTS (
 				SELECT 1 FROM lists JOIN list_people AS who ON who.list_id = lists.id
 				WHERE ${isShown} AND lists.id = ?2 AND who.person_id = people.id)`,
 		).bind(me, id),
@@ -235,7 +242,8 @@ publicLists.get("/public/lists/:list", async (c) => {
 			id: row.id,
 			kind: "visit",
 			addedAt: row.added_at,
-			body: forOthers(String(row.body), true),
+			body: { ...forOthers(String(row.body), true), ...(row.hidden && { photos: [] }) },
+			photosWait: row.wait ? readRows(String(row.wait)) : undefined,
 			comments: mildComments(String(row.comments)),
 			reactions: readRows(String(row.reactions)),
 		})),
@@ -247,7 +255,7 @@ publicLists.get("/public/lists/:list", async (c) => {
 
 publicLists.get("/public/lists/:list/people/:person/photo", async (c) => {
 	const photo = await c.env.DB.prepare(
-		`SELECT photo FROM people WHERE id = ?3 AND (id IN (${speakers}) OR EXISTS (
+		`SELECT photo FROM people WHERE id = ?3 AND NOT ${isWaiting("people.id")} AND (id IN (${speakers}) OR EXISTS (
 			SELECT 1 FROM lists JOIN list_people AS who ON who.list_id = lists.id
 			WHERE ${isShown} AND lists.id = ?2 AND who.person_id = ?3))`,
 	)
@@ -261,6 +269,7 @@ publicLists.get("/public/lists/:list/people/:person/visits/:visit/photos/:photo"
 	const { list, person, visit, photo } = c.req.param();
 	const found = await c.env.DB.prepare(
 		`SELECT 1 ${shownVisits} AND lists.id = ?2 AND diary.person_id = ?3 AND diary.id = ?4
+			AND NOT ${isPhotoWaiting}
 			AND EXISTS (SELECT 1 FROM json_each(diary.body, '$.photos') WHERE value = ?5)`,
 	)
 		.bind(c.get("personId"), list, person, visit, photo)

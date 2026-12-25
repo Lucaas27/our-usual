@@ -13,7 +13,7 @@ Look before each new build, and a day or two after it. Apple collects crashes fr
 - **From testers:** App Store Connect, TasteDiary, TestFlight, then **Crashes** under Feedback. It can hold a tester's own words too.
 - **From everyone:** Xcode, Window, Organizer, **Crashes**, with TasteDiary and the version chosen at the top. It needs an Xcode signed in to the same Apple team. A report can take a day to show.
 
-A mistake in a screen's code no longer closes the app, so it isn't in these reports. The person sees "Something went wrong" instead.
+A mistake in a screen's code no longer closes the app, so it isn't in these reports. The person sees "Something went wrong" instead. The next time the app opens after that, or after an error that closed it, it offers to send us the details. They come by email, like any message from Contact us, and only if the person says yes. They hold the kind of error, the versions, and the names and positions of the functions it was in.
 
 ## Versions
 

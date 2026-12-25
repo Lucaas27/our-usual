@@ -10,6 +10,7 @@ import {
 } from "./account-limits.ts";
 import { fileInLists, photoKeyOf } from "./list-entries.ts";
 import { notTooManyChanges, notTooManyPhotos } from "./not-too-often.ts";
+import { mustAcceptRules } from "./rules.ts";
 import { isJpeg, noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
@@ -61,7 +62,7 @@ diary.post(
 		const before = await photosIn(c.env.DB, personId, changes);
 		const results = await c.env.DB.batch([
 			...changes.map((change) => keep(c.env.DB, personId, change)),
-			...fileInLists(c.env.DB, personId, ids),
+			...fileInLists(c.env.DB, personId, ids, !(await mustAcceptRules(c))),
 			forgetPhotos(c.env.DB, personId, ids),
 		]);
 		await noteWritten(c.env.DB, personId, results);

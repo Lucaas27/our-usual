@@ -5,7 +5,13 @@ People update when they like, so the server meets old versions for a long time. 
 ## What always works
 
 - The diary on the phone stays readable, and people can still log visits. Those wait on the phone, and go to the account after the update.
-- Signing out, deleting the account and Contact us work from any version. Never change those requests in a way that an old version doesn't know.
+- Signing out, saying no to the rules, deleting the account and Contact us work from any version. So does asking for the code that deleting starts with. Never change those requests in a way that an old version doesn't know.
+
+## Proving who someone is
+
+The app sends `Can-Prove: yes` with every request, from the first version that asks people to sign in again before deleting their account. Once a phone has said so, the server insists on that new sign-in, and no longer lets that phone add another way to sign in. It is a header and not a version number so that no version can be shut out by a wrong guess. A phone that goes back to an older version must update again to delete the account.
+
+Once every supported version sends it, make the server insist for everyone, and remove `POST /me/sign-ins`.
 
 ## Raising the oldest version
 
@@ -16,6 +22,10 @@ People update when they like, so the server meets old versions for a long time. 
 3. After the merge, `curl -i -H "App-Version: 1.24.0" https://tastediary.lucasggomees.workers.dev/places/current` with a version that is now too old must answer 426.
 
 Versions up to 1.23 don't say which they are and don't have the screen, so the server always answers them. They can't be retired this way.
+
+## Versions that can't show the rules
+
+People accept the rules of use before they do anything public, but versions from before that screen can't ask. A version that can says so in a `Can-Accept-Rules` header, and the server holds back only those (`mustAcceptRules` in `server/src/rules.ts`). So someone with an older version can still make a list public or comment there without having accepted. To close that gap, raise the oldest version to the first one with the screen. Versions up to 1.23 don't say which they are, so also take the check for the header out once nobody uses those.
 
 ## At launch
 

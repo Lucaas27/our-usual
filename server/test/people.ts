@@ -25,7 +25,13 @@ export const mail = vi.fn<(message: object) => Promise<EmailSendResult>>();
 export const testEnv = { ...env, EMAIL: { send: mail } };
 
 let calls = 0;
-export async function request(method: string, path: string, key?: string, body?: unknown) {
+export async function request(
+	method: string,
+	path: string,
+	key?: string,
+	body?: unknown,
+	more: Record<string, string> = {},
+) {
 	const context = createExecutionContext();
 	const response = await app.request(
 		path,
@@ -34,6 +40,7 @@ export async function request(method: string, path: string, key?: string, body?:
 			headers: {
 				"CF-Connecting-IP": `lists-${(calls += 1)}`,
 				...(key && { Authorization: `Bearer ${key}` }),
+				...more,
 			},
 			body: ArrayBuffer.isView(body) ? body : body === undefined ? undefined : JSON.stringify(body),
 		},
@@ -45,12 +52,14 @@ export async function request(method: string, path: string, key?: string, body?:
 	return response;
 }
 
-/** Someone who is already signed in. */
-export async function person(name: string) {
+/** Someone who is already signed in. Their account is a week old, so that their photos show. */
+export async function person(name: string, { isNew = false } = {}) {
 	const id = crypto.randomUUID();
 	const key = newKey();
 	await env.DB.batch([
-		env.DB.prepare("INSERT INTO people (id, name) VALUES (?, ?)").bind(id, name),
+		env.DB.prepare(
+			"INSERT INTO people (id, name, created_at) VALUES (?, ?, unixepoch() - ? * 86400)",
+		).bind(id, name, isNew ? 0 : 7),
 		env.DB.prepare("INSERT INTO sessions (key_hash, person_id) VALUES (?, ?)").bind(
 			await hashOf(key),
 			id,
@@ -61,6 +70,7 @@ export async function person(name: string) {
 		(await call(method, path, body)).status;
 	return {
 		id,
+		key,
 		call,
 		status,
 		read: async () => (await call("GET", "/lists")).json<Answer>(),

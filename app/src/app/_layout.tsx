@@ -5,52 +5,43 @@ import {
   Onest_700Bold,
   useFonts,
 } from "@expo-google-fonts/onest";
-import { type ErrorBoundaryProps, Stack, useRouter } from "expo-router";
+import { type ErrorBoundaryProps, Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { refreshAccount } from "../account";
 import { openDiary, startProblem } from "../db";
+import { watchForErrors } from "../last-error";
 import { useNotices } from "../notices";
 import { clearLeftoverPhotos } from "../photos";
 import { reloadPlaces, today } from "../places";
 import { startSync } from "../sync";
 import { ThemeProvider, useTheme } from "../theme";
 import { BrokenApp, BrokenScreen, CannotStart } from "../ui/broken";
-import { useOfferDraft } from "../ui/unsaved";
-import { useIsTooOld } from "../version";
+import { StartQuestions } from "../ui/start-questions";
 
 // A link straight to another screen still gets the list behind it.
 // If a screen breaks, only that screen says so. The menu stays, and so do the screens behind it.
 export const unstable_settings = { anchor: "(tabs)", screenErrorBoundary: BrokenScreen };
 
 /** For everything around the screens. */
-export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+export function ErrorBoundary(props: ErrorBoundaryProps) {
   return (
     <ThemeProvider>
-      <BrokenApp retry={retry} />
+      <BrokenApp {...props} />
     </ThemeProvider>
   );
 }
 
 void SplashScreen.preventAutoHideAsync();
+watchForErrors();
 
 function Screens() {
   const { colours, isDark } = useTheme();
   useNotices();
-  useOfferDraft();
-  const router = useRouter();
-  const isTooOld = useIsTooOld();
-  useEffect(() => {
-    if (isTooOld) router.push("/update");
-  }, [isTooOld, router]);
 
   useEffect(clearLeftoverPhotos, []);
-  useEffect(() => {
-    void refreshAccount();
-    startSync();
-  }, []);
+  useEffect(startSync, []);
 
   // Opened again on another day, the lists would still say "Today" for an earlier visit.
   useEffect(() => {
@@ -64,39 +55,44 @@ function Screens() {
   }, []);
 
   return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        statusBarStyle: isDark ? "light" : "dark",
-        contentStyle: { backgroundColor: colours.background },
-      }}
-    >
-      <Stack.Screen name="(tabs)" />
-      <Stack.Screen name="place/[id]" />
-      <Stack.Screen name="list/[id]/index" />
-      <Stack.Screen name="list/[id]/place/[key]" />
-      <Stack.Screen name="settings" />
-      <Stack.Screen name="blocked" />
-      <Stack.Screen name="contact" />
-      <Stack.Screen name="notifications" />
-      <Stack.Screen name="welcome" options={{ animation: "fade" }} />
-      <Stack.Screen
-        name="update"
-        options={{ presentation: "fullScreenModal", animation: "fade" }}
-      />
-      <Stack.Screen name="sign-in" options={{ presentation: "modal" }} />
-      <Stack.Screen name="name" options={{ presentation: "modal" }} />
-      <Stack.Screen name="search" options={{ animation: "fade" }} />
-      <Stack.Screen name="log" options={{ presentation: "modal" }} />
-      <Stack.Screen name="visit/[id]" options={{ presentation: "modal" }} />
-      <Stack.Screen name="want" options={{ presentation: "modal" }} />
-      <Stack.Screen name="public/[id]/index" />
-      <Stack.Screen name="public/[id]/place/[key]" />
-      <Stack.Screen name="person/[id]" />
-      <Stack.Screen name="share/[id]" options={{ presentation: "modal" }} />
-      <Stack.Screen name="join" />
-      <Stack.Screen name="credits" options={{ presentation: "modal" }} />
-    </Stack>
+    <>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          statusBarStyle: isDark ? "light" : "dark",
+          contentStyle: { backgroundColor: colours.background },
+        }}
+      >
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="place/[id]" />
+        <Stack.Screen name="list/[id]/index" />
+        <Stack.Screen name="list/[id]/place/[key]" />
+        <Stack.Screen name="settings" />
+        <Stack.Screen name="blocked" />
+        <Stack.Screen name="contact" />
+        <Stack.Screen name="notifications" />
+        <Stack.Screen name="welcome" options={{ animation: "fade" }} />
+        <Stack.Screen
+          name="update"
+          options={{ presentation: "fullScreenModal", animation: "fade" }}
+        />
+        <Stack.Screen name="sign-in" options={{ presentation: "modal" }} />
+        {/* Only an answer closes it, because a new account can't go on without one. */}
+        <Stack.Screen name="rules" options={{ presentation: "modal", gestureEnabled: false }} />
+        <Stack.Screen name="name" options={{ presentation: "modal" }} />
+        <Stack.Screen name="search" options={{ animation: "fade" }} />
+        <Stack.Screen name="log" options={{ presentation: "modal" }} />
+        <Stack.Screen name="visit/[id]" options={{ presentation: "modal" }} />
+        <Stack.Screen name="want" options={{ presentation: "modal" }} />
+        <Stack.Screen name="public/[id]/index" />
+        <Stack.Screen name="public/[id]/place/[key]" />
+        <Stack.Screen name="person/[id]" />
+        <Stack.Screen name="share/[id]" options={{ presentation: "modal" }} />
+        <Stack.Screen name="join" />
+        <Stack.Screen name="credits" options={{ presentation: "modal" }} />
+      </Stack>
+      <StartQuestions />
+    </>
   );
 }
 
