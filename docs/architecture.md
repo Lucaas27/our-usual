@@ -131,6 +131,7 @@ Each is called `CLOUDFLARE_API_TOKEN`, and lives in its own environment on GitHu
 | `test` | Pull requests from this repository, not from copies of it | Change the test server, and run database steps |
 | `live` | `main` only | Change both servers, and run database steps |
 | `places` | `main` only | Read and write the `places` bucket |
+| `backups` | `main` only | Read and change the databases, and read and write the `tastediary-backups` bucket |
 
 Cloudflare can limit a key to one server or one bucket, but not to one database. See `docs/adr/2026-12-25-each-deploy-has-its-own-key.md`.
 
@@ -164,11 +165,18 @@ npx cf workers deployments create --worker tastediary --strategy percentage --ve
 
 The next merge deploys `main` again, so undo the bad change there too.
 
+## Backups
+
+`.github/workflows/backup.yml` copies the live database every night to the `tastediary-backups` bucket, after checking that the copy loads. For 28 days nothing in that bucket can be changed or deleted, not even by the key that writes it. After 29 it is deleted, because the privacy policy says 30. Only someone who can change the bucket's own rules could get round that.
+
+Photos have no second copy. Losing the whole Cloudflare account would lose the copies too. See [when things go wrong](runbook.md) for how to bring data back.
+
 ## When something fails
 
 | What | How Lucas hears of it |
 |---|---|
 | The live server, its database or its files don't answer | GitHub asks `/health` about every ten minutes, though it can run late, and opens an issue for Lucas. The issue closes itself when the server answers again. See `.github/workflows/live-server.yml`. |
+| The nightly copy of the database | GitHub opens an issue, which closes itself after the next good copy. |
 | The server answers, but with errors | Cloudflare counts the error lines our own code logs, and emails when there are 5 in 15 minutes. This is a monitor in Cloudflare's dashboard, under Observability, Alerts. |
 
 Neither keeps anything new about people. GitHub only sees whether `/health` answers. `/health` also says which version is running.
