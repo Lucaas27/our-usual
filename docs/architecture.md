@@ -34,6 +34,7 @@ Each is its own npm project, and so is `release/`, which works out the app's ver
 ## When something breaks
 
 - **A screen that can't be drawn** says so in its own place, with a way to try again. The menu and the other screens stay. The root layout sets this for every screen, in `app/src/app/_layout.tsx`.
+- **The next start** offers to send us what went wrong, through the form in Settings. `app/src/last-error.ts` keeps only the kind of error, the versions and where in the code it was. It never keeps the error's own words, which could name a place or a person. Nothing is sent without a yes.
 - **A diary that can't be opened** is left exactly as it is, and never deleted or made again. `app/src/db.ts` keeps the reason, and the app shows only a page to try again or write to us.
 - **The copy of UK places** is thrown away and made again if it can't be opened.
 - **A saved account that doesn't look like one** counts as signed out.

@@ -12,6 +12,7 @@ import { AppState } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { refreshAccount } from "../account";
 import { openDiary, startProblem } from "../db";
+import { watchForErrors } from "../last-error";
 import { useNotices } from "../notices";
 import { clearLeftoverPhotos } from "../photos";
 import { reloadPlaces, today } from "../places";
@@ -20,7 +21,7 @@ import { startSync } from "../sync";
 import { ThemeProvider, useTheme } from "../theme";
 import { useSuspensionAlert } from "../ui/suspension";
 import { BrokenApp, BrokenScreen, CannotStart } from "../ui/broken";
-import { useOfferDraft } from "../ui/unsaved";
+import { useStartQuestion } from "../ui/unsaved";
 import { useIsTooOld } from "../version";
 
 // A link straight to another screen still gets the list behind it.
@@ -28,21 +29,22 @@ import { useIsTooOld } from "../version";
 export const unstable_settings = { anchor: "(tabs)", screenErrorBoundary: BrokenScreen };
 
 /** For everything around the screens. */
-export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+export function ErrorBoundary(props: ErrorBoundaryProps) {
   return (
     <ThemeProvider>
-      <BrokenApp retry={retry} />
+      <BrokenApp {...props} />
     </ThemeProvider>
   );
 }
 
 void SplashScreen.preventAutoHideAsync();
+watchForErrors();
 
 function Screens() {
   const { colours, isDark } = useTheme();
   useNotices();
   useSuspensionAlert();
-  useOfferDraft();
+  useStartQuestion();
   const router = useRouter();
   const isTooOld = useIsTooOld();
   useEffect(() => {
