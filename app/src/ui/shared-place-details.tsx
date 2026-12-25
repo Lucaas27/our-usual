@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { Plus } from "lucide-react-native";
-import { type ComponentRef, useRef, useState } from "react";
+import { type ComponentRef, useEffect, useRef, useState } from "react";
 import {
   FlatList,
   KeyboardAvoidingView,
@@ -51,6 +51,7 @@ export function SharedPlaceDetails({
   onRetry,
   onTakenOut,
   startsOpen = false,
+  startsAt,
 }: {
   group: Group;
   place: SharedPlace;
@@ -59,6 +60,8 @@ export function SharedPlaceDetails({
   onTakenOut?: () => void;
   /** Whether the comments show at once, for someone who came for them. */
   startsOpen?: boolean;
+  /** The visit that a notification is about, by `entryKey`. It opens there, ready to answer. */
+  startsAt?: string;
 }) {
   const { colours } = useTheme();
   const router = useRouter();
@@ -68,10 +71,23 @@ export function SharedPlaceDetails({
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const list = useRef<FlatList<SharedEntry>>(null);
   // Which visit the words at the bottom are about, once someone has chosen or begun to type.
-  const [chosen, setChosen] = useState<string>();
   const entries = entriesOf(place);
+  const startIndex = entries.findIndex((entry) => entryKey(entry) === startsAt);
+  const [chosen, setChosen] = useState(startIndex < 0 ? undefined : startsAt);
   // Whose comments are showing.
-  const [open, setOpen] = useState(() => (startsOpen ? entries.map(entryKey) : []));
+  const [open, setOpen] = useState(() =>
+    startsOpen ? entries.map(entryKey) : startIndex < 0 ? [] : [entryKey(entries[startIndex]!)],
+  );
+  const [start] = useState(startIndex);
+  useEffect(() => {
+    if (start < 0) return;
+    // Once the visits have been given their room.
+    const timer = setTimeout(
+      () => list.current?.scrollToIndex({ index: start, viewPosition: 1 }),
+      400,
+    );
+    return () => clearTimeout(timer);
+  }, [start]);
   const usual = entries.find(({ personId }) => personId !== group.me) ?? entries[0]!;
   const target = chosen ? entries.find((entry) => entryKey(entry) === chosen) : usual;
   const { mine, other } = cupsOf(place, group.me);

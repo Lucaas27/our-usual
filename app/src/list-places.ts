@@ -97,9 +97,14 @@ function placeFrom(entries: SharedEntry[]): SharedPlace {
   };
 }
 
-/** Finds a place by any way its people wrote it, so its address works after one of them leaves. */
+/**
+ * Finds a place by any way its people wrote it, so its address works after one of them leaves. A
+ * notification knows only one visit, so that finds its place too.
+ */
 export const findPlace = (places: SharedPlace[], key: string) =>
-  places.find((place) => entriesOf(place).some((entry) => wantKey(entry.place) === key));
+  places.find((place) =>
+    entriesOf(place).some((entry) => wantKey(entry.place) === key || entryKey(entry) === key),
+  );
 
 export const entriesOf = ({ visits, wants }: SharedPlace): SharedEntry[] => [...visits, ...wants];
 

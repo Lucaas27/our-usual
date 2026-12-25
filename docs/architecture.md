@@ -89,7 +89,7 @@ Blocking, reporting and the softer words are in `server/src/safety.ts` and `serv
 
 ## Notifications
 
-The phone sends Apple's address for it, and which kinds it wants, to `/me/device` (`server/src/notices.ts`). The address belongs to the phone's sign-in, so signing out removes it. After an invitation, comment or reaction is saved, the server hands Apple a short notice for each phone that wants it. It names the person and the list, never what was said.
+Settings has a switch for each kind (`app/src/notices.ts`), and the iPhone asks for permission at the first one. The phone sends Apple's address for it, and which kinds it wants, to `/me/device` (`server/src/notices.ts`), again at each start because Apple can change the address. The address belongs to the phone's sign-in, so signing out removes it. After an invitation, comment or reaction is saved, the server hands Apple a short notice for each phone that wants it. It names the person and the list, never what was said.
 
 - Someone hears about a comment on their own visit, or on one they commented on before. The rules in "Lists" decide whether they may see it, and only then are they told.
 - Sending happens after the answer to the phone, and a problem there never undoes what was saved. Nothing is tried again.

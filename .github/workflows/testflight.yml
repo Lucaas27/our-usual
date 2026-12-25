@@ -97,7 +97,9 @@ jobs:
             COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$RUNNER_TEMP/compiled"
       - name: Mark what the app may use
         # The real signing copies this list, such as Sign in with Apple, from the app. It holds no key.
+        # Expo asks for Apple's test service for notifications, which can't reach a TestFlight app.
         run: |
+          /usr/libexec/PlistBuddy -c "Set :aps-environment production" ios/TasteDiary/TasteDiary.entitlements
           codesign --force --sign - --entitlements ios/TasteDiary/TasteDiary.entitlements \
             "$RUNNER_TEMP/TasteDiary.xcarchive/Products/Applications/TasteDiary.app"
       - name: Check that it uses the live server
@@ -182,6 +184,7 @@ jobs:
           codesign -d --entitlements - --xml "$app" 2> /dev/null > "$RUNNER_TEMP/entitlements.plist"
           grep "LT44KP8XJX.com.tastediary.app" "$RUNNER_TEMP/entitlements.plist" > /dev/null
           grep "com.apple.developer.applesignin" "$RUNNER_TEMP/entitlements.plist" > /dev/null
+          test "$(/usr/libexec/PlistBuddy -c "Print :aps-environment" "$RUNNER_TEMP/entitlements.plist")" = production
       - name: Send to TestFlight
         env:
           KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
