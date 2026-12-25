@@ -17,6 +17,11 @@ export type Profile = {
   suspended?: "suspended" | "banned" | null;
   /** Why the photo doesn't show in public lists yet. */
   photoWaits?: PhotosWait | null;
+  /**
+   * The rules this person still has to accept, and whether they are making their account now. Null
+   * once they have, and missing from an answer kept by an older app.
+   */
+  rules?: { version: string; isNew: boolean } | null;
 };
 /** Until when, in whole seconds since 1970, or until we have looked at a report. */
 export type PhotosWait = { why: "new"; until: number } | { why: "reported" };
@@ -105,6 +110,9 @@ export const whenAccountDeleted = (listener: (personId: string) => void) => {
   onDeleted = listener;
 };
 
+/** From the last sign-in, for someone who then refuses the rules. Never kept on the phone. */
+let freshAppleCode: string | undefined;
+
 /**
  * Signs in or makes an account. Gives nothing if the person changed their mind. `mayOpen` can still
  * say no, once it's known whose account it is.
@@ -112,7 +120,8 @@ export const whenAccountDeleted = (listener: (personId: string) => void) => {
 export async function signIn(provider: Provider, mayOpen?: (personId: string) => Promise<boolean>) {
   const proof = await askFor(provider, await newCode());
   if (!proof) return undefined;
-  const { name, token } = proof;
+  const { name, token, appleCode } = proof;
+  freshAppleCode = appleCode;
   const next = (await call("POST", "/sign-in", { provider, token })) as Account;
   if (mayOpen && !(await mayOpen(next.profile.id))) {
     void send("POST", "/sign-out", undefined, next.key).catch((error: unknown) =>
@@ -126,6 +135,23 @@ export async function signIn(provider: Provider, mayOpen?: (personId: string) =>
 }
 
 export const saveName = (name: string) => update("PATCH", "/me", { name });
+
+/** Accepts the rules, and says that this person is 13 or over. */
+export const acceptRules = (version: string) => update("POST", "/me/rules", { version });
+
+/**
+ * Someone who is making an account says no. The server deletes what it has of them, and the diary
+ * stays on this phone. They are signed out even if the server can't be reached.
+ */
+export async function refuseRules() {
+  try {
+    await call("POST", "/me/refuse-rules", { appleCode: freshAppleCode });
+  } catch (error) {
+    console.error(error);
+    return signOut();
+  }
+  await forgetAccount();
+}
 
 export async function savePhoto(original: string) {
   const small = await preparePhoto(original, 512);
@@ -194,14 +220,16 @@ export async function forgetAccount() {
   await left;
 }
 
-/** Picks up what changed on another phone. Without signal, what's here stays. */
+/** Picks up what changed on another phone, and says whether it could. Without signal, what's here stays. */
 export async function refreshAccount() {
-  if (!account) return;
+  if (!account) return false;
   try {
     await update("GET", "/me");
     await fetchPhoto();
+    return true;
   } catch (error) {
     if (!(error instanceof AccountProblem)) console.error(error);
+    return false;
   }
 }
 
@@ -281,6 +309,8 @@ const words: Record<string, string> = {
   no_list: "You can’t open this list. It was deleted or made private, or you’re no longer in it.",
   no_invitation: "This invitation doesn’t work any more. Ask for a new one.",
   no_entry: "This isn’t in the list any more.",
+  rules_first: "Accept the rules to do this in public, then try again.",
+  rules_changed: "The rules have just changed. Read them again, then accept them.",
   no_comment: "This comment isn’t there any more.",
 };
 
@@ -331,6 +361,8 @@ export async function send(method: string, path: string, body?: object, key = ac
         ...saysVersion(),
         // From then on, the server insists on it before it deletes the account.
         "Can-Prove": "yes",
+        // Older versions don't say this, so the server lets them do without. See docs/old-versions.md.
+        "Can-Accept-Rules": "yes",
         ...(key && { Authorization: `Bearer ${key}` }),
         ...(body && { "Content-Type": bytes ? "image/jpeg" : "application/json" }),
       },

@@ -15,6 +15,7 @@ import { openDiary, startProblem } from "../db";
 import { useNotices } from "../notices";
 import { clearLeftoverPhotos } from "../photos";
 import { reloadPlaces, today } from "../places";
+import { asksForRules } from "../rules";
 import { startSync } from "../sync";
 import { ThemeProvider, useTheme } from "../theme";
 import { useSuspensionAlert } from "../ui/suspension";
@@ -49,10 +50,12 @@ function Screens() {
   }, [isTooOld, router]);
 
   useEffect(clearLeftoverPhotos, []);
+  useEffect(startSync, []);
   useEffect(() => {
-    void refreshAccount();
-    startSync();
-  }, []);
+    void refreshAccount().then((isFresh) => {
+      if (isFresh && asksForRules()) router.push("/rules");
+    });
+  }, [router]);
 
   // Opened again on another day, the lists would still say "Today" for an earlier visit.
   useEffect(() => {
@@ -87,6 +90,8 @@ function Screens() {
         options={{ presentation: "fullScreenModal", animation: "fade" }}
       />
       <Stack.Screen name="sign-in" options={{ presentation: "modal" }} />
+      {/* Only an answer closes it, because a new account can't go on without one. */}
+      <Stack.Screen name="rules" options={{ presentation: "modal", gestureEnabled: false }} />
       <Stack.Screen name="name" options={{ presentation: "modal" }} />
       <Stack.Screen name="search" options={{ animation: "fade" }} />
       <Stack.Screen name="log" options={{ presentation: "modal" }} />

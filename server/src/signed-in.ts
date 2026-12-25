@@ -19,10 +19,11 @@ export const noStore: MiddlewareHandler = async (c, next) => {
 
 /**
  * What someone suspended can still change: their own diary, which nobody else sees meanwhile, how
- * they sign in and where, and whether they stay. Anything new is closed to them until it is added
- * here.
+ * they sign in and where, their answer to the rules, and whether they stay. Anything new is closed
+ * to them until it is added here.
  */
-const staysOpen = /^\/(?:sign-out(?:\/others)?|me\/(?:delete|sign-ins|device)|diary\/.+)$/;
+const staysOpen =
+	/^\/(?:sign-out(?:\/others)?|me\/(?:delete|sign-ins|device|rules|refuse-rules)|diary\/.+)$/;
 
 /**
  * Whether this version of the app can ask someone to sign in again. Older ones don't say so, and must

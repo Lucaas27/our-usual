@@ -8,6 +8,7 @@ import type { Identity, Provider } from "./identity.ts";
 import { hashOf, newKey } from "./keys.ts";
 import { readRows } from "./list-entries.ts";
 import { notTooManyCodes, notTooOften } from "./not-too-often.ts";
+import { rulesVersion } from "./rules-page.ts";
 import { whyPhotosWait } from "./safety.ts";
 import { canProve, isJpeg, noStore, sessionLasts, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
@@ -90,6 +91,61 @@ accounts.patch("/me", signedIn, smallBody, async (c) => {
 	return c.json(await profileOf(c.env.DB, c.get("personId")));
 });
 
+/** Someone accepts the rules, and says that they are 13 or over. They name the ones they saw. */
+accounts.post("/me/rules", signedIn, smallBody, async (c) => {
+	const { version } = await bodyOf(c);
+	if (version !== rulesVersion) {
+		return c.json({ error: "rules_changed" }, 409);
+	}
+	await c.env.DB.prepare(
+		`UPDATE people SET rules_version = ?2, rules_accepted_at = unixepoch()
+		WHERE id = ?1 AND rules_version IS NOT ?2`,
+	)
+		.bind(c.get("personId"), version)
+		.run();
+	return c.json(await profileOf(c.env.DB, c.get("personId")));
+});
+
+/**
+ * Whether the account in `people` was made but never used. A list counts as use too, because
+ * deleting its owner would take it from everyone in it.
+ */
+const isNew = `(people.name IS NULL
+	AND NOT EXISTS (SELECT 1 FROM diary WHERE diary.person_id = people.id)
+	AND NOT EXISTS (SELECT 1 FROM list_people WHERE list_people.person_id = people.id))`;
+
+/**
+ * Someone new says no to the rules, perhaps because they are under 13, so nothing about them stays.
+ * Only a ban outlives it, as it does when someone deletes their account. An account in use is never deleted here. `/me/delete` is for those.
+ */
+accounts.post("/me/refuse-rules", signedIn, smallBody, async (c) => {
+	const personId = c.get("personId");
+	const { appleCode } = await bodyOf(c);
+	const subject = await appleSubjectOf(c.env.DB, personId);
+	// It writes nothing to `deleted_sessions`: whatever is on their phones was never in this account.
+	const steps = await c.env.DB.batch([
+		...(await keepOut(c.env, personId, isNew)),
+		c.env.DB.prepare(`DELETE FROM people WHERE id = ? AND ${isNew} RETURNING 1`).bind(personId),
+	]);
+	if (!steps.at(-1)?.results.length) {
+		return c.json({ error: "account_in_use" }, 409);
+	}
+	if (subject && typeof appleCode === "string") {
+		await disconnectApple(c.env, subject, appleCode).catch((error: unknown) =>
+			console.error(String(error)),
+		);
+	}
+	// They may have added a photo of themselves.
+	await deleteFiles(c.env.PHOTOS, personId).catch((error: unknown) => console.error(error));
+	return c.body(null, 204);
+});
+
+const appleSubjectOf = (db: D1Database, personId: string) =>
+	db
+		.prepare("SELECT subject FROM sign_ins WHERE person_id = ? AND provider = 'apple'")
+		.bind(personId)
+		.first<string>("subject");
+
 /** Deletes the account and everything in it, for good. */
 accounts.post("/me/delete", signedIn, smallBody, async (c) => {
 	const personId = c.get("personId");
@@ -103,11 +159,7 @@ accounts.post("/me/delete", signedIn, smallBody, async (c) => {
 		}
 	}
 	const { appleCode } = await bodyOf(c);
-	const subject = await c.env.DB.prepare(
-		"SELECT subject FROM sign_ins WHERE person_id = ? AND provider = 'apple'",
-	)
-		.bind(personId)
-		.first<string>("subject");
+	const subject = await appleSubjectOf(c.env.DB, personId);
 	if (subject && typeof appleCode === "string") {
 		// Apple says that the account must be deleted even when this doesn't work.
 		await disconnectApple(c.env, subject, appleCode).catch((error: unknown) =>
@@ -225,15 +277,16 @@ async function photoOf(db: D1Database, personId: string) {
 }
 
 async function profileOf(db: D1Database, personId: string) {
-	const [people, signIns] = await db.batch<Record<string, string | null>>([
+	const [people, signIns] = await db.batch<Record<string, string | number | null>>([
 		db
 			.prepare(
-				`SELECT id, name, photo, ${whyPhotosWait("people.id")} AS wait,
+				`SELECT name, photo, ${whyPhotosWait("people.id")} AS wait,
 					(SELECT iif(for_good, 'banned', 'suspended') FROM suspensions
-						WHERE person_id = people.id) AS suspended
-				FROM people WHERE id = ?`,
+						WHERE person_id = people.id) AS suspended,
+					rules_version IS ?2 AS accepted, ${isNew} AS isNew
+				FROM people WHERE id = ?1`,
 			)
-			.bind(personId),
+			.bind(personId, rulesVersion),
 		db
 			.prepare("SELECT provider FROM sign_ins WHERE person_id = ? ORDER BY provider")
 			.bind(personId),
@@ -243,12 +296,14 @@ async function profileOf(db: D1Database, personId: string) {
 		id: personId,
 		name: person?.name ?? null,
 		// Changes with the photo, so a phone knows when to fetch it again.
-		photo: person?.photo ? await hashOf(person.photo) : null,
+		photo: typeof person?.photo === "string" ? await hashOf(person.photo) : null,
 		// Why it doesn't show in public lists yet.
-		photoWaits: person?.photo && person.wait ? readRows(person.wait) : null,
+		photoWaits: person?.photo && typeof person.wait === "string" ? readRows(person.wait) : null,
 		// Whether we stopped them from sharing, and if it is for good.
 		suspended: person?.suspended ?? null,
 		signIns: signIns?.results.map(({ provider }) => provider) ?? [],
+		// The rules they still have to accept. A new account can't be used until they do.
+		rules: person?.accepted ? null : { version: rulesVersion, isNew: person?.isNew === 1 },
 	};
 }
 
@@ -288,7 +343,13 @@ async function identityFrom(c: Context<SignedIn>) {
 }
 
 /** What a phone may send. Anything could be in it until it is checked. */
-type Body = { provider?: unknown; token?: unknown; name?: unknown; appleCode?: unknown };
+type Body = {
+	provider?: unknown;
+	token?: unknown;
+	name?: unknown;
+	appleCode?: unknown;
+	version?: unknown;
+};
 
 async function bodyOf(c: Context<SignedIn>): Promise<Body> {
 	const body: unknown = await c.req.json().catch(() => undefined);

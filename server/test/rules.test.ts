@@ -1,0 +1,217 @@
+import { env } from "cloudflare:workers";
+import { expect, it } from "vite-plus/test";
+import { rulesVersion } from "../src/rules-page.ts";
+import { join, person, request } from "./people.ts";
+import type { Person } from "./people.ts";
+
+type Profile = { rules: { version: string; isNew: boolean } | null };
+type Shown = { entries: Array<{ id: string; body: { score: number } }> };
+
+/** What an app that can show the rules asks. The one in `people.ts` is from before there were any. */
+const ask = (who: Person, method: string, path: string, body?: unknown) =>
+	request(method, path, who.key, body, { "Can-Accept-Rules": "yes" });
+const status = async (...asked: Parameters<typeof ask>) => (await ask(...asked)).status;
+const refusal = async (...asked: Parameters<typeof ask>) => {
+	const response = await ask(...asked);
+	return [response.status, await response.json()];
+};
+const rulesFirst = [403, { error: "rules_first" }];
+const accept = (who: Person, version: unknown = rulesVersion) =>
+	ask(who, "POST", "/me/rules", { version });
+const kept = (who: Person) =>
+	env.DB.prepare("SELECT rules_version, rules_accepted_at FROM people WHERE id = ?")
+		.bind(who.id)
+		.first<{ rules_version: string | null; rules_accepted_at: number | null }>();
+const rulesFor = async (who: Person) =>
+	(await (await ask(who, "GET", "/me")).json<Profile>()).rules;
+
+const visit = (id: string, lists: Array<string>, changedAt = 1, score = 8) => ({
+	id,
+	kind: "visit",
+	changedAt,
+	body: {
+		place: { name: "Corner", kind: "Coffee", overtureId: id },
+		visitedOn: "2026-12-20",
+		score,
+		dishes: [],
+		photos: [],
+		people: [],
+		lists,
+	},
+});
+const send = (who: Person, ...changes: Array<unknown>) =>
+	status(who, "POST", "/diary/changes", { changes });
+const inside = async (who: Person, list: string) =>
+	(await (await ask(who, "GET", `/lists/${list}/entries`)).json<Shown>()).entries;
+const outside = async (who: Person, list: string) =>
+	(await (await ask(who, "GET", `/public/lists/${list}`)).json<Shown>()).entries;
+
+it("shows the rules to anyone, and runs nothing", async () => {
+	const response = await request("GET", "/rules");
+	const html = await response.text();
+	expect(response.status).toBe(200);
+	expect(response.headers.get("Content-Type")).toMatch(/^text\/html/);
+	expect(html).toContain("<h1>Rules for using TasteDiary</h1>");
+	expect(html).toContain("Last changed on 25 December 2026");
+	expect(html).toContain("within three days");
+	expect(html).toContain("mailto:tastediary@lucasgomes.dev");
+	const nonce = /<style nonce="([\w-]{43})">/.exec(html)?.[1];
+	expect(response.headers.get("Content-Security-Policy")).toBe(
+		`default-src 'none'; style-src 'nonce-${nonce}'; ` +
+			"base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+	);
+	expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+	expect(html).not.toMatch(/<script|<link|\ssrc=/);
+});
+
+it("keeps when someone accepted, and which version, and nothing else", async () => {
+	const alex = await person("Alex");
+	expect(await kept(alex)).toEqual({ rules_version: null, rules_accepted_at: null });
+	expect(await rulesFor(alex)).toEqual({ version: rulesVersion, isNew: false });
+	const answer = await accept(alex);
+	expect(answer.status).toBe(200);
+	expect(await answer.json()).toMatchObject({ id: alex.id, name: "Alex", rules: null });
+	const { rules_version, rules_accepted_at } = (await kept(alex)) ?? {};
+	expect(rules_version).toBe(rulesVersion);
+	expect(Math.abs((rules_accepted_at ?? 0) - Date.now() / 1000)).toBeLessThan(60);
+
+	// A second try doesn't change when it was.
+	await env.DB.prepare("UPDATE people SET rules_accepted_at = 5 WHERE id = ?").bind(alex.id).run();
+	expect((await accept(alex)).status).toBe(200);
+	expect((await kept(alex))?.rules_accepted_at).toBe(5);
+});
+
+it("takes only the rules as they are now, and asks again once they change", async () => {
+	const alex = await person("Alex");
+	for (const version of ["2020-01-01", undefined, 7]) {
+		const answer = await ask(alex, "POST", "/me/rules", { version });
+		expect([answer.status, await answer.json()]).toEqual([409, { error: "rules_changed" }]);
+	}
+	expect((await kept(alex))?.rules_version).toBeNull();
+	expect((await request("POST", "/me/rules", undefined, { version: rulesVersion })).status).toBe(
+		401,
+	);
+
+	await env.DB.prepare("UPDATE people SET rules_version = '2020-01-01' WHERE id = ?")
+		.bind(alex.id)
+		.run();
+	expect(await rulesFor(alex)).toEqual({ version: rulesVersion, isNew: false });
+	const path = `/lists/${crypto.randomUUID()}`;
+	expect(await refusal(alex, "PUT", path, { name: "Us", audience: "public" })).toEqual(rulesFirst);
+});
+
+it("knows a new account from an older one that never chose a name", async () => {
+	const alex = await person("Alex");
+	await env.DB.prepare("UPDATE people SET name = NULL WHERE id = ?").bind(alex.id).run();
+	expect((await rulesFor(alex))?.isNew).toBe(true);
+	expect(await send(alex, visit("a", []))).toBe(204);
+	expect((await rulesFor(alex))?.isNew).toBe(false);
+});
+
+it("lets nobody make a list public before they accept", async () => {
+	const alex = await person("Alex");
+	const path = `/lists/${crypto.randomUUID()}`;
+	const save = (audience: string, name = "Us") => [alex, "PUT", path, { name, audience }] as const;
+	expect(await refusal(...save("public"))).toEqual(rulesFirst);
+	expect((await alex.read()).lists).toEqual([]);
+	expect(await status(...save("people"))).toBe(204);
+	expect(await refusal(...save("public"))).toEqual(rulesFirst);
+	expect((await alex.read()).lists).toMatchObject([{ audience: "people" }]);
+	await accept(alex);
+	expect(await status(...save("public"))).toBe(204);
+});
+
+it("leaves a list that was public already to its owner", async () => {
+	const alex = await person("Alex");
+	const path = `/lists/${await alex.make("Us", "public")}`;
+	expect(await status(alex, "PUT", path, { name: "Ours", audience: "public" })).toBe(204);
+	expect(await status(alex, "PUT", path, { name: "Ours", audience: "me" })).toBe(204);
+});
+
+it("lets nobody comment or react in public before they accept, in the list or not", async () => {
+	const [alex, sam, eve] = [await person("Alex"), await person("Sam"), await person("Eve")];
+	const list = await alex.make("Us", "public");
+	await join(sam, await alex.link(list));
+	await alex.status("POST", "/diary/changes", { changes: [visit("a", [list])] });
+	const entry = `/lists/${list}/people/${alex.id}/entries/a`;
+	for (const who of [sam, eve]) {
+		const comment = `${entry}/comments/${crypto.randomUUID()}`;
+		expect(await refusal(who, "PUT", comment, { words: "Hi" })).toEqual(rulesFirst);
+		expect(await refusal(who, "PUT", `${entry}/reactions/yum`)).toEqual(rulesFirst);
+		await accept(who);
+		expect(await status(who, "PUT", comment, { words: "Hi" })).toBe(204);
+		expect(await status(who, "PUT", `${entry}/reactions/yum`)).toBe(204);
+	}
+	// Someone who was blocked isn't told that the list is there.
+	const mina = await person("Mina");
+	await alex.status("PUT", `/blocks/${mina.id}`);
+	expect(await status(mina, "PUT", `${entry}/reactions/yum`)).toBe(404);
+});
+
+it("lets people take back what they said without accepting", async () => {
+	const [alex, eve] = [await person("Alex"), await person("Eve")];
+	const list = await alex.make("Us", "public");
+	await alex.status("POST", "/diary/changes", { changes: [visit("a", [list])] });
+	const entry = `/lists/${list}/people/${alex.id}/entries/a`;
+	await eve.status("PUT", `${entry}/reactions/yum`);
+	await eve.status("PUT", `${entry}/comments/said-${eve.id}`, { words: "Hi" });
+	expect(await status(eve, "DELETE", `${entry}/reactions/yum`)).toBe(204);
+	expect(await status(eve, "DELETE", `/lists/${list}/comments/said-${eve.id}`)).toBe(204);
+});
+
+it("keeps the diary and private lists whole for someone who says no", async () => {
+	const [alex, sam] = [await person("Alex"), await person("Sam")];
+	const [open, ours] = [await alex.make("Open", "public"), await alex.make("Ours")];
+	await join(sam, await alex.link(ours));
+	expect(await send(alex, visit("a", [open, ours]))).toBe(204);
+	expect(await inside(alex, open)).toEqual([]);
+	expect(await inside(sam, ours)).toMatchObject([{ id: "a" }]);
+	const { changes } = await (
+		await ask(alex, "GET", "/diary/changes?since=0")
+	).json<{ changes: Array<unknown> }>();
+	expect(changes).toMatchObject([{ id: "a", body: { lists: [open, ours] } }]);
+	const entry = `/lists/${ours}/people/${alex.id}/entries/a`;
+	expect(await status(sam, "PUT", `${entry}/reactions/yum`)).toBe(204);
+
+	await accept(alex);
+	expect(await send(alex, visit("a", [open, ours], 2))).toBe(204);
+	expect(await outside(sam, open)).toMatchObject([{ id: "a" }]);
+});
+
+it("still lets someone change or take out what they had in a public list", async () => {
+	const alex = await person("Alex");
+	const list = await alex.make("Us", "public");
+	await alex.status("POST", "/diary/changes", { changes: [visit("a", [list])] });
+	expect(await send(alex, visit("a", [list], 2, 3))).toBe(204);
+	expect(await inside(alex, list)).toMatchObject([{ id: "a", body: { score: 3 } }]);
+	expect(await send(alex, visit("a", [], 3))).toBe(204);
+	expect(await inside(alex, list)).toEqual([]);
+});
+
+it("shows nobody's visits in someone else's public list before they accept", async () => {
+	const [alex, sam] = [await person("Alex"), await person("Sam")];
+	const list = await alex.make("Us", "public");
+	const shownTo = async () =>
+		(await (await ask(sam, "GET", "/lists")).json<{ lists: Array<{ shown: boolean | null }> }>())
+			.lists[0]?.shown;
+	const link = `/invitations/${await alex.link(list)}/join`;
+	expect(await status(sam, "POST", link, { shown: true })).toBe(200);
+	expect(await shownTo()).toBeNull();
+	const shown = `/lists/${list}/shown`;
+	expect(await refusal(sam, "PUT", shown, { shown: true })).toEqual(rulesFirst);
+	expect(await status(sam, "PUT", shown, { shown: false })).toBe(204);
+	await accept(sam);
+	expect(await status(sam, "PUT", shown, { shown: true })).toBe(204);
+	expect(await shownTo()).toBe(true);
+});
+
+it("changes nothing for versions of the app that can't show the rules", async () => {
+	const [alex, eve] = [await person("Alex"), await person("Eve")];
+	const list = await alex.make("Us", "public");
+	const changes = [visit("a", [list])];
+	expect(await alex.status("POST", "/diary/changes", { changes })).toBe(204);
+	const entry = `/lists/${list}/people/${alex.id}/entries/a`;
+	expect(await eve.status("PUT", `${entry}/reactions/yum`)).toBe(204);
+	expect(await eve.status("PUT", `${entry}/comments/old-${eve.id}`, { words: "Hi" })).toBe(204);
+	expect(await outside(eve, list)).toMatchObject([{ id: "a" }]);
+});

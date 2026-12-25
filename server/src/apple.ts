@@ -4,7 +4,8 @@ const apple = "https://appleid.apple.com";
 
 /**
  * Takes our app off someone's Apple account, which Apple asks for when an account is deleted. The
- * phone gets the code by asking them once more, and it works once, for five minutes.
+ * phone gets the code by asking them once more, or from a sign-in a moment ago. It works once, for
+ * five minutes.
  */
 export async function disconnectApple(env: Cloudflare.Env, subject: string, code: string) {
 	const secret = await new SignJWT()

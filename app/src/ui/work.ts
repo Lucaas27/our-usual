@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { AccountProblem } from "../account";
+import { router } from "expo-router";
+import { AccountProblem, readAccount, refreshAccount } from "../account";
 
 /** What went wrong, in words for the person. */
 export function wordsFor(error: unknown) {
@@ -22,6 +23,11 @@ export function useWork() {
       await work();
     } catch (error) {
       setProblem(wordsFor(error));
+      if (error instanceof AccountProblem && error.reason === "rules_first") {
+        // They may have changed since this phone last heard.
+        await refreshAccount();
+        if (readAccount()?.profile.rules) router.push("/rules");
+      }
     } finally {
       running.current = false;
       setBusy(false);

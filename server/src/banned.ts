@@ -37,9 +37,10 @@ export async function isBanned(env: Cloudflare.Env, identity: Identity) {
 
 /**
  * Steps that keep someone's sign-ins out, if they are banned. Run them together with deleting the
- * account, and before it. For anyone else they keep nothing.
+ * account, and before it. For anyone else they keep nothing, nor when `onlyIf` doesn't hold for their
+ * row in `people`.
  */
-export async function keepOut(env: Cloudflare.Env, personId: string) {
+export async function keepOut(env: Cloudflare.Env, personId: string, onlyIf = "1") {
 	const { results } = await env.DB.prepare(
 		`SELECT provider, subject FROM sign_ins WHERE person_id = ?1 AND EXISTS (
 			SELECT 1 FROM suspensions WHERE person_id = ?1 AND for_good = 1)`,
@@ -56,8 +57,8 @@ export async function keepOut(env: Cloudflare.Env, personId: string) {
 	return Promise.all(
 		results.map(async (identity) =>
 			env.DB.prepare(
-				`INSERT INTO banned_sign_ins (hash) SELECT ?1 WHERE EXISTS (
-					SELECT 1 FROM suspensions WHERE person_id = ?2 AND for_good = 1)
+				`INSERT INTO banned_sign_ins (hash) SELECT ?1 FROM people WHERE id = ?2 AND ${onlyIf}
+					AND EXISTS (SELECT 1 FROM suspensions WHERE person_id = ?2 AND for_good = 1)
 				ON CONFLICT DO NOTHING`,
 			).bind(await scramble(key, identity), personId),
 		),

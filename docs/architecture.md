@@ -102,6 +102,10 @@ Everyone else finds public lists by town, in `app/src/app/public/`. The towns co
 
 Blocking, reporting and the softer words are in `server/src/safety.ts`, `server/src/reports.ts` and `server/src/mild-words.ts`. What we do about a report is a command in `server/safety/`: see [Reports](safety.md). The app asks for them in `app/src/safety.ts`, and takes someone who was blocked out of the lists it keeps. `areApart` also covers anyone we suspended. `signedIn` in `server/src/signed-in.ts` turns down everything they could change, except their own diary and leaving. Anything new that shows one person something of another's must use `areApart`, and `mild` too if everyone can read it. A photo that people outside a list can see must use `isWaiting`, which holds back those of new accounts and those that two people reported.
 
+## The rules of use
+
+The rules are a page on the server, `/rules` (`server/src/rules-page.ts`). `/me` says which version someone still has to accept, and the app's `/rules` screen sends their yes to `/me/rules`. `server/src/rules.ts` refuses what they can't do in public before that, and the app then opens the screen. See [the decision](adr/2026-12-25-rules-come-before-public.md), and [old versions](old-versions.md) for those that can't ask.
+
 ## Deleting an account
 
 1. Apple or Google asks the person to sign in once more, and the server checks that it is the same account. Versions of the app that can't ask are let through: see `docs/old-versions.md`. Apple also gives the phone a code that works once, for five minutes.

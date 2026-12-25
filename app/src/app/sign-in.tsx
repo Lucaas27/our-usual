@@ -2,8 +2,9 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { signIn } from "../account";
+import { readAccount, signIn } from "../account";
 import { photosOf, usePlaces } from "../places";
+import { asksForRules } from "../rules";
 import type { Provider } from "../sign-in";
 import { hasDiaryOfAnother } from "../sync";
 import { useTheme } from "../theme";
@@ -52,11 +53,16 @@ export default function SignInScreen() {
       );
       if (!result) return;
       if (result.isNew) {
-        router.replace({ pathname: "/name", params: { suggested: result.name ?? "" } });
+        router.replace({
+          // The rules lead on to the name.
+          pathname: readAccount()?.profile.rules ? "/rules" : "/name",
+          params: { suggested: result.name ?? "" },
+        });
       } else {
         // Closed first, so that going back from the next page doesn’t offer to sign in again.
         close();
         if (then !== "back") router.push("/welcome");
+        if (asksForRules()) router.push("/rules");
       }
     });
   };

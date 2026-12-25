@@ -25,7 +25,13 @@ export const mail = vi.fn<(message: object) => Promise<EmailSendResult>>();
 export const testEnv = { ...env, EMAIL: { send: mail } };
 
 let calls = 0;
-export async function request(method: string, path: string, key?: string, body?: unknown) {
+export async function request(
+	method: string,
+	path: string,
+	key?: string,
+	body?: unknown,
+	more: Record<string, string> = {},
+) {
 	const context = createExecutionContext();
 	const response = await app.request(
 		path,
@@ -34,6 +40,7 @@ export async function request(method: string, path: string, key?: string, body?:
 			headers: {
 				"CF-Connecting-IP": `lists-${(calls += 1)}`,
 				...(key && { Authorization: `Bearer ${key}` }),
+				...more,
 			},
 			body: ArrayBuffer.isView(body) ? body : body === undefined ? undefined : JSON.stringify(body),
 		},
@@ -63,6 +70,7 @@ export async function person(name: string, { isNew = false } = {}) {
 		(await call(method, path, body)).status;
 	return {
 		id,
+		key,
 		call,
 		status,
 		read: async () => (await call("GET", "/lists")).json<Answer>(),

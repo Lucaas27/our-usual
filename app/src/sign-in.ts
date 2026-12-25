@@ -7,7 +7,7 @@ export type Provider = "apple" | "google";
 export type Proof = {
   token: string;
   name?: string;
-  /** Lets our server take the app off their Apple account, when they leave. */
+  /** Lets our server take the app off their Apple account, in the next five minutes. */
   appleCode?: string;
 };
 

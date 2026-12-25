@@ -71,6 +71,12 @@ let mayHaveRoom = false;
 let photosMustWait = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
+/** Whoever is signed in, unless they are still making the account and haven't accepted the rules. */
+function readyAccount() {
+  const account = readAccount();
+  return account?.profile.rules?.isNew ? undefined : account;
+}
+
 let isListening = false;
 
 /** Starts keeping the account and this phone the same, when the app starts or starts afresh. */
@@ -82,9 +88,9 @@ export function startSync() {
 function listen() {
   isListening = true;
   whenChanged(() => later(1));
-  let key = readAccount()?.key;
+  let key = readyAccount()?.key;
   whenAccountChanges(() => {
-    const now = readAccount()?.key;
+    const now = readyAccount()?.key;
     if (now !== key && now) void sync();
     key = now;
   });
@@ -94,14 +100,14 @@ function listen() {
 }
 
 function later(seconds: number) {
-  if (!readAccount()) return;
+  if (!readyAccount()) return;
   clearTimeout(timer);
   timer = setTimeout(() => void sync(), seconds * 1000);
 }
 
 /** Sends and fetches everything there is. Asking while it runs makes it go round once more. */
 export function sync() {
-  if (!readAccount()) return Promise.resolve();
+  if (!readyAccount()) return Promise.resolve();
   again = true;
   running ??= run().finally(() => {
     running = undefined;
