@@ -18,12 +18,16 @@ const largestBody = 32 * 1024;
 /** The app makes them a few hundred kilobytes each. */
 const largestPhoto = 3 * 1024 * 1024;
 const page = 200;
+/** How far ahead of the server's clock a phone's may be, in milliseconds. */
+const aheadAtMost = 5 * 60 * 1000;
 
 type Kind = "visit" | "want";
 /** The phone writes this. The server reads only the names of the photos, and which lists it is in. */
 type Body = { photos?: Array<string>; lists?: Array<string> };
 /** One visit or place to try. A body of null means it was deleted. */
 type Change = { id: string; kind: Kind; changedAt: number; body: Body | null };
+/** What the account has instead of a change that came too late for it. */
+type Late = { id: string; changedAt: number; seq: number };
 type Row = { id: string; kind: Kind; body: string | null; changed_at: number; seq: number };
 
 export const diary = new Hono<SignedIn>();
@@ -34,7 +38,8 @@ diary.use(noStore, signedIn);
  * stays deleted, because its photos are gone. A place to try can be added again.
  *
  * A full account keeps what fits, and names the rest. The answer is 413 because older versions of the
- * app then send each change by itself, keep the ones that were refused, and carry on.
+ * app then send each change by itself, keep the ones that were refused, and carry on. The answer also
+ * names what the account has a later change for, so that the phone can tell whether it knew.
  */
 diary.post(
 	"/changes",
@@ -65,8 +70,12 @@ diary.post(
 		if (gone.length > 0) {
 			await deletePhotos(c.env.PHOTOS, gone);
 		}
-		const refused = await refusedAmong(c.env.DB, personId, changes);
-		return refused.length > 0 ? c.json({ error: "account_full", refused }, 413) : c.body(null, 204);
+		const passedOver = changes.filter((_, index) => results[index]?.results.length === 0);
+		const { refused, late } = await whyPassedOver(c.env.DB, personId, passedOver);
+		if (refused.length > 0) {
+			return c.json({ error: "account_full", refused, ...(late.length > 0 && { late }) }, 413);
+		}
+		return late.length > 0 ? c.json({ late }) : c.body(null, 204);
 	},
 );
 
@@ -151,6 +160,10 @@ diary.get(photoPath, async (c) => {
 /**
  * Does nothing if the account has no room for it. A change that makes something smaller, or deletes
  * it, always fits. So does deleting what the account never had, but then there's nothing to keep.
+ *
+ * A phone whose clock is far ahead gets the server's time instead, or nobody's later change could
+ * win. The phone's own time still decides whether it is later than what is here. Gives a row back
+ * only if it kept the change.
  */
 const keep = (db: D1Database, personId: string, { id, kind, changedAt, body }: Change) =>
 	db
@@ -168,27 +181,49 @@ const keep = (db: D1Database, personId: string, { id, kind, changedAt, body }: C
 						+ coalesce(length(CAST(?4 AS BLOB)), 0) <= ${mostBytes})
 			ON CONFLICT (person_id, id) DO UPDATE
 			SET body = excluded.body, changed_at = excluded.changed_at, seq = excluded.seq
-			WHERE excluded.changed_at > diary.changed_at AND excluded.kind = diary.kind
-				AND (diary.kind = 'want' OR diary.body IS NOT NULL)`,
+			WHERE ?6 > diary.changed_at AND excluded.kind = diary.kind
+				AND (diary.kind = 'want' OR diary.body IS NOT NULL)
+			RETURNING seq`,
 		)
-		.bind(personId, id, kind, body === null ? null : JSON.stringify(body), changedAt);
+		.bind(
+			personId,
+			id,
+			kind,
+			body === null ? null : JSON.stringify(body),
+			changedAt > Date.now() + aheadAtMost ? Date.now() : changedAt,
+			changedAt,
+		);
 
-/** Those that the account had no room for. One that came too late, or is deleted, isn't refused. */
-async function refusedAmong(db: D1Database, personId: string, changes: Array<Change>) {
-	const sent = changes.flatMap(({ id, kind, changedAt, body }) =>
-		body === null ? [] : [{ id, kind, changedAt }],
-	);
+/**
+ * Of the changes that weren't kept, those that the account had no room for, and those that it has a
+ * later change for. One about a deleted visit is neither.
+ */
+async function whyPassedOver(db: D1Database, personId: string, changes: Array<Change>) {
+	if (changes.length === 0) {
+		return { refused: [], late: [] };
+	}
 	const { results } = await db
 		.prepare(
-			`SELECT DISTINCT sent.value ->> 'id' AS id FROM json_each(?2) AS sent
-			LEFT JOIN diary ON diary.person_id = ?1 AND diary.id = sent.value ->> 'id'
-			WHERE diary.id IS NULL OR (diary.changed_at < sent.value ->> 'changedAt'
-				AND diary.kind = sent.value ->> 'kind'
-				AND (diary.kind = 'want' OR diary.body IS NOT NULL))`,
+			`SELECT id, kind, changed_at AS changedAt, seq, body IS NULL AS isGone FROM diary
+			WHERE person_id = ?1 AND id IN (SELECT value FROM json_each(?2))`,
 		)
-		.bind(personId, JSON.stringify(sent))
-		.all<{ id: string }>();
-	return results.map(({ id }) => id);
+		.bind(personId, JSON.stringify(changes.map(({ id }) => id)))
+		.all<Late & { kind: Kind; isGone: number }>();
+	const here = new Map(results.map((row) => [row.id, row]));
+	const refused: Array<string> = [];
+	const late: Array<Late> = [];
+	for (const { id, kind, changedAt, body } of changes) {
+		const row = here.get(id);
+		if (row && (row.kind !== kind || (kind === "visit" && row.isGone))) {
+			continue;
+		}
+		if (row && row.changedAt > changedAt) {
+			late.push({ id, changedAt: row.changedAt, seq: row.seq });
+		} else if (body !== null && row?.changedAt !== changedAt) {
+			refused.push(id);
+		}
+	}
+	return { refused, late };
 }
 
 /** Remembers that a photo is in the bucket, if its visit still has it. */

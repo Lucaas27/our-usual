@@ -210,8 +210,9 @@ async function sendAll(changes: Change[], check: () => void) {
 async function sendSome(changes: Change[], check: () => void) {
   const response = await send("POST", "/diary/changes", { changes });
   check();
-  const full = await readFullAnswer(response);
+  const answer = await readAnswer(response);
   check();
+  const full = readFull(response, answer);
   if (!full && (response.status === 400 || response.status === 413)) {
     // One that the server can't take mustn't hold up the rest. It stays in the outbox.
     if (changes.length > 1) {
@@ -232,16 +233,43 @@ async function sendSome(changes: Change[], check: () => void) {
       // Changed again while it was being sent: the new change still has to go.
       db.runSync("DELETE FROM unsent WHERE id = ? AND changed_at = ?", [id, changedAt]);
     }
+    noteLateAgain(taken, answer);
   });
   refreshStatus();
 }
 
+const readAnswer = async (response: Response): Promise<unknown> =>
+  response.status === 204 ? undefined : response.json().catch(() => undefined);
+
 /** Says so if the account is full, and which changes it had no room for. The rest are saved. */
-async function readFullAnswer(response: Response) {
-  if (response.status !== 413) return undefined;
-  const answer: unknown = await response.json().catch(() => undefined);
-  if (!isRecord(answer) || answer.error !== "account_full") return undefined;
+function readFull({ status }: Response, answer: unknown) {
+  if (status !== 413 || !isRecord(answer) || answer.error !== "account_full") return undefined;
   return { refused: Array.isArray(answer.refused) ? (answer.refused as unknown[]) : [] };
+}
+
+/**
+ * The account passes over a change when it has a later one. If this phone hasn't seen that one yet,
+ * it is about to. If it has, the change here was made after it, by a clock that is behind. A place to
+ * try that is added again is like that, because nothing here remembers when it was taken off.
+ */
+function noteLateAgain(changes: Change[], answer: unknown) {
+  if (!isRecord(answer) || !Array.isArray(answer.late)) return;
+  const seen = accountHere()?.seen ?? 0;
+  for (const late of answer.late as unknown[]) {
+    if (!isRecord(late)) continue;
+    const mine = changes.find(({ id }) => id === late.id);
+    if (!mine || !(Number(late.seq) <= seen)) continue;
+    // Changed again while it was being sent, so it goes again anyway.
+    if (readWaiting().some(({ id }) => id === mine.id)) continue;
+    const changedAt = noteChange(mine.kind, mine.id, { after: Number(late.changedAt) });
+    if (mine.kind === "visit") {
+      db.runSync("UPDATE visits SET changed_at = ? WHERE id = ?", [changedAt, mine.id]);
+    } else {
+      const want = readWantRows().find(({ key }) => key === mine.id);
+      if (!want) continue;
+      db.runSync("UPDATE wants SET changed_at = ? WHERE place_id = ?", [changedAt, want.place_id]);
+    }
+  }
 }
 
 /** Asks who is signed in, which signs the phone out if nobody is, then gives up for now. */
@@ -442,7 +470,7 @@ async function sendPhotoFiles(check: () => void) {
       if (!(await fetchPhoto(photo, check))) leaveOutPhoto(photo);
     } else {
       const response = await send("PUT", photoPath(photo), await file.bytes());
-      const isFull = (await readFullAnswer(response)) !== undefined;
+      const isFull = readFull(response, await readAnswer(response)) !== undefined;
       check();
       // The others won't fit either.
       if (isFull) {

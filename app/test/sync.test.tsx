@@ -45,6 +45,7 @@ class Server {
         return Response.json({ error: "invalid_changes" }, { status: 400 });
       }
       const refused: string[] = [];
+      const late: object[] = [];
       for (const change of changes) {
         const key = `${person}/${change.id}`;
         const old = this.rows.get(key);
@@ -55,17 +56,21 @@ class Server {
         }
         const isGone = old?.kind === "visit" && old.body === null;
         if (!old || (change.changedAt > old.changedAt && !isGone)) {
-          this.rows.set(key, { ...change, seq: ++this.seq });
+          const isAhead = change.changedAt > Date.now() + 5 * 60 * 1000;
+          const changedAt = isAhead ? Date.now() : change.changedAt;
+          this.rows.set(key, { ...change, changedAt, seq: ++this.seq });
           const kept: string[] = change.body?.photos ?? [];
           for (const name of old?.body?.photos ?? []) {
             if (!kept.includes(name)) this.photos.delete(name);
           }
+        } else if (old.changedAt > change.changedAt && !isGone) {
+          late.push({ id: old.id, changedAt: old.changedAt, seq: old.seq });
         }
       }
       if (refused.length > 0) {
         return Response.json({ error: "account_full", refused }, { status: 413 });
       }
-      return new Response(null, { status: 204 });
+      return late.length > 0 ? Response.json({ late }) : new Response(null, { status: 204 });
     }
     if (path.startsWith("/diary/changes?since=")) {
       const since = Number(path.split("=")[1]);
@@ -273,6 +278,48 @@ it("keeps the latest change when two phones change the same visit", async () => 
   expect(visits(one)[0]!.score).toBe(9);
   expect(visits(two)[0]!.score).toBe(9);
   expect(one.isAllSaved()).toBe(true);
+});
+
+it("adds a place to try again, even if it was taken off by a clock that is ahead", async () => {
+  const [one, two] = [newPhone("sam"), newPhone("sam")];
+  one.saveWant(pub);
+  await one.sync();
+  await two.sync();
+  const clock = jest.spyOn(Date, "now").mockReturnValue(Date.now() + 4 * 60 * 1000);
+  two.removeWant(two.readRecords().places[0]!.id);
+  clock.mockRestore();
+  await two.sync();
+  await one.sync();
+  expect(wants(one)).toEqual([]);
+
+  one.saveWant(pub);
+  await one.sync();
+  // Passed over by the account, so it still has to go.
+  expect(one.isAllSaved()).toBe(false);
+  await one.sync();
+  expect(one.isAllSaved()).toBe(true);
+  await two.sync();
+  expect(wants(one)).toEqual([pub.name]);
+  expect(wants(two)).toEqual([pub.name]);
+});
+
+it("lets the other phone's later change win over one from a clock a year ahead", async () => {
+  const [one, two] = [newPhone("sam"), newPhone("sam")];
+  one.saveVisit({ place: cafe, score: 5 });
+  await one.sync();
+  await two.sync();
+  const { id } = visits(one)[0]!;
+  const clock = jest.spyOn(Date, "now").mockReturnValue(Date.now() + 365 * 24 * 60 * 60 * 1000);
+  change(two, id, 2);
+  clock.mockRestore();
+  await two.sync();
+  await one.sync();
+  expect(visits(one)[0]!.score).toBe(2);
+  change(one, id, 9);
+  await one.sync();
+  await two.sync();
+  expect(visits(two)[0]!.score).toBe(9);
+  expect(two.isAllSaved()).toBe(true);
 });
 
 it("changes a place's kind on every phone, and keeps the last one chosen", async () => {

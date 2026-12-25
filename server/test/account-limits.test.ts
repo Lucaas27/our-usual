@@ -62,7 +62,9 @@ it("keeps what fits in a full account and names the rest", async () => {
 	expect((await send(sam, visit("b", 3, null), visit("d"))).status).toBe(204);
 	expect(await saved(sam)).toEqual(["a", "c", "d"]);
 	// Neither is refused: one came too late, and the other is about something deleted.
-	expect((await send(sam, visit("a", 1), visit("b", 9), visit("never", 1, null))).status).toBe(204);
+	const late = await send(sam, visit("a", 1), visit("b", 9), visit("never", 1, null));
+	expect(late.status).toBe(200);
+	expect(await late.json()).toEqual({ late: [expect.objectContaining({ id: "a", changedAt: 2 })] });
 });
 
 it("limits all the text together, but always lets it get shorter", async () => {

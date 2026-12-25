@@ -57,7 +57,7 @@ it("shows a visit only in the lists it was put in", async () => {
 	await send(alex, visit("in", [], 2), visit("both", [list], 2), visit("out", [list], 2));
 	expect(await ids(sam, list)).toEqual(["both", "out"]);
 	// Too old to count.
-	await send(alex, visit("out", [], 1));
+	expect(await alex.status("POST", "/diary/changes", { changes: [visit("out", [], 1)] })).toBe(200);
 	expect(await ids(sam, list)).toEqual(["both", "out"]);
 	await send(alex, visit("out", [], 3, null));
 	expect(await ids(sam, list)).toEqual(["both"]);
