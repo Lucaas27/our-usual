@@ -40,7 +40,7 @@ export function EntryRow({ entry }: { entry: Entry }) {
           shaded
           picture={
             photo ? (
-              <Photo name={photo} style={{ flex: 1 }} />
+              <Photo name={photo} kind={entry.place.kind} style={{ flex: 1 }} />
             ) : (
               <Drawing kind={entry.place.kind} style={{ flex: 1 }} />
             )
@@ -77,7 +77,7 @@ export function EntryRow({ entry }: { entry: Entry }) {
 export function EntryPicture({ entry }: { entry: Entry }) {
   const [photo] = entry.visit.photos;
   return photo ? (
-    <Photo name={photo} style={styles.picture} />
+    <Photo name={photo} kind={entry.place.kind} style={styles.picture} />
   ) : (
     <Drawing kind={entry.place.kind} style={styles.picture} />
   );

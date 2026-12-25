@@ -134,7 +134,8 @@ function Day({
       </View>
     );
   }
-  const photo = entries.flatMap(({ visit }) => visit.photos)[0];
+  const pictured = entries.find(({ visit }) => visit.photos.length > 0);
+  const photo = pictured?.visit.photos[0];
   return (
     <Pressable
       accessibilityRole="button"
@@ -147,7 +148,7 @@ function Day({
         <View style={[styles.mark, { backgroundColor: colours.accent }]}>
           {photo ? (
             <>
-              <Photo name={photo} style={StyleSheet.absoluteFill} />
+              <Photo name={photo} kind={pictured?.place.kind} style={StyleSheet.absoluteFill} />
               <View style={[StyleSheet.absoluteFill, styles.shade]} />
             </>
           ) : null}

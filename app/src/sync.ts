@@ -17,6 +17,7 @@ import {
   forgetUnread,
   forgetWaiting,
   noteRefused,
+  noteNotThere,
   noteRoomForPhotos,
   noteTry,
   noteUnread,
@@ -28,6 +29,7 @@ import {
   type Kind,
   noteChange,
   photoJobs,
+  photosToAskFor,
   readStatus,
   readWantRows,
   refreshStatus,
@@ -435,8 +437,10 @@ async function sendPhotoFiles(check: () => void) {
     // The account doesn't have its visit.
     if (refused.has(photo.visit_id) || refusedPhotos.has(photo.file)) continue;
     const file = new File(photoUri(photo.file));
-    // Lost from this phone, so there is nothing to send.
-    if (file.exists) {
+    if (!file.exists) {
+      // Lost from this phone. The account may have it, if it never got to say so. If not, nobody does.
+      if (!(await fetchPhoto(photo, check))) leaveOutPhoto(photo);
+    } else {
       const response = await send("PUT", photoPath(photo), await file.bytes());
       const isFull = (await readFullAnswer(response)) !== undefined;
       check();
@@ -462,20 +466,38 @@ async function sendPhotoFiles(check: () => void) {
 }
 
 async function fetchPhotoFiles(check: () => void) {
-  for (const photo of photoJobs().filter(({ job }) => job === "fetch")) {
-    const response = await send("GET", photoPath(photo));
-    check();
-    // The phone that took it hasn't sent it yet. It is asked for again next time.
-    if (response.status === 404) continue;
-    if (!response.ok) await failed();
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    check();
-    // Deleted here while it was on its way.
-    if (!photoJobs().some(({ file }) => file === photo.file)) continue;
-    await writePhoto(photo.file, bytes);
-    finishJob(photo.file);
+  for (const photo of photosToAskFor()) {
+    // The phone that took it hasn't sent it yet. It is asked for again another time.
+    if (await fetchPhoto(photo, check)) finishJob(photo.file);
+    else noteNotThere(photo.file);
     refreshStatus();
   }
+}
+
+/** Says whether the account has it. */
+async function fetchPhoto(photo: { file: string; visit_id: string }, check: () => void) {
+  const response = await send("GET", photoPath(photo));
+  check();
+  if (response.status === 404) return false;
+  if (!response.ok) await failed();
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  check();
+  // It may have been deleted here while it was on its way.
+  if (photoJobs().some(({ file }) => file === photo.file)) await writePhoto(photo.file, bytes);
+  return true;
+}
+
+/** Takes a photo that is gone out of its visit, so that no other phone waits for it. */
+function leaveOutPhoto({ file, visit_id }: { file: string; visit_id: string }) {
+  db.withTransactionSync(() => {
+    db.runSync("DELETE FROM photos WHERE file = ?", [file]);
+    db.runSync("UPDATE visits SET changed_at = ? WHERE id = ?", [
+      noteChange("visit", visit_id),
+      visit_id,
+    ]);
+  });
+  again = true;
+  reloadPlaces();
 }
 
 /** Takes the diary off this phone and leaves it in the account. */

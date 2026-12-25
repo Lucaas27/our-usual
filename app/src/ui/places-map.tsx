@@ -258,7 +258,7 @@ function Pin({ place, isChosen }: { place: Pinned; isChosen: boolean }) {
   if (photo) {
     return (
       <View style={[styles.photo, { backgroundColor: colours.accent }]}>
-        <Photo name={photo} style={{ width: 62, height: 62, borderRadius: 31 }} />
+        <Photo name={photo} kind={place.kind} style={{ width: 62, height: 62, borderRadius: 31 }} />
       </View>
     );
   }

@@ -20,7 +20,9 @@ export default function WelcomeScreen() {
   const profile = useProfile();
   const status = useStatus();
   const { visits, photos } = useTotals();
-  const here = photos - status.photosToFetch.size;
+  const here = photos - status.photosToFetch.size - status.photosMissing.size;
+  // One that may never come is no reason to keep waiting.
+  const expected = photos - status.photosMissing.size;
   const name = profile?.name;
   return (
     <View style={{ flex: 1, backgroundColor: colours.background }}>
@@ -34,8 +36,8 @@ export default function WelcomeScreen() {
           picture={<PhotoWall />}
           shaded={photos > 0}
           seat={
-            here < photos ? (
-              <Progress done={here} of={photos} />
+            here < expected ? (
+              <Progress done={here} of={expected} />
             ) : (
               <Face name={name ?? ""} photo={profilePhotoUri()} size={84} isMe />
             )
@@ -63,17 +65,23 @@ export default function WelcomeScreen() {
   );
 }
 
-function describe({ state, photosToFetch }: Status, visits: number, photos: number) {
+function describe({ state, photosToFetch, photosMissing }: Status, visits: number, photos: number) {
   const coming = photosToFetch.size;
+  const missing = photosMissing.size;
+  const expected = photos - missing;
   if (state === "behind") {
     return "There’s no connection, so some of your diary may be missing. The rest comes back by itself when there’s signal.";
   }
   if (coming > 0) {
     const all = visits === 1 ? "Your visit is" : `All ${visits} visits are`;
-    return `${all} here. Your photos are still arriving, ${photos - coming} of ${photos} so far. You can start using the app.`;
+    return `${all} here. Your photos are still arriving, ${expected - coming} of ${expected} so far. You can start using the app.`;
   }
   if (state === "working") return "Bringing your diary back…";
   if (visits === 0) return "There are no visits in your account yet. Log one and it’s saved.";
+  if (missing > 0) {
+    const lost = missing === 1 ? "1 photo never" : `${missing} photos never`;
+    return `Your diary is here: ${countOf(visits, "visit")} and ${countOf(expected, "photo")}. ${lost} reached your account.`;
+  }
   return `Everything is here: ${countOf(visits, "visit")} and ${countOf(photos, "photo")}.`;
 }
 

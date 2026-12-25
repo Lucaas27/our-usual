@@ -30,7 +30,8 @@ export default function ProfileScreen() {
   const profile = useProfile();
   const { places, visits } = useTotals();
   // The best place that has one.
-  const photo = usePlaces().flatMap(photosOf)[0];
+  const pictured = usePlaces().find((place) => photosOf(place).length > 0);
+  const photo = pictured && photosOf(pictured)[0];
   const { isPast, onScroll } = usePastPicture(useProfileHeight());
 
   return (
@@ -49,7 +50,9 @@ export default function ProfileScreen() {
               ? `${countOf(places, "place")}, ${countOf(visits, "visit")}`
               : "Your diary is only on this phone."
           }
-          photo={photo ? <Photo name={photo} style={{ flex: 1 }} /> : undefined}
+          photo={
+            photo ? <Photo name={photo} kind={pictured?.kind} style={{ flex: 1 }} /> : undefined
+          }
           face={
             profile ? (
               <Face name={profile.name ?? ""} photo={profilePhotoUri()} size={76} isMe />

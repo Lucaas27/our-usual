@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import {
   dayName,
   gapName,
+  type Kind,
   listed,
   type Place,
   toDate,
@@ -19,11 +20,16 @@ import { Text } from "./text";
 /** Every visit to a place, newest first, on a line with the time between them. */
 export function VisitTimeline({ place }: { place: Place }) {
   return place.visits.map((visit, index) => (
-    <TimelineVisit key={visit.id} visit={visit} before={place.visits[index + 1]} />
+    <TimelineVisit
+      key={visit.id}
+      visit={visit}
+      kind={place.kind}
+      before={place.visits[index + 1]}
+    />
   ));
 }
 
-function TimelineVisit({ visit, before }: { visit: Visit; before?: Visit }) {
+function TimelineVisit({ visit, kind, before }: { visit: Visit; kind: Kind; before?: Visit }) {
   const { colours } = useTheme();
   const router = useRouter();
   const date = toDate(visit.visitedOn);
@@ -97,6 +103,7 @@ function TimelineVisit({ visit, before }: { visit: Visit; before?: Visit }) {
               <Photo
                 key={name}
                 name={name}
+                kind={kind}
                 label={`Photo ${index + 1} from this visit`}
                 style={styles.photo}
               />

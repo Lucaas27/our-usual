@@ -17,6 +17,8 @@ export type Status = {
   photosToSend: number;
   /** Photos the account has, or will have, that aren't on this phone yet. */
   photosToFetch: ReadonlySet<string>;
+  /** Photos that the account has been without for days, so they may never come. */
+  photosMissing: ReadonlySet<string>;
   /** Set once something has waited for days, so that saving seems to have stopped. */
   stuck?: Stuck;
   /** What the account has no more room for. */
@@ -28,7 +30,8 @@ export type Status = {
 type Stuck = { newVisits?: number };
 
 /** A day or two without signal is normal, and nothing to worry anyone about. */
-const tooLong = 3 * 24 * 60 * 60 * 1000;
+const day = 24 * 60 * 60 * 1000;
+const tooLong = 3 * day;
 /** Until the app has tried since it opened, what waits is most likely on its way. */
 let hasTried = false;
 
@@ -71,6 +74,7 @@ let status: Status = {
   unsent: 0,
   photosToSend: 0,
   photosToFetch: new Set(),
+  photosMissing: new Set(),
   unread: { visits: 0, wants: 0 },
 };
 const listeners = new Set<() => void>();
@@ -84,15 +88,20 @@ export const useStatus = () => useSyncExternalStore(subscribe, readStatus);
 /** Whether a photo is still on its way to this phone. */
 export const useIsComing = (photo: string) =>
   useSyncExternalStore(subscribe, () => status.photosToFetch.has(photo));
+/** Whether this phone has stopped waiting for a photo. */
+export const useIsMissing = (photo: string) =>
+  useSyncExternalStore(subscribe, () => status.photosMissing.has(photo));
 
 export function refreshStatus(state = status.state) {
-  const jobs = photoJobs();
+  const toFetch = photoJobs().filter(({ job }) => job === "fetch");
   const { unsent, photosToSend } = waiting();
+  const names = (jobs: PhotoToMove[]) => new Set(jobs.map(({ file }) => file));
   status = {
     state,
     unsent,
     photosToSend,
-    photosToFetch: new Set(jobs.filter(({ job }) => job === "fetch").map(({ file }) => file)),
+    photosToFetch: names(toFetch.filter((photo) => !isMissing(photo))),
+    photosMissing: names(toFetch.filter(isMissing)),
     stuck: unsent + photosToSend > 0 ? readStuck(unsent) : undefined,
     full: readFull(photosToSend),
     unread: { visits: countUnread("visit"), wants: countUnread("want") },
@@ -184,6 +193,13 @@ export const readWantRows = () =>
     }));
 
 type PhotoJob = "send" | "fetch";
+type PhotoToMove = {
+  file: string;
+  visit_id: string;
+  job: PhotoJob;
+  missing_since: number | null;
+  asked_at: number | null;
+};
 
 export const sendPhotos = (files: string[]) => addJobs(files, "send");
 export const fetchPhotos = (files: string[]) => addJobs(files, "fetch");
@@ -196,11 +212,33 @@ function addJobs(files: string[], job: PhotoJob) {
 
 /** Photos still to send or fetch, those of the latest visits first. */
 export const photoJobs = () =>
-  db.getAllSync<{ file: string; visit_id: string; job: PhotoJob }>(
-    `SELECT photo_jobs.file, photo_jobs.job, photos.visit_id
+  db.getAllSync<PhotoToMove>(
+    `SELECT photo_jobs.*, photos.visit_id
      FROM photo_jobs JOIN photos ON photos.file = photo_jobs.file
      JOIN visits ON visits.id = photos.visit_id
      ORDER BY visits.visited_on DESC, photos.position`,
+  );
+
+/** The phone that took it hasn't sent it for days. It may be lost, and the photo with it. */
+const isMissing = ({ missing_since }: PhotoToMove) =>
+  missing_since !== null && Date.now() - missing_since > tooLong;
+
+/** One that may never come is asked for only once a day. */
+export const photosToAskFor = () =>
+  photoJobs().filter(
+    (photo) =>
+      photo.job === "fetch" &&
+      !(isMissing(photo) && Math.abs(Date.now() - (photo.asked_at ?? 0)) < day),
+  );
+
+/** The account doesn't have this photo yet. */
+export const noteNotThere = (file: string) =>
+  db.runSync(
+    // A time still to come means that the phone's clock was wrong.
+    `UPDATE photo_jobs SET asked_at = ?1,
+       missing_since = CASE WHEN missing_since <= ?1 THEN missing_since ELSE ?1 END
+     WHERE file = ?2`,
+    [Date.now(), file],
   );
 
 export const finishJob = (file: string) =>

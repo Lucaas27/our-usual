@@ -383,6 +383,72 @@ it("waits for a photo that the other phone hasn't sent yet", async () => {
   expect(two.see(name, two.photoUri(name))).toBe("one");
 });
 
+describe("a photo that never reached the account", () => {
+  const day = 24 * 60 * 60 * 1000;
+  async function waitFor(phone: Phone, days: number) {
+    const now = jest.spyOn(Date, "now").mockReturnValue(new Date().getTime() + days * day);
+    server.asked = [];
+    await phone.sync();
+    now.mockRestore();
+    return server.asked.filter((asked) => asked.includes("/photos/")).length;
+  }
+
+  it("is waited for only so long, then asked for once a day", async () => {
+    const [one, two] = [newPhone("sam"), newPhone("sam")];
+    one.saveVisit({ place: cafe, score: 5, photos: [one.take("one")] });
+    await one.sync();
+    const [[name, photo]] = [...server.photos] as [[string, Uint8Array]];
+    server.photos.clear();
+    expect(await waitFor(two, 0)).toBe(1);
+    expect(await waitFor(two, 2.9)).toBe(1);
+    expect(two.readStatus().photosToFetch.size).toBe(1);
+    expect(two.readStatus().photosMissing.size).toBe(0);
+
+    expect(await waitFor(two, 3.1)).toBe(0);
+    expect(two.readStatus().photosToFetch.size).toBe(0);
+    expect([...two.readStatus().photosMissing]).toEqual([name]);
+    expect(await waitFor(two, 4)).toBe(1);
+    expect(await waitFor(two, 4.1)).toBe(0);
+    expect([...two.readStatus().photosMissing]).toEqual([name]);
+
+    // The phone that took it was only switched off.
+    server.photos.set(name, photo);
+    expect(await waitFor(two, 5.1)).toBe(1);
+    expect(two.readStatus().photosMissing.size).toBe(0);
+    expect(two.see(name, two.photoUri(name))).toBe("one");
+  });
+
+  it("leaves its visit when the phone that took it has lost it", async () => {
+    const [one, two] = [newPhone("sam"), newPhone("sam")];
+    server.isDown = true;
+    one.saveVisit({ place: cafe, score: 5, photos: [one.take("lost"), one.take("kept")] });
+    await one.sync();
+    const [lost, kept] = visits(one)[0]!.photos;
+    one.deletePhoto(one.photoUri(lost!));
+    server.isDown = false;
+    await one.sync();
+    await two.sync();
+    for (const phone of [one, two]) {
+      expect(visits(phone)[0]!.photos).toEqual([kept]);
+      expect(phone.readStatus()).toMatchObject({ unsent: 0, photosToSend: 0 });
+      expect(phone.readStatus().photosToFetch.size).toBe(0);
+    }
+  });
+
+  it("comes back to the phone that lost it, if the account has it after all", async () => {
+    const phone = newPhone("sam");
+    phone.saveVisit({ place: cafe, score: 5, photos: [phone.take("one")] });
+    await phone.sync();
+    const [name] = visits(phone)[0]!.photos;
+    phone.deletePhoto(phone.photoUri(name!));
+    phone.sendPhotos([name!]);
+    await phone.sync();
+    expect(visits(phone)[0]!.photos).toEqual([name]);
+    expect(phone.see(name!, phone.photoUri(name!))).toBe("one");
+    expect(phone.isAllSaved()).toBe(true);
+  });
+});
+
 it("doesn't lose a change made while the one before was being sent", async () => {
   const [one, two] = [newPhone("sam"), newPhone("sam")];
   one.saveVisit({ place: cafe, score: 5 });

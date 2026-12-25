@@ -214,7 +214,7 @@ function Diary({
               height={height}
               picture={
                 photo ? (
-                  <Photo name={photo} style={{ flex: 1 }} />
+                  <Photo name={photo} kind={lead?.kind} style={{ flex: 1 }} />
                 ) : lead ? (
                   <KindPicture kind={lead.kind} top={insets.top - 42} scale={1.1} />
                 ) : (
