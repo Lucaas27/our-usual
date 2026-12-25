@@ -5,21 +5,33 @@ import {
   Onest_700Bold,
   useFonts,
 } from "@expo-google-fonts/onest";
-import { Stack, useRouter } from "expo-router";
+import { type ErrorBoundaryProps, Stack, useRouter } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { refreshAccount } from "../account";
+import { openDiary, startProblem } from "../db";
 import { useNotices } from "../notices";
 import { clearLeftoverPhotos } from "../photos";
 import { reloadPlaces, today } from "../places";
 import { startSync } from "../sync";
 import { ThemeProvider, useTheme } from "../theme";
+import { BrokenApp, BrokenScreen, CannotStart } from "../ui/broken";
 import { useIsTooOld } from "../version";
 
 // A link straight to another screen still gets the list behind it.
-export const unstable_settings = { anchor: "(tabs)" };
+// If a screen breaks, only that screen says so. The menu stays, and so do the screens behind it.
+export const unstable_settings = { anchor: "(tabs)", screenErrorBoundary: BrokenScreen };
+
+/** For everything around the screens. */
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  return (
+    <ThemeProvider>
+      <BrokenApp retry={retry} />
+    </ThemeProvider>
+  );
+}
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -31,6 +43,24 @@ function Screens() {
   useEffect(() => {
     if (isTooOld) router.push("/update");
   }, [isTooOld, router]);
+
+  useEffect(clearLeftoverPhotos, []);
+  useEffect(() => {
+    void refreshAccount();
+    startSync();
+  }, []);
+
+  // Opened again on another day, the lists would still say "Today" for an earlier visit.
+  useEffect(() => {
+    let shown = today();
+    const back = AppState.addEventListener("change", (state) => {
+      if (state !== "active" || today() === shown) return;
+      shown = today();
+      reloadPlaces();
+    });
+    return () => back.remove();
+  }, []);
+
   return (
     <Stack
       screenOptions={{
@@ -77,23 +107,7 @@ export default function RootLayout() {
   });
   // If the font fails, the phone's own font is better than a blank screen.
   const ready = loaded || error !== null;
-
-  useEffect(clearLeftoverPhotos, []);
-  useEffect(() => {
-    void refreshAccount();
-    startSync();
-  }, []);
-
-  // Opened again on another day, the lists would still say "Today" for an earlier visit.
-  useEffect(() => {
-    let shown = today();
-    const back = AppState.addEventListener("change", (state) => {
-      if (state !== "active" || today() === shown) return;
-      shown = today();
-      reloadPlaces();
-    });
-    return () => back.remove();
-  }, []);
+  const [problem, setProblem] = useState(startProblem);
 
   useEffect(() => {
     if (ready) SplashScreen.hide();
@@ -102,8 +116,18 @@ export default function RootLayout() {
   if (!ready) return null;
   return (
     <GestureHandlerRootView>
-      <ThemeProvider>
-        <Screens />
+      {/* A new one once the diary opens, because it reads the look someone chose from there. */}
+      <ThemeProvider key={problem ? "closed" : "open"}>
+        {problem ? (
+          <CannotStart
+            retry={() => {
+              openDiary();
+              setProblem(startProblem());
+            }}
+          />
+        ) : (
+          <Screens />
+        )}
       </ThemeProvider>
     </GestureHandlerRootView>
   );

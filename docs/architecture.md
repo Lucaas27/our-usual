@@ -31,6 +31,13 @@ Each is its own npm project, and so is `release/`, which works out the app's ver
 | The photo of you | A file in the app's `profile` folder | Downloaded again |
 | UK places near you | `uk-places.db`, in the cache folder | Downloaded again |
 
+## When something breaks
+
+- **A screen that can't be drawn** says so in its own place, with a way to try again. The menu and the other screens stay. The root layout sets this for every screen, in `app/src/app/_layout.tsx`.
+- **A diary that can't be opened** is left exactly as it is, and never deleted or made again. `app/src/db.ts` keeps the reason, and the app shows only a page to try again or write to us.
+- **The copy of UK places** is thrown away and made again if it can't be opened.
+- **A saved account that doesn't look like one** counts as signed out.
+
 ## Signing in
 
 1. The app asks the server for a one-time code, then opens Apple's or Google's own sign-in with it.

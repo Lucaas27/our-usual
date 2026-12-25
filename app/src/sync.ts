@@ -66,8 +66,16 @@ let mayHaveRoom = false;
 let photosMustWait = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-/** Starts keeping the account and this phone the same. Call it once, when the app starts. */
+let isListening = false;
+
+/** Starts keeping the account and this phone the same, when the app starts or starts afresh. */
 export function startSync() {
+  if (!isListening) listen();
+  void sync();
+}
+
+function listen() {
+  isListening = true;
   whenChanged(() => later(1));
   let key = readAccount()?.key;
   whenAccountChanges(() => {
@@ -78,7 +86,6 @@ export function startSync() {
   AppState.addEventListener("change", (state) => {
     if (state === "active") void sync();
   });
-  void sync();
 }
 
 function later(seconds: number) {
