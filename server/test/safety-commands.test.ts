@@ -164,3 +164,14 @@ it("suspends, bans and lifts, and never makes a ban lighter by mistake", async (
 	expect((await type(`live lift ${sam.id}`)).text).toBe("They aren’t suspended.");
 	expect((await type("live ban nobody")).text).toBe("There is no such person on the live server.");
 });
+
+it("shows banned sign-ins, and lets one back", async () => {
+	expect((await type("live banned")).text).toBe("There are none.");
+	await env.DB.prepare("INSERT INTO banned_sign_ins (hash) VALUES ('abc')").run();
+	expect((await type("live banned")).text).toContain("let-back abc");
+	expect((await type("live let-back ab")).text).toBe(
+		"There is no such sign-in on the live server.",
+	);
+	expect((await type("live let-back abc")).isDone).toBe(true);
+	expect((await type("live banned")).text).toBe("There are none.");
+});

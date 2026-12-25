@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { disconnectApple } from "./apple.ts";
+import { isBanned, keepOut } from "./banned.ts";
 import { newSignInCode, readToken } from "./identity.ts";
 import type { Identity, Provider } from "./identity.ts";
 import { hashOf, newKey } from "./keys.ts";
@@ -32,7 +33,12 @@ accounts.post("/sign-in", notTooOften, smallBody, async (c) => {
 	if (!identity) {
 		return c.json({ error: "not_verified" }, 401);
 	}
-	const personId = (await personOf(c.env.DB, identity)) ?? (await newPerson(c.env.DB, identity));
+	const known = await personOf(c.env.DB, identity);
+	// Asked second, because the account goes in the same step that writes this down.
+	if (!known && (await isBanned(c.env, identity))) {
+		return c.json({ error: "banned" }, 403);
+	}
+	const personId = known ?? (await newPerson(c.env.DB, identity));
 	const key = newKey();
 	await c.env.DB.prepare("INSERT INTO sessions (key_hash, person_id) VALUES (?, ?)")
 		.bind(await hashOf(key), personId)
@@ -77,7 +83,10 @@ accounts.post("/me/delete", signedIn, smallBody, async (c) => {
 	// The files go first: once the person is gone, nobody could ask again after a problem.
 	await deleteFiles(c.env.PHOTOS, personId);
 	// The rest of what we keep about them goes with this row.
-	await c.env.DB.prepare("DELETE FROM people WHERE id = ?").bind(personId).run();
+	await c.env.DB.batch([
+		...(await keepOut(c.env, personId)),
+		c.env.DB.prepare("DELETE FROM people WHERE id = ?").bind(personId),
+	]);
 	// Another phone may have sent a photo in between.
 	await deleteFiles(c.env.PHOTOS, personId).catch((error: unknown) => console.error(error));
 	return c.body(null, 204);
@@ -98,6 +107,9 @@ accounts.post("/me/sign-ins", signedIn, notTooOften, smallBody, async (c) => {
 	const identity = await identityFrom(c);
 	if (!identity) {
 		return c.json({ error: "not_verified" }, 401);
+	}
+	if (await isBanned(c.env, identity)) {
+		return c.json({ error: "banned" }, 403);
 	}
 	const personId = c.get("personId");
 	await c.env.DB.prepare(

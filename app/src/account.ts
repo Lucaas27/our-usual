@@ -196,6 +196,8 @@ const words: Record<string, string> = {
   already_has_one: "Your account already has one of those connected.",
   not_verified: "That sign-in couldn’t be checked. Please try again.",
   too_many_tries: "That was a lot of tries. Wait a minute, then try again.",
+  banned:
+    "This sign-in is banned from TasteDiary. If you think it’s a mistake, write to us from Settings.",
   suspended: "Your account can’t share at the moment. Your profile says why.",
   too_many_reports:
     "You’ve sent a lot of reports today. Try again tomorrow, or write to us from Settings.",

@@ -6,6 +6,7 @@
 - Someone suspended is apart from everybody, both ways, through the same rule as blocking (`areApart`). Their lists close to everyone else, as if they were "Only me".
 - The server turns down every change they ask for with 403, except to their own diary, how they sign in, and leaving. What isn't on that short list in `signed-in.ts` is closed to them.
 - Nothing is deleted. When it is lifted, all of it comes back as it is by then.
+- When someone banned deletes their account, we keep a keyed hash of each way they signed in, so that it can't make a new one. For anyone else we keep nothing.
 
 ## Why
 
