@@ -50,7 +50,7 @@ When the app starts it may have several things to say: this version is too old, 
 3. Every later request about the account carries that key. If the server no longer knows it, the app signs out.
 4. If the phone holds a diary from another account, the app asks before it adds it to this one.
 
-Settings says how many other phones are signed in, and can sign them all out. They keep the diary already on them. A phone that isn't used for a year is signed out, and the server forgets it, with its address for notifications, at the next sign-in by anyone.
+Settings lists the devices that are signed in (`/me/devices`), by model and the day each was last used, and can sign out one or all of the others. They keep the diary already on them. The app sends its model in a `Device-Model` header, so a device with an older version is listed as unknown. A phone that isn't used for a year is signed out, and the server forgets it, with its address for notifications, at the next sign-in by anyone.
 
 The code is in `app/src/sign-in.ts` and `app/src/account.ts`, and in `server/src/accounts.ts`. Google opens in the phone's secure browser sheet through `expo-auth-session`, because the usual Google library charges for one-time codes.
 
@@ -107,9 +107,9 @@ Everyone else finds public lists by town, in `app/src/app/public/`. The towns co
 
 Blocking, reporting and the softer words are in `server/src/safety.ts`, `server/src/reports.ts` and `server/src/mild-words.ts`. What we do about a report is a command in `server/safety/`: see [Reports](safety.md). The app asks for them in `app/src/safety.ts`, and takes someone who was blocked out of the lists it keeps. `areApart` also covers anyone we suspended. `signedIn` in `server/src/signed-in.ts` turns down everything they could change, except their own diary and leaving. Anything new that shows one person something of another's must use `areApart`, and `mild` too if everyone can read it. A photo that people outside a list can see must use `isWaiting`, which holds back those of new accounts and those that two people reported.
 
-## The rules of use
+## The Terms and Conditions
 
-The rules are a page on the server, `/rules` (`server/src/rules-page.ts`). `/me` says which version someone still has to accept, and the app's `/rules` screen sends their yes to `/me/rules`. `server/src/rules.ts` refuses what they can't do in public before that, and the app then opens the screen. See [the decision](adr/2026-12-25-rules-come-before-public.md), and [old versions](old-versions.md) for those that can't ask.
+The code calls the Terms and Conditions the rules. They are a page on the server, `/terms` (`server/src/rules-page.ts`). `/me` says which version someone still has to accept, and the app's `/rules` screen sends their yes to `/me/rules`. `server/src/rules.ts` refuses what they can't do in public before that, and the app then opens the screen. See [the decision](adr/2026-12-25-rules-come-before-public.md), and [old versions](old-versions.md) for those that can't ask.
 
 ## Deleting an account
 
@@ -239,6 +239,6 @@ They are far above what anyone does by hand, and stop one person or script from 
 | Messages from Contact us | 3 a minute from one internet address, and 20 in all. What the first turns down doesn't count for the second. |
 | Codes for signing in | 10 a minute from one internet address |
 | Files of UK places | 300 a minute from one internet address. A move of the map asks for up to nine |
-| `/health`, `/join`, `/privacy` and `/rules` | 60 a minute each from one internet address |
+| `/health`, `/join`, `/privacy`, `/terms` and `/rules` | 60 a minute each from one internet address |
 
 A whole IPv6 network, a /64, counts as one internet address. The server reads the address to count and never logs or saves it. Cloudflare counts in each of its locations separately, and only roughly. We tried it on the test server: a steady stream over one connection was held back, but hundreds of requests over new connections all got through. So these slow a careless script down, and don't stop a determined one.

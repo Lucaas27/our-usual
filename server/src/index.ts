@@ -38,7 +38,7 @@ app.get("/health", notTooManyPages, async (c) => {
 });
 
 // Browsers then never open the web pages without encryption, whatever the link says.
-app.on("GET", ["/join", "/privacy", "/rules"], async (c, next) => {
+app.on("GET", ["/join", "/privacy", "/terms", "/rules"], async (c, next) => {
 	await next();
 	c.header("Strict-Transport-Security", "max-age=31536000");
 });
@@ -48,6 +48,7 @@ app.route("/diary", diary);
 app.route("/", joinPage);
 app.use("/privacy", notTooManyPages);
 app.route("/", privacyPage);
+app.use("/terms", notTooManyPages);
 app.use("/rules", notTooManyPages);
 app.route("/", rulesPage);
 app.route("/", accounts);

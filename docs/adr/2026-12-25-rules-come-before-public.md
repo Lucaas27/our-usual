@@ -1,5 +1,7 @@
 # The rules come before anything public
 
+The rules are what the app calls the Terms and Conditions.
+
 ## Decision
 
 - One screen asks people to accept the rules of use and to say that they are 13 or over. We store when they accepted and which version, and nothing about their age.

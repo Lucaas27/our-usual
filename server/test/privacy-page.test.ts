@@ -19,7 +19,8 @@ it("shows the privacy policy to anyone, and runs nothing", async () => {
 
 // What the page says must be what the code does. docs/privacy-promises.md names the code for each.
 it.each([
-	"<strong>The rules.</strong> When you accepted them, and which version.",
+	"The model of each device you’re signed in on, such as iPhone 17, and the day it was last used.",
+	"<strong>The Terms and Conditions.</strong> When you accepted them, and which version.",
 	"that we stopped you from sharing and when, if we did.",
 	"it also keeps a copy of what others could see of the visit or profile, with its photos.",
 	"They wait for the first three days of a new account.",
@@ -30,7 +31,7 @@ it.each([
 	"a scrambled code of how you signed in stays after that, with the day you left, until we lift the ban.",
 	"The copy of a visit or profile goes within a day of us dealing with the report.",
 	"You can download your diary yourself, with its photos, in Settings.",
-	"When you accept the rules, you also say that you’re 13 or over.",
+	"When you accept the Terms and Conditions, you also say that you’re 13 or over.",
 ])("promises: %s", async (sentence) => {
 	expect(await (await request("GET", "/privacy")).text()).toContain(sentence);
 });

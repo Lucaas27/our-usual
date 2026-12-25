@@ -12,7 +12,7 @@ const mostReportsADay = 10;
 const reasons = new Set(["unkind", "sexual_or_violent", "spam", "other"]);
 
 const anHour = 60 * 60;
-/** The app promises three days. This leaves one of them to act. */
+/** The app promises to look as soon as possible, so nothing should ever wait for this long. */
 const waitsTooLong = 48 * anHour;
 /** A little less than a day, because the check never runs at quite the same second. */
 const betweenReminders = 20 * anHour;
@@ -80,7 +80,7 @@ reports.put("/reports/:report", bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
 	// The report is safe by now, so this mustn't look as if it had failed.
 	await mailUs(c.env, {
 		subject: "Something was reported",
-		text: `The reason given is "${reason}". Please look within three days. docs/safety.md says how.
+		text: `The reason given is "${reason}". Please look as soon as possible. docs/safety.md says how.
 
 Report ${id}`,
 	}).catch((error: unknown) => console.error(mailProblem(error)));
@@ -178,7 +178,7 @@ export async function clearHandled(env: Cloudflare.Env) {
 
 /**
  * Emails us when a report has waited for too long, once a day at most, without saying what it is.
- * Runs a few times a day, so that none comes close to the three days before we hear of it.
+ * Runs a few times a day, so that none waits much longer than that before we hear of it.
  */
 export async function remindUs(env: Cloudflare.Env) {
 	const waiting = await env.DB.prepare(
@@ -192,7 +192,7 @@ export async function remindUs(env: Cloudflare.Env) {
 	try {
 		await mailUs(env, {
 			subject: waiting === 1 ? "A report is still waiting" : `${waiting} reports are still waiting`,
-			text: "Someone sent it two days ago or more, and the app promises that we look within three. docs/safety.md says how.",
+			text: "Someone sent it two days ago or more, and the app promises that we look as soon as possible. docs/safety.md says how.",
 		});
 	} catch (error) {
 		// Not marked, so the next check tries again.

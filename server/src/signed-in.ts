@@ -19,17 +19,21 @@ export const noStore: MiddlewareHandler = async (c, next) => {
 
 /**
  * What someone suspended can still change: their own diary, which nobody else sees meanwhile, how
- * they sign in and where, their answer to the rules, and whether they stay. Anything new is closed
+ * they sign in and where, their answer to the terms, and whether they stay. Anything new is closed
  * to them until it is added here.
  */
 const staysOpen =
-	/^\/(?:sign-out(?:\/others)?|me\/(?:delete|sign-ins|device|rules|refuse-rules)|diary\/.+)$/;
+	/^\/(?:sign-out(?:\/others)?|me\/(?:delete|sign-ins|device|devices\/\w+|rules|refuse-rules)|diary\/.+)$/;
 
 /**
  * Whether this version of the app can ask someone to sign in again. Older ones don't say so, and must
  * still be able to delete an account. See docs/old-versions.md.
  */
 export const canProve = (c: Context) => c.req.header("Can-Prove") === "yes";
+
+/** What the device calls its model, such as iPhone 17. Older versions of the app don't say. */
+export const modelOf = (c: Context) =>
+	/^[ -~]{1,60}$/.exec(c.req.header("Device-Model")?.trim() ?? "")?.[0] ?? null;
 
 /** Lets a request through only with the key of a signed-in phone, and says whose it is. */
 export const signedIn: MiddlewareHandler<SignedIn> = async (c, next) => {
@@ -39,12 +43,18 @@ export const signedIn: MiddlewareHandler<SignedIn> = async (c, next) => {
 		keyHash &&
 		(await c.env.DB.prepare(
 			`SELECT person_id AS personId, must_prove AS mustProve,
-				last_used_at <= unixepoch() - ?2 AS isStale,
+				last_used_at < unixepoch('now', 'start of day') AS isStale, model,
 				EXISTS (SELECT 1 FROM suspensions WHERE person_id = sessions.person_id) AS isSuspended
-			FROM sessions WHERE key_hash = ?1 AND last_used_at > unixepoch() - ?3`,
+			FROM sessions WHERE key_hash = ?1 AND last_used_at > unixepoch() - ?2`,
 		)
-			.bind(keyHash, aDay, sessionLasts)
-			.first<{ personId: string; mustProve: number; isStale: number; isSuspended: number }>());
+			.bind(keyHash, sessionLasts)
+			.first<{
+				personId: string;
+				mustProve: number;
+				isStale: number;
+				model: string | null;
+				isSuspended: number;
+			}>());
 	if (!keyHash || !session) {
 		// Versions that know the reason erase the diary, so only its owner deleting the account may
 		// ever give it. Older ones read the error alone, and keep what they have.
@@ -52,12 +62,14 @@ export const signedIn: MiddlewareHandler<SignedIn> = async (c, next) => {
 		return c.json({ error: "signed_out", ...(isDeleted && { why: "account_deleted" }) }, 401);
 	}
 	const mustProve = session.mustProve === 1 || canProve(c);
-	if (session.isStale || mustProve !== (session.mustProve === 1)) {
+	const model = modelOf(c) ?? session.model;
+	// Once a day is enough, because Settings shows only the day.
+	if (session.isStale || model !== session.model || mustProve !== (session.mustProve === 1)) {
 		// Only a note for later. When the database can't take writes, reading must still work.
 		await c.env.DB.prepare(
-			"UPDATE sessions SET last_used_at = unixepoch(), must_prove = ? WHERE key_hash = ?",
+			"UPDATE sessions SET last_used_at = unixepoch(), must_prove = ?, model = ? WHERE key_hash = ?",
 		)
-			.bind(Number(mustProve), keyHash)
+			.bind(Number(mustProve), model, keyHash)
 			.run()
 			.catch((error: unknown) => console.error(error));
 	}

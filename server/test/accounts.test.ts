@@ -131,7 +131,8 @@ it("keeps everything about a person behind their own key", async () => {
 		["POST", "/me/delete"],
 		["POST", "/sign-out"],
 		["POST", "/sign-out/others"],
-		["GET", "/me/phones"],
+		["GET", "/me/devices"],
+		["DELETE", "/me/devices/abc"],
 	] as const) {
 		expect((await call(method, path)).status).toBe(401);
 		expect((await call(method, path, "a".repeat(43))).status).toBe(401);
@@ -167,6 +168,47 @@ const devices = async (personId: string) =>
 		.bind(personId)
 		.first("n");
 
+type Device = { id: string; model: string | null; lastUsedAt: number; isThis: boolean };
+const devicesOf = async (key: string, model?: string) => {
+	const headers: Record<string, string> = model ? { "Device-Model": model } : {};
+	const response = await call("GET", "/me/devices", key, undefined, headers);
+	return (await response.json<{ devices: Array<Device> }>()).devices;
+};
+const othersOf = async (key: string) => (await devicesOf(key)).filter(({ isThis }) => !isThis);
+
+it("lists the devices of one person by model, this one first, and signs out only the chosen one", async () => {
+	const tablet = await signIn("apple", "devices");
+	const mine = await signIn("apple", "devices");
+	const old = await signIn("apple", "devices");
+	const stranger = await signIn("apple", "devices-of-another");
+	await devicesOf(tablet.key, "iPad Air");
+	await useDevice(tablet.key, "d");
+
+	const list = await devicesOf(mine.key, "iPhone 17");
+	expect(list[0]).toMatchObject({ model: "iPhone 17", isThis: true });
+	// The third is an app from before it said so.
+	expect(new Set(list.map(({ model }) => model))).toEqual(new Set(["iPhone 17", "iPad Air", null]));
+	expect(list).toHaveLength(3);
+	expect(Math.abs((list[0]?.lastUsedAt ?? 0) - Date.now() / 1000)).toBeLessThan(60);
+	// Older versions leave out the model, and that forgets nothing.
+	expect((await devicesOf(mine.key))[0]?.model).toBe("iPhone 17");
+	await devicesOf(mine.key, "x".repeat(61));
+	expect((await devicesOf(mine.key))[0]?.model).toBe("iPhone 17");
+
+	const out = async (key: string, id = "") =>
+		(await call("DELETE", `/me/devices/${id}`, key)).status;
+	const ipad = list.find(({ model }) => model === "iPad Air")?.id;
+	// Someone else can't, and nobody can lock themselves out this way.
+	expect(await out(stranger.key, ipad)).toBe(204);
+	expect(await out(mine.key, list[0]?.id)).toBe(204);
+	expect(await devicesOf(mine.key)).toHaveLength(3);
+
+	expect(await out(mine.key, ipad)).toBe(204);
+	expect(await (await call("GET", "/me", tablet.key)).json()).toEqual({ error: "signed_out" });
+	expect(await devices(mine.profile.id)).toBe(0);
+	expect((await call("GET", "/me", old.key)).status).toBe(200);
+});
+
 it("signs out every other phone, and stops their notifications", async () => {
 	const lost = await signIn("apple", "lost-phone");
 	const tablet = await signIn("apple", "lost-phone");
@@ -174,8 +216,8 @@ it("signs out every other phone, and stops their notifications", async () => {
 	const stranger = await signIn("apple", "not-lost");
 	expect((await useDevice(lost.key, "a")).status).toBe(204);
 	expect((await useDevice(mine.key, "b")).status).toBe(204);
-	const others = async () => (await call("GET", "/me/phones", mine.key)).json();
-	expect(await others()).toEqual({ others: 2 });
+	const others = () => othersOf(mine.key);
+	expect(await others()).toHaveLength(2);
 
 	expect((await call("POST", "/sign-out/others", mine.key)).status).toBe(204);
 	for (const { key } of [lost, tablet]) {
@@ -183,7 +225,7 @@ it("signs out every other phone, and stops their notifications", async () => {
 		expect(response.status).toBe(401);
 		expect(await response.json()).toEqual({ error: "signed_out" });
 	}
-	expect(await others()).toEqual({ others: 0 });
+	expect(await others()).toEqual([]);
 	expect(await devices(mine.profile.id)).toBe(1);
 	expect(await env.DB.prepare("SELECT count(*) AS n FROM devices").first("n")).toBe(1);
 	expect((await call("GET", "/me", stranger.key)).status).toBe(200);
@@ -198,7 +240,7 @@ it("removes phones that weren't used for a year, with where to notify them", asy
 	)
 		.bind(await hashOf(away.key))
 		.run();
-	expect(await (await call("GET", "/me/phones", mine.key)).json()).toEqual({ others: 0 });
+	expect(await othersOf(mine.key)).toEqual([]);
 	await signIn("apple", "someone-new");
 	expect((await rowsAbout(mine.profile.id))[2]).toBe(1);
 	expect(await devices(mine.profile.id)).toBe(0);
@@ -664,9 +706,10 @@ it.each([false, true])(
 			call(method, path, key, body, canProve, server);
 		await stop(profile.id, forGood);
 
-		expect(await (await ask("GET", "/me/phones")).json()).toEqual({ others: 1 });
+		const [other] = await othersOf(key);
+		expect((await ask("DELETE", `/me/devices/${other?.id}`)).status).toBe(204);
+		expect(await othersOf(key)).toEqual([]);
 		expect((await ask("POST", "/sign-out/others")).status).toBe(204);
-		expect(await (await ask("GET", "/me/phones")).json()).toEqual({ others: 0 });
 		// Only signed out, so the diary on that phone stays.
 		expect(await (await call("GET", "/me", lost.key)).json()).toEqual({ error: "signed_out" });
 

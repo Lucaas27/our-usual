@@ -47,13 +47,13 @@ const outside = async (who: Person, list: string) =>
 	(await (await ask(who, "GET", `/public/lists/${list}`)).json<Shown>()).entries;
 
 it("shows the rules to anyone, and runs nothing", async () => {
-	const response = await request("GET", "/rules");
+	const response = await request("GET", "/terms");
 	const html = await response.text();
 	expect(response.status).toBe(200);
 	expect(response.headers.get("Content-Type")).toMatch(/^text\/html/);
-	expect(html).toContain("<h1>Rules for using TasteDiary</h1>");
+	expect(html).toContain("<h1>Terms and Conditions</h1>");
 	expect(html).toContain("Last changed on 25 December 2026");
-	expect(html).toContain("within three days");
+	expect(html).toContain("as soon as possible");
 	expect(html).toContain("mailto:tastediary@lucasgomes.dev");
 	const nonce = /<style nonce="([\w-]{43})">/.exec(html)?.[1];
 	expect(response.headers.get("Content-Security-Policy")).toBe(
@@ -214,4 +214,10 @@ it("changes nothing for versions of the app that can't show the rules", async ()
 	expect(await eve.status("PUT", `${entry}/reactions/yum`)).toBe(204);
 	expect(await eve.status("PUT", `${entry}/comments/old-${eve.id}`, { words: "Hi" })).toBe(204);
 	expect(await outside(eve, list)).toMatchObject([{ id: "a" }]);
+});
+
+it("still opens from its old address", async () => {
+	const response = await request("GET", "/rules");
+	expect(response.status).toBe(301);
+	expect(response.headers.get("Location")).toBe("/terms");
 });

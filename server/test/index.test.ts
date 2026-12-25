@@ -46,7 +46,7 @@ it("hides the details when the database fails", async () => {
 	expect(log).toHaveBeenCalledOnce();
 });
 
-it.each(["/join", "/privacy", "/rules"])(
+it.each(["/join", "/privacy", "/terms"])(
 	"asks browsers to open %s only with encryption",
 	async (path) => {
 		const response = await app.request(path, { headers: { "CF-Connecting-IP": path } }, env);

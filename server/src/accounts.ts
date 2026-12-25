@@ -10,7 +10,7 @@ import { readRows } from "./list-entries.ts";
 import { notTooManyCodes, notTooOften } from "./not-too-often.ts";
 import { rulesVersion } from "./rules-page.ts";
 import { whyPhotosWait } from "./safety.ts";
-import { aDay, canProve, isJpeg, noStore, sessionLasts, signedIn } from "./signed-in.ts";
+import { aDay, canProve, isJpeg, modelOf, noStore, sessionLasts, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
 const longestName = 50;
@@ -43,8 +43,8 @@ accounts.post("/sign-in", notTooOften, smallBody, async (c) => {
 	const key = newKey();
 	await c.env.DB.batch([
 		c.env.DB.prepare(
-			"INSERT INTO sessions (key_hash, person_id, must_prove) VALUES (?, ?, ?)",
-		).bind(await hashOf(key), personId, Number(canProve(c))),
+			"INSERT INTO sessions (key_hash, person_id, must_prove, model) VALUES (?, ?, ?, ?)",
+		).bind(await hashOf(key), personId, Number(canProve(c)), modelOf(c)),
 		// Where Apple finds those phones goes with them.
 		c.env.DB.prepare("DELETE FROM sessions WHERE last_used_at <= unixepoch() - ?").bind(
 			sessionLasts,
@@ -59,7 +59,7 @@ accounts.post("/sign-out", signedIn, async (c) => {
 	return c.body(null, 204);
 });
 
-/** For someone who lost a phone. The diary already on the others stays there. */
+/** For someone who lost a device. The diary already on the others stays there. */
 accounts.post("/sign-out/others", signedIn, async (c) => {
 	await c.env.DB.prepare("DELETE FROM sessions WHERE person_id = ? AND key_hash <> ?")
 		.bind(c.get("personId"), c.get("keyHash"))
@@ -67,15 +67,26 @@ accounts.post("/sign-out/others", signedIn, async (c) => {
 	return c.body(null, 204);
 });
 
-/** How many other phones are signed in. */
-accounts.get("/me/phones", signedIn, async (c) => {
-	const others = await c.env.DB.prepare(
-		`SELECT count(*) AS others FROM sessions
-		WHERE person_id = ? AND key_hash <> ? AND last_used_at > unixepoch() - ?`,
+/** Every device that is signed in, this one first. A hash can't be used to sign in, so it can be the ID. */
+accounts.get("/me/devices", signedIn, async (c) => {
+	const { results } = await c.env.DB.prepare(
+		`SELECT key_hash AS id, model, last_used_at AS lastUsedAt, key_hash = ?2 AS isThis FROM sessions
+		WHERE person_id = ?1 AND last_used_at > unixepoch() - ?3
+		ORDER BY isThis DESC, last_used_at DESC, key_hash`,
 	)
 		.bind(c.get("personId"), c.get("keyHash"), sessionLasts)
-		.first<number>("others");
-	return c.json({ others });
+		.all<{ id: string; model: string | null; lastUsedAt: number; isThis: number }>();
+	return c.json({ devices: results.map((one) => ({ ...one, isThis: one.isThis === 1 })) });
+});
+
+/** Signs out one other device. It keeps the diary that is on it. This one leaves with /sign-out. */
+accounts.delete("/me/devices/:id", signedIn, async (c) => {
+	await c.env.DB.prepare(
+		"DELETE FROM sessions WHERE key_hash = ?1 AND person_id = ?2 AND key_hash <> ?3",
+	)
+		.bind(c.req.param("id"), c.get("personId"), c.get("keyHash"))
+		.run();
+	return c.body(null, 204);
 });
 
 accounts.get("/me", signedIn, async (c) => c.json(await profileOf(c.env.DB, c.get("personId"))));
