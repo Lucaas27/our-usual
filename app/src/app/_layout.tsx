@@ -18,6 +18,7 @@ import { reloadPlaces, today } from "../places";
 import { startSync } from "../sync";
 import { ThemeProvider, useTheme } from "../theme";
 import { BrokenApp, BrokenScreen, CannotStart } from "../ui/broken";
+import { useOfferDraft } from "../ui/unsaved";
 import { useIsTooOld } from "../version";
 
 // A link straight to another screen still gets the list behind it.
@@ -38,6 +39,7 @@ void SplashScreen.preventAutoHideAsync();
 function Screens() {
   const { colours, isDark } = useTheme();
   useNotices();
+  useOfferDraft();
   const router = useRouter();
   const isTooOld = useIsTooOld();
   useEffect(() => {

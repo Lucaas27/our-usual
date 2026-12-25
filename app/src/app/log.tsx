@@ -3,25 +3,21 @@ import { X } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { draftFrom, type Start, startOf } from "../draft";
 import { readListContent } from "../lists";
 import { changeKind, type Kind, saveVisit } from "../places";
 import { useTheme } from "../theme";
 import { Button, RoundButton } from "../ui/button";
-import { choiceFromMap, type PlaceChoice, PlacePicker, useChosenPlace } from "../ui/place-picker";
+import {
+  choiceFromMap,
+  isTyped,
+  type PlaceChoice,
+  PlacePicker,
+  useChosenPlace,
+} from "../ui/place-picker";
 import { Text } from "../ui/text";
+import { useAskBeforeClosing, useKeptDraft } from "../ui/unsaved";
 import { useVisitDraft, VisitForm } from "../ui/visit-form";
-
-type Start = {
-  /** A place on this phone. */
-  placeId?: string;
-  /** A real place that was just on the map. */
-  overtureId?: string;
-  /** Ticks this list. */
-  listId?: string;
-  /** With `listId`, starts at the place of something in it: who put it there, and its ID. */
-  from?: string;
-  entry?: string;
-};
 
 function firstChoice({ placeId, overtureId, listId, from, entry }: Start): PlaceChoice {
   if (placeId) return { step: "saved", id: placeId };
@@ -34,15 +30,34 @@ function firstChoice({ placeId, overtureId, listId, from, entry }: Start): Place
 
 export default function LogVisitScreen() {
   const start = useLocalSearchParams<Start>();
-  const [choice, setChoice] = useState(() => firstChoice(start));
+  const [kept] = useState(() => draftFrom(start));
+  const [choice, setChoice] = useState(() => kept?.choice ?? firstChoice(start));
   const chosen = useChosenPlace(choice);
   // Kept here, so that changing the place loses nothing else.
-  const draft = useVisitDraft(undefined, { fromList: start.listId });
+  const draft = useVisitDraft(undefined, { fromList: start.listId, kept: kept?.visit });
   /** Another kind for a place that is already saved, kept until the visit is. */
-  const [newKind, setNewKind] = useState<{ id: string; kind: Kind }>();
+  const [newKind, setNewKind] = useState<{ id: string; kind: Kind } | undefined>(kept?.newKind);
   const [failed, setFailed] = useState(false);
   const router = useRouter();
   const close = () => (router.canGoBack() ? router.back() : router.replace("/"));
+
+  const hasWork = draft.hasWork || newKind !== undefined || isTyped(choice);
+  const forget = useKeptDraft(
+    hasWork
+      ? {
+          start: startOf(start),
+          choice,
+          placeName: chosen.place?.name,
+          newKind,
+          visit: draft.written,
+        }
+      : undefined,
+  );
+  const leave = useAskBeforeClosing(hasWork, {
+    title: "Throw this visit away?",
+    text: "You haven’t saved it. What you wrote and the photos you added will be gone.",
+    onThrow: forget,
+  });
 
   // A second tap can arrive before the screen has closed.
   const saved = useRef(false);
@@ -64,6 +79,8 @@ export default function LogVisitScreen() {
       return;
     }
     saved.current = true;
+    forget();
+    leave();
     close();
   };
 

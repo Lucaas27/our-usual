@@ -17,7 +17,15 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { clearOriginals, deletePhoto, maxPhotos, preparePhoto } from "../photos";
+import { readDraft } from "../draft";
+import {
+  clearOriginals,
+  deletePhoto,
+  draftPhotoName,
+  draftPhotoUris,
+  maxPhotos,
+  preparePhoto,
+} from "../photos";
 import { onPicture, useTheme } from "../theme";
 import { Button } from "./button";
 import { Text } from "./text";
@@ -26,13 +34,15 @@ type Problem = "camera-off" | "failed";
 
 /**
  * The photos of a visit being logged or changed. Files added here are deleted when the screen
- * closes. The ones it started with belong to a saved visit, so they are only taken off the list.
+ * closes, unless the draft is kept. The ones it started with belong to a saved visit, so they are only
+ * taken off the list. `kept` names those of a draft that is picked up again.
  */
-export function useDraftPhotos(saved: string[] = []) {
-  const [photos, setPhotos] = useState(saved);
+export function useDraftPhotos(saved: string[] = [], kept: string[] = []) {
+  const [again] = useState(() => draftPhotoUris(kept));
+  const [photos, setPhotos] = useState([...saved, ...again]);
   const [adding, setAdding] = useState(false);
   const [problem, setProblem] = useState<Problem>();
-  const files = useRef(new Set<string>());
+  const files = useRef(new Set(again));
   const open = useRef(true);
 
   useEffect(() => {
@@ -40,7 +50,9 @@ export function useDraftPhotos(saved: string[] = []) {
     const drafts = files.current;
     return () => {
       open.current = false;
-      drafts.forEach(deletePhoto);
+      // It is still there only when the screen went without anyone closing it, such as by breaking.
+      const waiting = readDraft()?.visit.photos ?? [];
+      for (const uri of drafts) if (!waiting.includes(draftPhotoName(uri))) deletePhoto(uri);
       drafts.clear();
     };
   }, []);

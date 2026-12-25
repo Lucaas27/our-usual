@@ -10,6 +10,7 @@ import {
   whenAccountChanges,
 } from "./account";
 import { db, fromLists } from "./db";
+import { forgetDraft } from "./draft";
 import {
   forgetRefused,
   askAgainAfterUpdate,
@@ -512,6 +513,7 @@ function clearDiary() {
   });
   forgetWaiting();
   forgetRefused();
+  forgetDraft();
   clearLeftoverPhotos();
   reloadPlaces();
 }
