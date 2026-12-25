@@ -50,7 +50,7 @@ export const shownVisits = `FROM lists
  * Whether person ?1 may see what is in `talk`: it was said in public, and not by someone in the list
  * who stays hidden. Everyone sees their own.
  */
-const isHeard = `talk.public = 1 AND NOT ${areApart("?1", "talk.author_id")} AND (talk.author_id = ?1 OR NOT EXISTS (
+export const isHeard = `talk.public = 1 AND NOT ${areApart("?1", "talk.author_id")} AND (talk.author_id = ?1 OR NOT EXISTS (
 	SELECT 1 FROM list_people AS speaker JOIN lists AS theirs ON theirs.id = speaker.list_id
 	WHERE speaker.list_id = talk.list_id AND speaker.person_id = talk.author_id
 		AND speaker.joined_at IS NOT NULL AND speaker.shown IS NOT 1

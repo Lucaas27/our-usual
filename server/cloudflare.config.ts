@@ -31,6 +31,10 @@ export default defineConfig(({ mode }) => {
 				APPLE_KEY_ID: bindings.text("R8AFVNBN6F"),
 				// Set by hand on each server. See "Secrets" in docs/architecture.md.
 				APPLE_PRIVATE_KEY: bindings.secret(),
+				// For notifications. Phones with a development build are on Apple's own test service.
+				APNS_HOST: bindings.text(isTest ? "api.sandbox.push.apple.com" : "api.push.apple.com"),
+				APNS_KEY_ID: bindings.text("A4HF6V4W86"),
+				APNS_PRIVATE_KEY: bindings.secret(),
 				// Where messages and reports go. Set by hand on each server, like the key above.
 				CONTACT_INBOX: bindings.secret(),
 				// Who those emails say they are from, so that a test is never taken for a real person.
@@ -46,6 +50,10 @@ export default defineConfig(({ mode }) => {
 				CHANGE_LIMIT: bindings.rateLimit({
 					namespace: isTest ? "2004" : "2003",
 					simple: { limit: 60, period: 60 },
+				}),
+				NOTICE_LIMIT: bindings.rateLimit({
+					namespace: isTest ? "2010" : "2009",
+					simple: { limit: 5, period: 60 },
 				}),
 				CONTACT_LIMIT: bindings.rateLimit({
 					namespace: isTest ? "2006" : "2005",

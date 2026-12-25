@@ -16,6 +16,7 @@ export default defineConfig({
 			miniflare: {
 				bindings: {
 					APPLE_PRIVATE_KEY: privateKey,
+					APNS_PRIVATE_KEY: privateKey,
 					CONTACT_INBOX: "us@example.com",
 					TEST_MIGRATIONS: await readD1Migrations(`${import.meta.dirname}/migrations`),
 				},

@@ -6,6 +6,7 @@ import { joinPage } from "./join-page.ts";
 import { listEntries } from "./list-entries.ts";
 import { listTalk } from "./list-talk.ts";
 import { lists } from "./lists.ts";
+import { notices } from "./notices.ts";
 import { places } from "./places.ts";
 import { privacyPage } from "./privacy-page.ts";
 import { publicLists } from "./public-lists.ts";
@@ -30,6 +31,7 @@ app.route("/", listTalk);
 app.route("/", publicLists);
 app.route("/", safety);
 app.route("/", contact);
+app.route("/", notices);
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 
