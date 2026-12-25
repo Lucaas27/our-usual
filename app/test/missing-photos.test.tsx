@@ -2,7 +2,7 @@ import { act, screen } from "@testing-library/react-native";
 import { File, Paths } from "expo-file-system";
 import { renderRouter } from "expo-router/testing-library";
 import { db } from "../src/db";
-import { fetchPhotos } from "../src/outbox";
+import { fetchPhotos, noteReadAll } from "../src/outbox";
 import { reloadPlaces, saveVisit } from "../src/places";
 import { signOutAndClear } from "../src/sync";
 
@@ -49,6 +49,7 @@ it("shows the drawing of the kind of place once a photo may never come", async (
 });
 
 it("doesn't call such a photo arriving on the welcome screen", async () => {
+  noteReadAll(true);
   await act(async () => logWithoutPhoto(1));
   await renderRouter("./src/app", { initialUrl: "/welcome" });
   expect(screen.getByText(/Your photos are still arriving, 1 of 2 so far/)).toBeOnTheScreen();

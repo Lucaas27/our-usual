@@ -11,6 +11,7 @@ import { Face } from "../ui/face";
 import { PhotoWall } from "../ui/photo-wall";
 import { RimWithSeat, StatusBarOverPicture } from "../ui/rim";
 import { Text } from "../ui/text";
+import { useIsTooOld } from "../version";
 
 /** After signing in to an account that was already there: what has come back so far. */
 export default function WelcomeScreen() {
@@ -19,6 +20,7 @@ export default function WelcomeScreen() {
   const router = useRouter();
   const profile = useProfile();
   const status = useStatus();
+  const isTooOld = useIsTooOld();
   const { visits, photos } = useTotals();
   const here = photos - status.photosToFetch.size - status.photosMissing.size;
   // One that may never come is no reason to keep waiting.
@@ -52,7 +54,7 @@ export default function WelcomeScreen() {
             colour={colours.muted}
             style={{ lineHeight: 24, flexGrow: 1 }}
           >
-            {describe(status, visits, photos)}
+            {isTooOld ? tooOld : describe(status, visits, photos)}
           </Text>
           <Button
             label="Open my diary"
@@ -65,13 +67,24 @@ export default function WelcomeScreen() {
   );
 }
 
-function describe({ state, photosToFetch, photosMissing }: Status, visits: number, photos: number) {
+const tooOld = "This version of the app is too old to bring your diary back. Update it first.";
+
+function describe(
+  { state, noSignal, hasReadAll, photosToFetch, photosMissing }: Status,
+  visits: number,
+  photos: number,
+) {
   const coming = photosToFetch.size;
   const missing = photosMissing.size;
   const expected = photos - missing;
   if (state === "behind") {
+    if (!noSignal) {
+      return "Something went wrong on our side, so some of your diary may be missing. The rest comes back by itself in a while.";
+    }
     return "There’s no connection, so some of your diary may be missing. The rest comes back by itself when there’s signal.";
   }
+  // Until then, nobody knows how many visits there are.
+  if (!hasReadAll) return "Bringing your diary back…";
   if (coming > 0) {
     const all = visits === 1 ? "Your visit is" : `All ${visits} visits are`;
     return `${all} here. Your photos are still arriving, ${expected - coming} of ${expected} so far. You can start using the app.`;

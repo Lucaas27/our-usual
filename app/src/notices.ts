@@ -11,12 +11,25 @@ import { forgetSetting, readSetting, saveSetting } from "./settings";
 // The server decides who hears about what.
 
 export type Wanted = { invitations: boolean; comments: boolean; reactions: boolean };
-const none: Wanted = { invitations: false, comments: false, reactions: false };
 const wantsAny = (wanted: Wanted) => Object.values(wanted).includes(true);
 
 export function readWanted(): Wanted {
-  const saved = readSetting("notices");
-  return saved ? { ...none, ...(JSON.parse(saved) as Partial<Wanted>) } : none;
+  const saved = parse(readSetting("notices"));
+  return {
+    invitations: saved.invitations === true,
+    comments: saved.comments === true,
+    reactions: saved.reactions === true,
+  };
+}
+
+/** Nothing for one that is damaged, so that all are off and can be chosen again. */
+function parse(saved = "{}"): Record<string, unknown> {
+  try {
+    const wanted: unknown = JSON.parse(saved);
+    return isRecord(wanted) ? wanted : {};
+  } catch {
+    return {};
+  }
 }
 
 /** Asks the first time only. After a no, only the iPhone's settings can change it. */

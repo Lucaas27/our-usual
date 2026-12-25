@@ -1,3 +1,4 @@
+import type * as Apple from "expo-apple-authentication";
 import type * as Constants from "expo-constants";
 import type * as FileSystem from "expo-file-system";
 import type * as SecureStore from "expo-secure-store";
@@ -29,6 +30,13 @@ class Server {
     const { method = "GET", body, headers } = options;
     this.asked.push(`${method} ${path}`);
     if (this.isDown) throw new Error("no signal");
+    if (path === "/sign-in/code") return Response.json({ code: "one-time" });
+    if (path === "/sign-in") {
+      const { token } = JSON.parse(body as string) as { token: string };
+      const profile = { id: token, name: "Sam", photo: null, signIns: ["apple"] };
+      return Response.json({ key: `key-${token}`, profile });
+    }
+    if (path === "/sign-out") return new Response(null, { status: 204 });
     const person = String((headers as Record<string, string>).Authorization).split("-")[1]!;
     if (person === "nobody") return Response.json({ error: "signed_out" }, { status: 401 });
     const response = this.route(person, method, path, body);
@@ -137,16 +145,22 @@ function newPhone(person?: string) {
       constants.expoConfig!.version = version;
     };
     update("1.30.0");
+    const account = require("../src/account") as typeof Account;
+    const apple = require("expo-apple-authentication") as typeof Apple;
     return {
       /** Gives it another version of the app. */
       update,
-      ...(require("../src/account") as typeof Account),
+      ...account,
       ...(require("../src/db") as typeof Database),
       ...(require("../src/outbox") as typeof Outbox),
       ...(require("../src/photos") as typeof Photos),
       ...(require("../src/places") as typeof Places),
       ...(require("../src/records") as typeof Records),
       ...(require("../src/sync") as typeof Sync),
+      signInAs: (someone: string) => {
+        jest.mocked(apple.signInAsync).mockResolvedValue({ identityToken: someone } as never);
+        return account.signIn("apple");
+      },
       take: (text: string) => {
         const file = new File(Paths.cache, `${text}.jpg`);
         void file.write(new TextEncoder().encode(text));
@@ -891,6 +905,43 @@ it("keeps the diary on the phone when the account signs it out", async () => {
   expect(phone.readAccount()).toBeUndefined();
   expect(visits(phone)).toHaveLength(1);
   expect(phone.readStatus().unsent).toBe(1);
+});
+
+it.each(["an answer", "no signal"])(
+  "fetches for whoever signs in while an old round is ending with %s",
+  async (ending) => {
+    const other = newPhone("alex");
+    other.saveVisit({ place: cafe, score: 5 });
+    await other.sync();
+    const phone = newPhone("sam");
+    server.meanwhile = async () => {
+      await phone.signOutAndClear();
+      await phone.signInAs("alex");
+      // The app asks as soon as someone signs in.
+      void phone.sync();
+      if (ending === "no signal") throw new Error(ending);
+    };
+    await phone.sync();
+    expect(visits(phone)).toHaveLength(1);
+    expect(phone.readStatus()).toMatchObject({ state: "quiet", hasReadAll: true });
+  },
+);
+
+it("knows whether it is behind for want of signal, and whether it has read everything", async () => {
+  const phone = newPhone("sam");
+  expect(phone.readStatus().hasReadAll).toBe(false);
+  server.isDown = true;
+  await phone.sync();
+  expect(phone.readStatus()).toMatchObject({ state: "behind", noSignal: true, hasReadAll: false });
+  server.isDown = false;
+  const broken = jest
+    .mocked(globalThis.fetch)
+    .mockImplementation(async () => Response.json({ error: "broken" }, { status: 500 }));
+  await phone.sync();
+  expect(phone.readStatus()).toMatchObject({ state: "behind", noSignal: false, hasReadAll: false });
+  broken.mockImplementation(server.answer as typeof fetch);
+  await phone.sync();
+  expect(phone.readStatus()).toMatchObject({ state: "quiet", hasReadAll: true });
 });
 
 it("sends everything again when the phone moves to another account", async () => {

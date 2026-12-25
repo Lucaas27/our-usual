@@ -12,6 +12,10 @@ export type Kind = "visit" | "want";
 export type Status = {
   /** `behind` means the last try failed, and another will follow. */
   state: "quiet" | "working" | "behind";
+  /** Why it is behind: the phone couldn't reach the server, or the server or the app went wrong. */
+  noSignal: boolean;
+  /** This phone has read the account to its end, so nothing is missing without being counted. */
+  hasReadAll: boolean;
   /** Visits and places to try that the account doesn't have yet. */
   unsent: number;
   photosToSend: number;
@@ -69,8 +73,16 @@ export const readWaiting = () =>
     "SELECT id, kind, changed_at FROM unsent ORDER BY changed_at",
   );
 
+let hasReadAll = false;
+/** Starts afresh with false, for someone else's account or after signing out. */
+export const noteReadAll = (all: boolean) => {
+  hasReadAll = all;
+};
+
 let status: Status = {
   state: "quiet",
+  noSignal: false,
+  hasReadAll: false,
   unsent: 0,
   photosToSend: 0,
   photosToFetch: new Set(),
@@ -92,12 +104,14 @@ export const useIsComing = (photo: string) =>
 export const useIsMissing = (photo: string) =>
   useSyncExternalStore(subscribe, () => status.photosMissing.has(photo));
 
-export function refreshStatus(state = status.state) {
+export function refreshStatus(state = status.state, noSignal = status.noSignal) {
   const toFetch = photoJobs().filter(({ job }) => job === "fetch");
   const { unsent, photosToSend } = waiting();
   const names = (jobs: PhotoToMove[]) => new Set(jobs.map(({ file }) => file));
   status = {
     state,
+    noSignal,
+    hasReadAll,
     unsent,
     photosToSend,
     photosToFetch: names(toFetch.filter((photo) => !isMissing(photo))),

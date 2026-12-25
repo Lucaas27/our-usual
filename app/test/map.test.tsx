@@ -1,7 +1,7 @@
-import { act, fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import * as Location from "expo-location";
 import { renderRouter } from "expo-router/testing-library";
-import { AccessibilityInfo, AppState, Linking } from "react-native";
+import { AccessibilityInfo, Alert, AppState, Linking } from "react-native";
 import { db } from "../src/db";
 import { type PlaceRow, squareAt } from "../src/squares";
 import { type PlaceInfo, reloadPlaces, saveVisit, saveWant } from "../src/places";
@@ -385,4 +385,19 @@ it("stays put when you move the map while it's still finding you", async () => {
   expect(screen.getByRole("button", { name: "Go to my location" })).toBeEnabled();
   await act(async () => found(leeds));
   expect(easeTo).not.toHaveBeenCalled();
+});
+
+it("says so when the maps app can't be opened", async () => {
+  saveVisit({ place: place("Good"), score: 9 });
+  jest.spyOn(Linking, "openURL").mockRejectedValue(new Error("no app"));
+  jest.spyOn(Linking, "canOpenURL").mockResolvedValue(false);
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+  await openMap();
+  await press("Open in Maps");
+  await waitFor(() =>
+    expect(alert).toHaveBeenCalledWith(
+      "That didn’t work",
+      "The map couldn’t be opened. Try again in a while.",
+    ),
+  );
 });

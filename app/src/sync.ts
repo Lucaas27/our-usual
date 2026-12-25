@@ -18,6 +18,7 @@ import {
   forgetWaiting,
   noteRefused,
   noteNotThere,
+  noteReadAll,
   noteRoomForPhotos,
   noteTry,
   noteUnread,
@@ -116,16 +117,23 @@ async function run() {
   try {
     while (again) {
       again = false;
-      await goRound();
+      const key = readAccount()?.key;
+      try {
+        await goRound();
+      } catch (error) {
+        // Whoever signed in while that round was ending needs one of their own.
+        if (!readAccount() || readAccount()?.key === key) throw error;
+        again = true;
+      }
     }
     failures = 0;
     noteTry();
     refreshStatus("quiet");
   } catch (error) {
-    if (error instanceof SignedOut || !readAccount()) return refreshStatus("quiet");
-    // Usually no signal. What's left stays in the outbox.
+    if (!readAccount()) return refreshStatus("quiet");
+    // What's left stays in the outbox.
     noteTry();
-    refreshStatus("behind");
+    refreshStatus("behind", error instanceof NoSignal);
     later(retryAfter[Math.min(failures, retryAfter.length - 1)]!);
     failures += 1;
   }
@@ -133,6 +141,12 @@ async function run() {
 
 /** Signed out, or in as someone else, while an answer was on its way. */
 class SignedOut extends Error {}
+class NoSignal extends Error {}
+
+const ask = (...request: Parameters<typeof send>) =>
+  send(...request).catch(() => {
+    throw new NoSignal();
+  });
 
 async function goRound() {
   const account = readAccount();
@@ -154,6 +168,7 @@ function settleIn(personId: string) {
   const here = accountHere();
   if (here?.personId === personId) return;
   forgetRefused();
+  noteReadAll(false);
   photosMustWait = false;
   db.withTransactionSync(() => {
     forgetWaiting();
@@ -208,7 +223,7 @@ async function sendAll(changes: Change[], check: () => void) {
 }
 
 async function sendSome(changes: Change[], check: () => void) {
-  const response = await send("POST", "/diary/changes", { changes });
+  const response = await ask("POST", "/diary/changes", { changes });
   check();
   const answer = await readAnswer(response);
   check();
@@ -274,7 +289,9 @@ function noteLateAgain(changes: Change[], answer: unknown) {
 
 /** Asks who is signed in, which signs the phone out if nobody is, then gives up for now. */
 async function failed(): Promise<never> {
-  await call("GET", "/me");
+  await call("GET", "/me").catch((error: unknown) => {
+    if (!readAccount()) throw error;
+  });
   throw new Error("The account didn't answer properly");
 }
 
@@ -307,11 +324,10 @@ function readUnsent(): Change[] {
 async function fetchChanges(check: () => void) {
   for (let more = true; more;) {
     const { personId, seen } = accountHere()!;
-    const page = (await call("GET", `/diary/changes?since=${seen}`)) as {
-      changes: Change[];
-      next: number;
-      more: boolean;
-    };
+    const response = await ask("GET", `/diary/changes?since=${seen}`);
+    check();
+    if (!response.ok) await failed();
+    const page = (await response.json()) as { changes: Change[]; next: number; more: boolean };
     check();
     const gone: string[] = [];
     db.withTransactionSync(() => {
@@ -328,6 +344,8 @@ async function fetchChanges(check: () => void) {
     }
     more = page.more;
   }
+  noteReadAll(true);
+  refreshStatus();
 }
 
 /**
@@ -469,7 +487,7 @@ async function sendPhotoFiles(check: () => void) {
       // Lost from this phone. The account may have it, if it never got to say so. If not, nobody does.
       if (!(await fetchPhoto(photo, check))) leaveOutPhoto(photo);
     } else {
-      const response = await send("PUT", photoPath(photo), await file.bytes());
+      const response = await ask("PUT", photoPath(photo), await file.bytes());
       const isFull = readFull(response, await readAnswer(response)) !== undefined;
       check();
       // The others won't fit either.
@@ -504,7 +522,7 @@ async function fetchPhotoFiles(check: () => void) {
 
 /** Says whether the account has it. */
 async function fetchPhoto(photo: { file: string; visit_id: string }, check: () => void) {
-  const response = await send("GET", photoPath(photo));
+  const response = await ask("GET", photoPath(photo));
   check();
   if (response.status === 404) return false;
   if (!response.ok) await failed();
@@ -563,6 +581,7 @@ function clearDiary() {
   });
   forgetWaiting();
   forgetRefused();
+  noteReadAll(false);
   forgetDraft();
   clearLeftoverPhotos();
   reloadPlaces();

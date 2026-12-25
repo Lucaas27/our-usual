@@ -4,6 +4,7 @@ import * as Notifications from "expo-notifications";
 import { renderRouter } from "expo-router/testing-library";
 import { readAccount, signIn } from "../src/account";
 import { readWanted } from "../src/notices";
+import { saveSetting } from "../src/settings";
 import { signOutAndClear } from "../src/sync";
 
 jest.mock("expo-crypto", () => jest.requireActual("node:crypto"));
@@ -104,6 +105,18 @@ it("asks the iPhone at the first switch, and tells the server what this phone wa
     { token: "abc123", invitations: true, comments: true, reactions: false },
   ]);
 });
+
+it.each(["{not json", "null", '{"comments":"yes"}'])(
+  "shows everything off when what it kept is damaged: %s",
+  async (damaged) => {
+    await signIn("apple");
+    saveSetting("notices", damaged);
+    await open();
+    for (const name of ["Invitations", "Comments", "Reactions"]) {
+      expect(screen.getByRole("switch", { name })).toHaveProp("value", false);
+    }
+  },
+);
 
 it("leaves the switch off after a no, and says where to change it", async () => {
   answerTo(false);
