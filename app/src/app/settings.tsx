@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { ArrowUpRight, ChevronRight } from "lucide-react-native";
+import { ArrowUpRight, ChevronRight, Download } from "lucide-react-native";
 import { type ReactNode, useCallback, useState } from "react";
 import { Alert, Linking, Pressable, StyleSheet, Switch, View } from "react-native";
 import { useProfile } from "../account";
@@ -10,6 +10,7 @@ import { serverAddress } from "../server";
 import { deleteEverything, isAllSaved, signOutAndClear } from "../sync";
 import { useTheme } from "../theme";
 import { Button } from "../ui/button";
+import { useDownload } from "../ui/download";
 import { SettingsGroup, SettingsPage } from "../ui/settings-page";
 import { Sheet } from "../ui/sheet";
 import { Text } from "../ui/text";
@@ -24,6 +25,7 @@ export default function SettingsScreen() {
   const { visits, photos } = useTotals();
   const { busy, problem, run } = useWork();
   const status = useStatus();
+  const download = useDownload();
   const isTooOld = useIsTooOld();
   const [isDeleting, setDeleting] = useState(false);
   const blocked = useBlockedCount(profile?.id);
@@ -110,6 +112,13 @@ export default function SettingsScreen() {
           ) : null}
         </SettingsGroup>
         <SettingsGroup>
+          <Row
+            label={download.busy ? "Making your file…" : "Download my diary"}
+            disabled={download.busy}
+            onPress={download.ask}
+          >
+            <Download size={18} color={colours.muted} />
+          </Row>
           <Row label="Contact us" onPress={() => router.push("/contact")}>
             <ChevronRight size={18} color={colours.muted} />
           </Row>

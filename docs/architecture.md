@@ -135,6 +135,14 @@ Each is called `CLOUDFLARE_API_TOKEN`, and lives in its own environment on GitHu
 
 Cloudflare can limit a key to one server or one bucket, but not to one database. See `docs/adr/2026-12-25-each-deploy-has-its-own-key.md`.
 
+## Downloading the diary
+
+1. "Download my diary" in Settings says what the file holds, and how many photos aren't on the phone.
+2. `app/src/download.ts` writes a zip to the cache folder, one photo at a time, then the page (`app/src/download-page.ts`) and `tastediary.json`. The server isn't asked for anything.
+3. The share sheet opens. The zip is deleted at once if it went nowhere, or after five minutes. Starting the app clears any that is left.
+
+See `docs/adr/2026-12-25-a-download-is-a-copy-to-keep.md`.
+
 ## Privacy
 
 The privacy policy is `server/src/privacy-page.ts`, at `/privacy` on the server. The app's Settings open it. Its sentences are promises, so when what is kept, shared or logged changes, change the page in the same pull request.
