@@ -31,6 +31,7 @@ TasteDiary is an iPhone-first app for logging the places you eat and drink. `doc
 - `server/migrations/` holds the server's database steps. A push to `main` runs new ones just before the new code, so they must also suit the old code. Never edit one that has shipped.
 - The app uses the test server in development and the live one in TestFlight builds. `EXPO_PUBLIC_SERVER` names another, such as one on this Mac. See `app/src/server.ts`.
 - `app/src/db.ts` holds the phone's database steps. Add new ones to the end; never edit one that has shipped.
+- A visit's fields in an account only ever grow, and every new one is optional. Older versions of the app pass on the ones they don't know (`unknownIn` in `app/src/records.ts`). A version that starts to know one adds it to the lists there, and asks for the whole diary again in its database step, as `note_shared` did.
 - Tests run the phone's SQL on Node's SQLite, so only a simulated iPhone proves the real one.
 - Add app libraries with `npx expo install`, which picks the version that fits this Expo release.
 - Any code that changes a visit or place to try must call `noteChange` from `app/src/outbox.ts` in the same database step, or the account never hears of it.

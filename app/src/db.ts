@@ -101,6 +101,10 @@ const migrations = [
   `ALTER TABLE visits ADD COLUMN note_shared INTEGER NOT NULL DEFAULT 0
     CHECK (note_shared IN (0, 1));
   UPDATE account_here SET seen = 0;`,
+  // What a newer version of the app said about it that this one doesn't know, as JSON. It is sent
+  // back with the next change. See records.ts.
+  `ALTER TABLE visits ADD COLUMN unknown TEXT NOT NULL DEFAULT '{}';
+  ALTER TABLE wants ADD COLUMN unknown TEXT NOT NULL DEFAULT '{}';`,
 ];
 
 /** The server takes no visit or place to try that names more. */
