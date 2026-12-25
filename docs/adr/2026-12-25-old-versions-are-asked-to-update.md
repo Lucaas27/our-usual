@@ -5,7 +5,6 @@
 - The app says its version with every request. The server can refuse versions below a number we set, and starts by refusing none.
 - A refused app says that it is time to update, once each time it is opened. The diary stays readable, and new visits wait on the phone.
 - Signing out, deleting the account and writing to us work from any version.
-- Every version works for at least six months after the next one is released.
 - The version isn't stored or logged.
 
 ## Why

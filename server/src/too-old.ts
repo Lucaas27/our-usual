@@ -2,7 +2,7 @@ import type { MiddlewareHandler } from "hono";
 
 // Lets us stop supporting old versions of the app, so that the server can change in ways they don't
 // understand. The app shows a screen that asks for an update, and keeps the diary readable. How to
-// raise the oldest one, and what we promised, is in docs/old-versions.md.
+// raise the oldest one, and what always works, is in docs/old-versions.md.
 
 /** What someone can always do, however old their app: leave, take everything with them, or ask us. */
 const always = new Set(["/sign-out", "/me/delete", "/contact", "/health"]);
