@@ -117,7 +117,9 @@ The form in Settings sends to `/contact` (`server/src/contact.ts`), which emails
 | `CONTACT_INBOX` | The inbox for messages and reports. It is somebody's own address, so it is never in the code. |
 | `APNS_PRIVATE_KEY` | The key for sending notifications, used only in `server/src/apns.ts` |
 
-Set each by hand on both `tastediary-staging` and `tastediary` with `npx cf workers secrets bulk-edit --worker NAME --file FILE`, and delete the file afterwards.
+The two servers have different Apple keys, named in `server/cloudflare.config.ts`. The test one's notification key reaches only Apple's test service and this app. Never put a live key on the test server: it runs pull requests before anyone has read them. Apple allows two Sign in with Apple keys for each app and both are in use, so to replace the live one, revoke the test one first.
+
+Set each secret by hand, on `tastediary-staging` and on `tastediary`, with `npx cf workers secrets bulk-edit --worker NAME --file FILE`, and delete the file afterwards.
 
 ### Keys that deploy
 

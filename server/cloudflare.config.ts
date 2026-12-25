@@ -35,12 +35,13 @@ export default defineConfig(({ mode }) => {
 				// Who a sign-in must be for. Both are public names, not secrets.
 				APPLE_CLIENT_ID: bindings.text("com.tastediary.app"),
 				APPLE_TEAM_ID: bindings.text("LT44KP8XJX"),
-				APPLE_KEY_ID: bindings.text("R8AFVNBN6F"),
+				// The test server runs code nobody has reviewed yet, so it never gets the live one's keys.
+				APPLE_KEY_ID: bindings.text(isTest ? "7DKHJ7RPM5" : "R8AFVNBN6F"),
 				// Set by hand on each server. See "Secrets" in docs/architecture.md.
 				APPLE_PRIVATE_KEY: bindings.secret(),
 				// For notifications. Phones with a development build are on Apple's own test service.
 				APNS_HOST: bindings.text(isTest ? "api.sandbox.push.apple.com" : "api.push.apple.com"),
-				APNS_KEY_ID: bindings.text("A4HF6V4W86"),
+				APNS_KEY_ID: bindings.text(isTest ? "B3WPC67J5P" : "A4HF6V4W86"),
 				APNS_PRIVATE_KEY: bindings.secret(),
 				// Where messages and reports go. Set by hand on each server, like the key above.
 				CONTACT_INBOX: bindings.secret(),
