@@ -98,3 +98,31 @@ it("logs nothing about a place file, whether it is refused or can't be counted",
 		expect(log).not.toHaveBeenCalled();
 	}
 });
+
+it("refuses someone who reads public lists faster than a person could, and nobody else", async () => {
+	const [sam, alex] = [await person("Sam"), await person("Alex")];
+	const list = await alex.make("Cafés", "public");
+	const paths = [
+		`/public/lists/${list}`,
+		"/public/lists?latitude=53&longitude=-2&km=5",
+		`/public/people/${alex.id}`,
+		"/public/dishes?place=made-up",
+	];
+	const read = (n: number) => sam.call("GET", paths[n % paths.length] ?? "");
+	const all = await statuses(250, read);
+	// Two a second for a whole minute is still fine.
+	expect(all.slice(0, 120)).not.toContain(429);
+	expect(all).toContain(429);
+	expect(await alex.status("GET", `/public/lists/${list}`)).toBe(200);
+});
+
+it("doesn't count photos in public lists, because one screen shows dozens", async () => {
+	const [sam, alex] = [await person("Sam"), await person("Alex")];
+	const list = `/public/lists/${await alex.make("Cafés", "public")}`;
+	vi.spyOn(env.READ_LIMIT, "limit").mockResolvedValue(refused);
+	expect(await sam.status("GET", list)).toBe(429);
+	expect(await sam.status("GET", `/public/people/${alex.id}`)).toBe(429);
+	// There are no such photos, but they were looked for.
+	expect(await sam.status("GET", `${list}/people/${alex.id}/photo`)).toBe(404);
+	expect(await sam.status("GET", `${list}/people/${alex.id}/visits/a/photos/1.jpg`)).toBe(404);
+});

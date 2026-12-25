@@ -68,6 +68,19 @@ export const notTooMuch: MiddlewareHandler<SignedIn> = async (c, next) => {
 	return success ? next() : c.json({ error: "too_many_tries" }, 429);
 };
 
+/**
+ * For public lists and the people in them, so that no script can copy them all. The largest list
+ * takes about 25 calls to read. Photos don't count: one screen shows dozens, and nobody can ask for one
+ * without having read the list it is in.
+ */
+export const notTooMuchReading: MiddlewareHandler<SignedIn> = async (c, next) => {
+	if (/\/people\/[^/]+\/(photo|visits\/[^/]+\/photos\/[^/]+)$/.test(c.req.path)) {
+		return next();
+	}
+	const { success } = await c.env.READ_LIMIT.limit({ key: c.get("personId") });
+	return success ? next() : c.json({ error: "too_many_tries" }, 429);
+};
+
 /** The phone sends 25 changes at a time, so even a long diary gets there in a few minutes. */
 export const notTooManyChanges: MiddlewareHandler<SignedIn> = async (c, next) => {
 	const { success } = await c.env.CHANGE_LIMIT.limit({ key: `diary:${c.get("personId")}` });

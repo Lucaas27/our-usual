@@ -68,6 +68,10 @@ export default defineConfig(({ mode }) => {
 					namespace: isTest ? "2016" : "2015",
 					simple: { limit: 60, period: 60 },
 				}),
+				READ_LIMIT: bindings.rateLimit({
+					namespace: isTest ? "2020" : "2019",
+					simple: { limit: 120, period: 60 },
+				}),
 				CHANGE_LIMIT: bindings.rateLimit({
 					namespace: isTest ? "2004" : "2003",
 					simple: { limit: 60, period: 60 },

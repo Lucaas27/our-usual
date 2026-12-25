@@ -197,6 +197,7 @@ They are far above what anyone does by hand, and stop one person or script from 
 | People in a list | 10, with those who were asked |
 | Unused links for a list | 20, for 14 days each |
 | Comments on a visit in a list | 200, of which the last 50 are for people in the list, and 20 from anyone else |
+| Reading public lists and the people in them | 120 a minute for each person, without the photos |
 | Lists of one person in a search around a town | 3, those with the most places |
 | Reports | 50 a day for each person |
 | Notifications to one person about another | 5 a minute of each kind |
