@@ -1,6 +1,7 @@
 version: 2
 
-# Only security fixes, not every new version: a limit of 0 turns the everyday updates off.
+# For packages, only security fixes and not every new version: a limit of 0 turns the everyday
+# updates off.
 # `build` fits the rule for commit messages and never raises the app's version.
 updates:
   - package-ecosystem: npm
@@ -11,10 +12,15 @@ updates:
     commit-message:
       prefix: build
 
+  # GitHub names no security problems for actions that are pinned to a commit, so these get every new
+  # version, together and once a month. They wait for Lucas.
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 0
+      interval: monthly
+    open-pull-requests-limit: 1
+    groups:
+      actions:
+        patterns: ["*"]
     commit-message:
       prefix: build
