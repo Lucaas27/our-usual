@@ -1,0 +1,77 @@
+name: Security updates
+
+# Merges Dependabot's small security fixes once their checks pass, and gives the rest to Lucas.
+# This always runs from `main`, and never checks out or runs anything from the pull request.
+on:
+  workflow_run:
+    workflows: [Check]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      # To start the checks and the deploy on `main`.
+      actions: write
+    steps:
+      - name: Merge a small fix, or ask Lucas
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD: ${{ github.event.workflow_run.head_sha }}
+          RESULT: ${{ github.event.workflow_run.conclusion }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          pr="$(gh pr list --head "$BRANCH" --author app/dependabot --json number,headRefOid \
+            --jq ".[] | select(.headRefOid == \"$HEAD\") | .number")"
+          if [ -z "$pr" ]; then
+            echo "Closed, or newer than these checks."
+            exit 0
+          fi
+
+          ask() {
+            echo "Waits for $OWNER: $1"
+            gh pr edit "$pr" --add-assignee "$OWNER"
+            exit 0
+          }
+
+          # A newer commit cancels its older checks, and has its own.
+          if [ "$RESULT" = cancelled ]; then exit 0; fi
+          if [ "$RESULT" != success ]; then ask "the checks did not pass."; fi
+
+          commits="$(gh api "repos/$GH_REPO/pulls/$pr/commits" --jq '.[].author.login')"
+          if [ "$commits" != "dependabot[bot]" ]; then ask "it is not one commit by Dependabot."; fi
+
+          # Expo chooses the versions in app/package.json. A fix deeper down only changes the lock file.
+          files="$(gh api --paginate "repos/$GH_REPO/pulls/$pr/files" --jq '.[].filename')"
+          if grep -vqE '^(app/package-lock|(server|place-data|release)/package(-lock)?)\.json$' <<< "$files"; then
+            ask "it changes more than the packages that may update by themselves."
+          fi
+
+          # Dependabot writes "Bumps x from 1.2.3 to 1.2.4", and "Updates x from ..." for each of several.
+          moves="$(gh api "repos/$GH_REPO/commits/$HEAD" --jq .commit.message |
+            sed -nE 's/^(Bumps|Updates) .* from v?([0-9][^ ]*) to v?([0-9][^ ]*[0-9a-z])\.?$/\2 \3/p')"
+          if [ -z "$moves" ]; then ask "it does not say which versions change."; fi
+          while read -r from to; do
+            IFS=. read -r from_major from_minor _ <<< "$from"
+            IFS=. read -r to_major to_minor _ <<< "$to"
+            # Before 1.0, the second number is the one that breaks things.
+            if [ "$from_major" != "$to_major" ] ||
+              { [ "$from_major" = 0 ] && [ "$from_minor" != "$to_minor" ]; }; then
+              ask "$from to $to is a big step."
+            fi
+          done <<< "$moves"
+
+          gh pr merge "$pr" --merge --match-head-commit "$HEAD" || ask "GitHub would not merge it."
+          # GitHub starts nothing by itself after a merge made with this token.
+          gh workflow run check.yml --ref main
