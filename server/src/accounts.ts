@@ -72,6 +72,44 @@ accounts.post("/me/rules", signedIn, smallBody, async (c) => {
 	return c.json(await profileOf(c.env.DB, c.get("personId")));
 });
 
+/**
+ * Whether the account in `people` was made but never used. A list counts as use too, because
+ * deleting its owner would take it from everyone in it.
+ */
+const isNew = `(people.name IS NULL
+	AND NOT EXISTS (SELECT 1 FROM diary WHERE diary.person_id = people.id)
+	AND NOT EXISTS (SELECT 1 FROM list_people WHERE list_people.person_id = people.id))`;
+
+/**
+ * Someone new says no to the rules, perhaps because they are under 13, so nothing about them stays.
+ * An account in use is never deleted here. `/me/delete` is for those.
+ */
+accounts.post("/me/refuse-rules", signedIn, smallBody, async (c) => {
+	const personId = c.get("personId");
+	const { appleCode } = await bodyOf(c);
+	const subject = await appleSubjectOf(c.env.DB, personId);
+	const gone = await c.env.DB.prepare(`DELETE FROM people WHERE id = ? AND ${isNew} RETURNING 1`)
+		.bind(personId)
+		.first();
+	if (!gone) {
+		return c.json({ error: "account_in_use" }, 409);
+	}
+	if (subject && typeof appleCode === "string") {
+		await disconnectApple(c.env, subject, appleCode).catch((error: unknown) =>
+			console.error(String(error)),
+		);
+	}
+	// They may have added a photo of themselves.
+	await deleteFiles(c.env.PHOTOS, personId).catch((error: unknown) => console.error(error));
+	return c.body(null, 204);
+});
+
+const appleSubjectOf = (db: D1Database, personId: string) =>
+	db
+		.prepare("SELECT subject FROM sign_ins WHERE person_id = ? AND provider = 'apple'")
+		.bind(personId)
+		.first<string>("subject");
+
 /** Deletes the account and everything in it, for good. */
 accounts.post("/me/delete", signedIn, smallBody, async (c) => {
 	const personId = c.get("personId");
@@ -187,7 +225,7 @@ async function profileOf(db: D1Database, personId: string) {
 		db
 			.prepare(
 				`SELECT name, photo, rules_version IS ?2 AS accepted,
-					name IS NULL AND NOT EXISTS (SELECT 1 FROM diary WHERE person_id = ?1) AS isNew
+					${isNew} AS isNew
 				FROM people WHERE id = ?1`,
 			)
 			.bind(personId, rulesVersion),

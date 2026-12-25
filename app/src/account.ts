@@ -77,11 +77,15 @@ export function useProfile() {
   );
 }
 
+/** From the last sign-in, for someone who then refuses the rules. Never kept on the phone. */
+let freshAppleCode: string | undefined;
+
 /** Signs in or makes an account. Gives nothing if the person changed their mind. */
 export async function signIn(provider: Provider) {
   const proof = await askFor(provider, await newCode());
   if (!proof) return undefined;
-  const { name, ...sent } = proof;
+  const { name, appleCode, ...sent } = proof;
+  freshAppleCode = appleCode;
   const next = (await call("POST", "/sign-in", sent)) as Account;
   await keep(next);
   await fetchPhoto();
@@ -92,6 +96,20 @@ export const saveName = (name: string) => update("PATCH", "/me", { name });
 
 /** Accepts the rules, and says that this person is 13 or over. */
 export const acceptRules = (version: string) => update("POST", "/me/rules", { version });
+
+/**
+ * Someone who is making an account says no. The server deletes what it has of them, and the diary
+ * stays on this phone. They are signed out even if the server can't be reached.
+ */
+export async function refuseRules() {
+  try {
+    await call("POST", "/me/refuse-rules", { appleCode: freshAppleCode });
+  } catch (error) {
+    console.error(error);
+    return signOut();
+  }
+  await forgetAccount();
+}
 
 export async function savePhoto(original: string) {
   const small = await preparePhoto(original, 512);

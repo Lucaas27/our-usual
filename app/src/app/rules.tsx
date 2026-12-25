@@ -8,7 +8,7 @@ import {
   AccountProblem,
   readAccount,
   refreshAccount,
-  signOut,
+  refuseRules,
   useProfile,
 } from "../account";
 import { noteRulesAsked, rulesAddress } from "../rules";
@@ -64,7 +64,7 @@ export default function RulesScreen() {
   const refuse = () =>
     run(async () => {
       if (rules?.isNew) {
-        await signOut();
+        await refuseRules();
         close();
       } else {
         noteRulesAsked();

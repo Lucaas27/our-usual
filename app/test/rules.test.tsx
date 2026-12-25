@@ -51,6 +51,7 @@ beforeEach(() => {
     "POST /sign-in/code": () => Response.json({ code: "one-time" }),
     "POST /sign-in": () => Response.json({ key: "secret-key", profile }),
     "POST /sign-out": done,
+    "POST /me/refuse-rules": done,
     "GET /me": () => Response.json(profile),
     "POST /me/rules": () => {
       profile = { ...profile, rules: null };
@@ -78,6 +79,7 @@ beforeEach(() => {
   jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
   jest.mocked(Apple.signInAsync).mockResolvedValue({
     identityToken: "token",
+    authorizationCode: "apple-code",
     fullName: { givenName: "Priya" },
   } as never);
 });
@@ -126,7 +128,21 @@ describe("a new account", () => {
     expect(screen).toHavePathname("/");
     expect(isDiarySent()).toBe(false);
     expect(accepted()).toEqual([]);
+    expect(asked.find(({ path }) => path === "/me/refuse-rules")).toMatchObject({
+      method: "POST",
+      body: { appleCode: "apple-code" },
+    });
     expect(readRecords().visits).toHaveLength(1);
+  });
+
+  it("is signed out after a no without signal too, and keeps the diary on the phone", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const before = [readRecords(), db.getAllSync("SELECT * FROM unsent")];
+    answers = {};
+    await press("Don’t make an account");
+    await waitFor(() => expect(readAccount()).toBeUndefined());
+    await waitFor(() => expect(screen).toHavePathname("/"));
+    expect([readRecords(), db.getAllSync("SELECT * FROM unsent")]).toEqual(before);
   });
 
   it("stays on the rules when there's no signal", async () => {

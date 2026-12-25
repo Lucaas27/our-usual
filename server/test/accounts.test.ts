@@ -324,6 +324,48 @@ it("deletes everything about a person, takes the app off their Apple account, an
 	expect((await signIn("apple", "leaves")).profile.id).not.toBe(profile.id);
 });
 
+it("keeps nothing about someone new who refuses the rules, not even with Apple", async () => {
+	const { key, profile } = await signIn("apple", "young");
+	await signIn("apple", "young");
+	await call("PUT", "/me/photo", key, jpeg(1));
+	const asked = apple("young");
+	expect((await call("POST", "/me/refuse-rules", key, { appleCode: "fresh" })).status).toBe(204);
+	expect(await rowsAbout(profile.id)).toEqual([0, 0, 0, 0]);
+	expect(await filesOf(profile.id)).toBe(0);
+	expect(asked.map(([path]) => path)).toEqual(["/auth/token", "/auth/revoke"]);
+	const after = await call("GET", "/me", key);
+	expect([after.status, await after.json()]).toEqual([401, { error: "signed_out" }]);
+
+	// Google has nothing to undo, and a code that Apple refuses changes nothing.
+	vi.spyOn(console, "error").mockImplementation(() => undefined);
+	const google = await signIn("google", "young");
+	expect((await call("POST", "/me/refuse-rules", google.key)).status).toBe(204);
+	expect(await rowsAbout(google.profile.id)).toEqual([0, 0, 0, 0]);
+	const late = await signIn("apple", "late-no");
+	apple("late-no", "/auth/token");
+	expect((await call("POST", "/me/refuse-rules", late.key, { appleCode: "old" })).status).toBe(204);
+	expect(await rowsAbout(late.profile.id)).toEqual([0, 0, 0, 0]);
+});
+
+it("never deletes an account in use for refusing the rules", async () => {
+	const named = await signIn("apple", "in-use-name");
+	await call("PATCH", "/me", named.key, { name: "Sam" });
+	const logged = await withDiary("in-use-diary");
+	const listed = await signIn("apple", "in-use-list");
+	await call("PUT", `/lists/${crypto.randomUUID()}`, listed.key, { name: "Us", audience: "me" });
+	for (const { key, profile } of [named, logged, listed]) {
+		const before = await rowsAbout(profile.id);
+		const asked = apple("anyone");
+		const answer = await call("POST", "/me/refuse-rules", key, { appleCode: "fresh" });
+		expect([answer.status, await answer.json()]).toEqual([409, { error: "account_in_use" }]);
+		expect(asked).toEqual([]);
+		expect(await rowsAbout(profile.id)).toEqual(before);
+		expect((await call("GET", "/me", key)).status).toBe(200);
+	}
+	expect(await filesOf(logged.profile.id)).toBe(2);
+	expect((await call("POST", "/me/refuse-rules")).status).toBe(401);
+});
+
 it("deletes the account even when Apple refuses, or nobody asked Apple", async () => {
 	const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
 	const refused = await withDiary("refused");
