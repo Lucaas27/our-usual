@@ -30,6 +30,8 @@ const kmInADegree = 111.32;
 const longestKind = 50;
 const longestPlace = 100;
 const mostDishes = 20;
+/** The app lets nobody type a longer one. */
+const longestDish = 100;
 
 /** Whether the person in `who` is shown to person ?1 in the public list in `lists`. */
 const isShown = `lists.audience = 'public' AND who.joined_at IS NOT NULL
@@ -176,7 +178,7 @@ publicLists.get("/public/dishes", async (c) => {
 		FROM (SELECT DISTINCT entry.person_id, entry.entry_id, diary.body ${shownVisits}
 			AND diary.body ->> '$.place.overtureId' = ?2 AND entry.person_id <> ?1) AS had,
 			json_each(had.body, '$.dishes') AS dish
-		WHERE trim(dish.value) <> ''
+		WHERE dish.type = 'text' AND trim(dish.value) <> '' AND length(dish.value) <= ${longestDish}
 		GROUP BY lower(trim(dish.value)) ORDER BY people DESC, name LIMIT ${mostDishes}`,
 	)
 		.bind(c.get("personId"), place)

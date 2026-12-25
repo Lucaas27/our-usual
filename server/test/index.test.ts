@@ -45,3 +45,10 @@ it("hides the details when the database fails", async () => {
 	expect(await response.text()).toBe('{"error":"server_error"}');
 	expect(log).toHaveBeenCalledOnce();
 });
+
+it.each(["/join", "/privacy"])("asks browsers to open %s only with encryption", async (path) => {
+	const response = await app.request(path, { headers: { "CF-Connecting-IP": path } }, env);
+	expect(response.status).toBe(200);
+	expect(response.headers.get("Strict-Transport-Security")).toBe("max-age=31536000");
+	expect(response.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
+});
