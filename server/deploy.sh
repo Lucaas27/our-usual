@@ -35,6 +35,8 @@ healthy() {
 
 before="$(running)"
 echo "Running now: $before"
+# Going back to a time can land hours earlier. Going back to this name can't.
+echo "Database before: $(npx cf d1 time-travel get-bookmark "$database" | jq -er .bookmark)"
 npx cf d1 migrations apply "$database"
 
 log="$(mktemp)"
