@@ -110,3 +110,79 @@ it("tries again at the next check when the reminder couldn't be sent", async () 
 	await check();
 	expect(mail).toHaveBeenCalledTimes(2);
 });
+
+/** A visit of Sam's with a photo, reported by Alex. */
+async function reportedPhoto() {
+	const { alex, sam, visit } = await shared();
+	const body = {
+		place: { name: "Tile Street" },
+		dishes: ["Pie"],
+		photos: ["p.jpg"],
+		pricePence: 1850,
+		people: ["Jo"],
+		note: "Only mine",
+		lists: [visit.listId],
+	};
+	const send = async (changedAt: number, sent: object | null) =>
+		expect(
+			await sam.status("POST", "/diary/changes", {
+				changes: [{ id: "s", kind: "visit", changedAt, body: sent }],
+			}),
+		).toBe(204);
+	await send(2, body);
+	const original = `people/${sam.id}/visits/s/p.jpg`;
+	await env.PHOTOS.put(original, "as it was");
+	expect(await report(alex, visit)).toBe(204);
+	const id = await env.DB.prepare("SELECT id FROM reports").first<string>("id");
+	return { alex, sam, send, original, copy: `people/${sam.id}/reports/${id}/p.jpg` };
+}
+const kept = () => env.DB.prepare("SELECT kept FROM reports").first<string | null>("kept");
+const textOf = async (key: string) => (await env.PHOTOS.get(key))?.text();
+
+it("keeps the place, dishes and photos of a reported visit after its author deletes it", async () => {
+	const { send, original, copy } = await reportedPhoto();
+	await env.PHOTOS.put(original, "something harmless");
+	await send(3, null);
+	expect(await env.PHOTOS.head(original)).toBeNull();
+	expect(await textOf(copy)).toBe("as it was");
+	const text = (await kept()) ?? "";
+	expect(JSON.parse(text)).toMatchObject({
+		visit: { place: { name: "Tile Street" }, dishes: ["Pie"], photos: ["p.jpg"] },
+		photos: ["p.jpg"],
+	});
+	// Only what others could see.
+	for (const secret of ["1850", "Jo", "Only mine"]) {
+		expect(text).not.toContain(secret);
+	}
+});
+
+it("lets go of what it kept once we have looked, and not before", async () => {
+	const { original, copy } = await reportedPhoto();
+	await check();
+	expect(await textOf(copy)).toBe("as it was");
+	await handleAll();
+	await check();
+	expect(await env.PHOTOS.head(copy)).toBeNull();
+	expect(await kept()).toBeNull();
+	// The visit itself still has its photo.
+	expect(await textOf(original)).toBe("as it was");
+});
+
+it("keeps nothing of someone who deletes their account", async () => {
+	const { sam, copy } = await reportedPhoto();
+	expect(await sam.status("POST", "/me/delete", {})).toBe(204);
+	expect(await env.PHOTOS.head(copy)).toBeNull();
+	expect(await count()).toBe(0);
+});
+
+it("keeps the photo of a reported person", async () => {
+	const [alex, sam] = [await person("Alex"), await person("Sam")];
+	await env.PHOTOS.put(`people/${sam.id}/old.jpg`, "face");
+	await env.DB.prepare("UPDATE people SET photo = ? WHERE id = ?")
+		.bind(`people/${sam.id}/old.jpg`, sam.id)
+		.run();
+	expect(await report(alex, { reason: "other", personId: sam.id })).toBe(204);
+	expect(await sam.status("DELETE", "/me/photo")).toBe(200);
+	const id = await env.DB.prepare("SELECT id FROM reports").first<string>("id");
+	expect(await textOf(`people/${sam.id}/reports/${id}/face.jpg`)).toBe("face");
+});

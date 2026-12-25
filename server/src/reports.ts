@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { forOthers, photoKeyOf } from "./list-entries.ts";
 import { mailProblem, mailUs } from "./mail.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
@@ -75,6 +76,7 @@ reports.put("/reports/:report", bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
 			? c.body(null, 204)
 			: c.json({ error: "nothing_there" }, 404);
 	}
+	await keepWhatItIsAbout(c.env, id).catch((error: unknown) => console.error(error));
 	// The report is safe by now, so this mustn't look as if it had failed.
 	await mailUs(c.env, {
 		subject: "Something was reported",
@@ -94,6 +96,84 @@ async function isSentAlready(c: Context<SignedIn>, bound: Array<string | null>) 
 		.bind(...bound)
 		.first();
 	return found !== null;
+}
+
+/** Where the photos of a report are, until we have looked. They go with the account, like the rest. */
+const keptPhoto = (personId: string, reportId: string, name: string) =>
+	`people/${personId}/reports/${reportId}/${name}`;
+
+/**
+ * Copies what others could see of a reported visit, or the photo of a reported person. The photos are
+ * copies, because their author could put another picture under the same name. A comment is only words,
+ * and the report has those already.
+ */
+async function keepWhatItIsAbout(env: Cloudflare.Env, id: string) {
+	const about = await env.DB.prepare(
+		`SELECT reports.person_id AS personId, reports.entry_id AS entryId, diary.body, people.photo
+		FROM reports JOIN people ON people.id = reports.person_id
+		LEFT JOIN diary ON diary.person_id = reports.person_id AND diary.id = reports.entry_id
+		WHERE reports.id = ? AND comment_id IS NULL`,
+	)
+		.bind(id)
+		.first<{
+			personId: string;
+			entryId: string | null;
+			body: string | null;
+			photo: string | null;
+		}>();
+	if (!about) {
+		return;
+	}
+	const { personId, entryId, body, photo } = about;
+	const visit = body === null ? undefined : forOthers(body, false);
+	const photos =
+		entryId === null
+			? photo === null
+				? []
+				: [{ name: "face.jpg", key: photo }]
+			: namesIn(visit?.photos).map((name) => ({ name, key: photoKeyOf(personId, entryId, name) }));
+	// The words first, because they are the quickest to lose.
+	const names = photos.map(({ name }) => name);
+	await env.DB.prepare("UPDATE reports SET kept = ? WHERE id = ?")
+		.bind(JSON.stringify({ visit, photos: names }), id)
+		.run();
+	await Promise.all(
+		photos.map(async ({ name, key }) => {
+			const file = await env.PHOTOS.get(key);
+			if (file) {
+				await env.PHOTOS.put(keptPhoto(personId, id, name), file.body);
+			}
+		}),
+	);
+	// The account may have been deleted meanwhile, and then nothing of it may stay.
+	if (!(await env.DB.prepare("SELECT 1 FROM reports WHERE id = ?").bind(id).first())) {
+		await env.PHOTOS.delete(names.map((name) => keptPhoto(personId, id, name)));
+	}
+}
+
+const namesIn = (photos: unknown) =>
+	Array.isArray(photos) ? photos.filter((name) => typeof name === "string") : [];
+
+/** How many reports are cleared at a time. The free plan allows each run only so much work. */
+const mostCleared = 20;
+
+/** Lets go of what was kept for reports that we have looked at. */
+export async function clearHandled(env: Cloudflare.Env) {
+	const { results } = await env.DB.prepare(
+		`SELECT id, person_id AS personId, kept ->> '$.photos' AS photos FROM reports
+		WHERE handled_at IS NOT NULL AND kept IS NOT NULL LIMIT ${mostCleared}`,
+	).all<{ id: string; personId: string; photos: string }>();
+	const files = results.flatMap(({ id, personId, photos }) =>
+		namesIn(JSON.parse(photos)).map((name) => keptPhoto(personId, id, name)),
+	);
+	if (files.length > 0) {
+		await env.PHOTOS.delete(files);
+	}
+	await env.DB.prepare(
+		"UPDATE reports SET kept = NULL WHERE id IN (SELECT value FROM json_each(?))",
+	)
+		.bind(JSON.stringify(results.map(({ id }) => id)))
+		.run();
 }
 
 /**

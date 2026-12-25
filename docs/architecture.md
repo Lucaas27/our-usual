@@ -106,7 +106,7 @@ Settings has a switch for each kind (`app/src/notices.ts`), and the iPhone asks 
 
 ## Writing to us
 
-The form in Settings sends to `/contact` (`server/src/contact.ts`), which emails it to us and keeps nothing. New reports send an email too, without what was said. The live server looks three times a day for a report that has waited two days, and reminds us once a day at most (`remindUs` in `server/src/reports.ts`). `server/src/mail.ts` sends both, through Cloudflare. It is free, because it only writes to our own inbox, which was confirmed by hand. Writing to anyone else needs Cloudflare's paid plan. Emails from the test server come from "TasteDiary test".
+The form in Settings sends to `/contact` (`server/src/contact.ts`), which emails it to us and keeps nothing. New reports send an email too, without what was said. The live server looks three times a day for a report that has waited two days, and reminds us once a day at most (`remindUs` in `server/src/reports.ts`). Until a report is handled, it keeps what others could see of the visit it is about, with copies of the photos under `people/<person>/reports/`. The same job then lets go of them. `server/src/mail.ts` sends both, through Cloudflare. It is free, because it only writes to our own inbox, which was confirmed by hand. Writing to anyone else needs Cloudflare's paid plan. Emails from the test server come from "TasteDiary test".
 
 `tastediary@lucasgomes.dev` is forwarded to the same inbox by Cloudflare's Email Routing on that domain.
 

@@ -10,7 +10,13 @@ Everything below is a command, so nobody types SQL into the live database. Run t
 npm run safety live reports
 ```
 
-It shows what each comment, shared note or name said when it was reported, and the command to use next. A visit reported for its photos has them in the `photos` bucket, at the address it shows.
+It shows what each comment, shared note or name said when it was reported, and the command to use next. A visit also shows its place, dishes and photos as they were, even if its author has changed or deleted it since. So does the photo of a person. To see one, give its address as `KEY`, and delete the file afterwards:
+
+```bash
+npx cf r2 objects get KEY --bucket-name photos > photo.jpg
+```
+
+The server lets go of these copies within a day of the report being closed, or at once when the account they are about is deleted. The test server never does, because nothing runs there by itself.
 
 ## Act on one
 

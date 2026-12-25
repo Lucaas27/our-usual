@@ -192,7 +192,10 @@ export async function run(
 const waiting = `SELECT reports.*, people.name, datetime(reports.created_at, 'unixepoch') AS sent,
 	(SELECT count(*) FROM reports AS other WHERE other.person_id = reports.person_id) AS about_them,
 	(SELECT iif(for_good, ', banned', ', suspended') FROM suspensions
-		WHERE person_id = reports.person_id) AS stopped
+		WHERE person_id = reports.person_id) AS stopped,
+	kept ->> '$.visit.place.name' AS place,
+	(SELECT group_concat(value, ', ') FROM json_each(kept, '$.visit.dishes')) AS dishes,
+	(SELECT group_concat(value, char(10)) FROM json_each(kept, '$.photos')) AS photos
 	FROM reports JOIN people ON people.id = person_id
 	WHERE handled_at IS NULL ORDER BY reports.created_at, reports.id`;
 
@@ -209,12 +212,29 @@ function describeReport(row: Row) {
 		`${what}, reported as ${tidy(reason)} on ${sent} UTC`,
 		`  From:   ${tidy(name)}, person ${person_id}${stopped ?? ""}`,
 		`  Said:   ${words === null ? "nothing they shared" : `“${tidy(words)}”`}`,
-		...(comment_id === null && entry_id !== null
-			? [`  Photos: people/${person_id}/visits/${entry_id}/ in the photos bucket`]
-			: []),
+		...describeKept(row),
 		`  Reports about this person so far: ${about_them}`,
 		`  Next:   ${action ? `${action} ${id}, or ` : ""}close ${id}`,
 	].join("\n");
+}
+
+/** What the server copied when it was reported. Reports from before it did that have nothing. */
+function describeKept(row: Row) {
+	const { id, person_id, entry_id, comment_id, kept, place, dishes, photos } = row;
+	if (kept === null) {
+		return comment_id === null && entry_id !== null
+			? [`  Photos: people/${person_id}/visits/${entry_id}/ in the photos bucket`]
+			: [];
+	}
+	return [
+		...(place === null ? [] : [`  Place:  ${tidy(place)}`]),
+		...(dishes === null ? [] : [`  Dishes: ${tidy(dishes)}`]),
+		...(photos === null
+			? []
+			: String(photos)
+					.split("\n")
+					.map((name) => `  Photo:  people/${person_id}/reports/${id}/${tidy(name)}`)),
+	];
 }
 
 /** Someone else wrote it, so nothing in it may steer the terminal. */

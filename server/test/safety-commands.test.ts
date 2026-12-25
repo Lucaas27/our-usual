@@ -47,7 +47,12 @@ async function shared() {
 	for (const who of [alex, kim]) {
 		expect(await join(who, await sam.link(us))).toBe(200);
 	}
-	const body = { place: { name: "Place" }, photos: [], lists: [us, open, own] };
+	const body = {
+		place: { name: "Place" },
+		dishes: ["Pie"],
+		photos: ["p.jpg"],
+		lists: [us, open, own],
+	};
 	const send = (changedAt: number) =>
 		sam.status("POST", "/diary/changes", {
 			changes: [{ id: "s", kind: "visit", changedAt, body }],
@@ -75,6 +80,8 @@ it("shows what is waiting, and can't be steered by what someone wrote", async ()
 	for (const next of [`delete-comment ${first}`, `take-out ${second}`, `close ${third}`, sam.id]) {
 		expect(text).toContain(next);
 	}
+	expect(text).toContain("Place:  Place\n  Dishes: Pie");
+	expect(text).toContain(`people/${sam.id}/reports/${second}/p.jpg`);
 	// Whoever sent it stays out of it.
 	expect(text).not.toContain("Alex");
 });
