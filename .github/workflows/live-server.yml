@@ -1,0 +1,61 @@
+name: Live server
+
+# Asks the live server if it is well, from outside Cloudflare. When it isn't, an issue is opened
+# for Lucas, who gets one email about it and another when the issue closes itself.
+on:
+  schedule:
+    # Every ten minutes, away from the full hour, when GitHub is busiest. It can still run late.
+    - cron: "3-59/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      address:
+        description: Another address to ask, to try the alert out
+        default: ""
+
+permissions: {}
+
+# Two at once could open two issues.
+concurrency:
+  group: live-server
+  cancel-in-progress: false
+
+jobs:
+  ask:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Ask, and tell Lucas what changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          ADDRESS: ${{ inputs.address || 'https://tastediary.lucasggomees.workers.dev/health' }}
+          TITLE: ${{ inputs.address && 'Trying out the alert' || 'The live server is not answering' }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          open="$(gh issue list --state open --author app/github-actions --limit 100 \
+            --json number,title --jq "map(select(.title == \"$TITLE\"))[0].number // empty")"
+
+          # Six tries within about two minutes, so that one lost answer wakes nobody.
+          if curl --fail --silent --show-error --output /dev/null --max-time 10 \
+            --retry 5 --retry-all-errors --retry-delay 10 "$ADDRESS" 2> problem.txt; then
+            echo "It is well."
+            if [ -n "$open" ]; then
+              gh issue close "$open" --comment "It answers again. See $RUN"
+            fi
+            exit 0
+          fi
+
+          cat problem.txt
+          if [ -n "$open" ]; then
+            echo "Lucas knows: issue $open is open."
+            exit 0
+          fi
+          gh issue create --assignee "$OWNER" --title "$TITLE" --body "$(printf '%s\n' \
+            "It was asked six times within about two minutes. The last answer was:" "" \
+            "    $(tail -n 1 problem.txt)" "" \
+            "Phones keep new visits safe until it is back. This closes itself when it answers again." "" \
+            "- What Cloudflare is having trouble with: https://www.cloudflarestatus.com" \
+            "- The check that noticed: $RUN")"
