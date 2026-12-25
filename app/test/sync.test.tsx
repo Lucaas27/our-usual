@@ -16,6 +16,8 @@ class Server {
   rows = new Map<string, Kept>();
   photos = new Map<string, Uint8Array>();
   isDown = false;
+  /** How many visits and places to try fit, and how many photos. */
+  room = { entries: Infinity, photos: Infinity };
   asked: string[] = [];
   /** Runs once, just before the next answer. */
   meanwhile: (() => void | Promise<void>) | undefined;
@@ -41,13 +43,26 @@ class Server {
       if (changes.some((change) => change.body?.note === "refuse me")) {
         return Response.json({ error: "invalid_changes" }, { status: 400 });
       }
+      const refused: string[] = [];
       for (const change of changes) {
         const key = `${person}/${change.id}`;
         const old = this.rows.get(key);
+        const count = [...this.rows.values()].filter((row) => row.body).length;
+        if (change.body && !old && count >= this.room.entries) {
+          refused.push(change.id);
+          continue;
+        }
         const isGone = old?.kind === "visit" && old.body === null;
         if (!old || (change.changedAt > old.changedAt && !isGone)) {
           this.rows.set(key, { ...change, seq: ++this.seq });
+          const kept: string[] = change.body?.photos ?? [];
+          for (const name of old?.body?.photos ?? []) {
+            if (!kept.includes(name)) this.photos.delete(name);
+          }
         }
+      }
+      if (refused.length > 0) {
+        return Response.json({ error: "account_full", refused }, { status: 413 });
       }
       return new Response(null, { status: 204 });
     }
@@ -72,6 +87,9 @@ class Server {
     const [, , , visit, , photo] = path.split("/");
     if (!this.rows.get(`${person}/${visit}`)?.body?.photos.includes(photo)) {
       return Response.json({ error: "no_photo" }, { status: 404 });
+    }
+    if (method === "PUT" && this.photos.size >= this.room.photos) {
+      return Response.json({ error: "account_full" }, { status: 413 });
     }
     if (method === "PUT") {
       this.photos.set(photo!, body as Uint8Array);
@@ -399,9 +417,107 @@ it("sends the rest when the account can't take one", async () => {
   phone.saveVisit({ place: cafe, score: 5, note: "refuse me" });
   phone.saveVisit({ place: pub, score: 6 });
   await phone.sync();
-  expect(phone.readStatus().unsent).toBe(1);
+  expect(phone.readStatus()).toMatchObject({ unsent: 1, full: undefined });
   expect(server.rows.size).toBe(1);
   expect(visits(phone)).toHaveLength(2);
+  // It isn't sent each time, but is once it changes.
+  const before = server.asked.length;
+  await phone.sync();
+  expect(server.asked.slice(before)).not.toContain("POST /diary/changes");
+  const [bad] = visits(phone).filter(({ note }) => note);
+  phone.changeVisit(bad!.id, { score: 5, removedPhotos: [], newPhotos: [] });
+  await phone.sync();
+  expect(phone.readStatus().unsent).toBe(0);
+});
+
+describe("a full account", () => {
+  const sent = () => server.asked.filter((one) => one === "POST /diary/changes").length;
+  const uploads = () => server.asked.filter((one) => one.startsWith("PUT")).length;
+  const kept = () => [...server.rows.values()].filter(({ body }) => body).length;
+
+  it("keeps new visits on the phone, and asks again only once there may be room", async () => {
+    server.room.entries = 1;
+    const phone = newPhone("sam");
+    phone.saveVisit({ place: cafe, score: 5, photos: [phone.take("one")] });
+    phone.saveVisit({ place: pub, score: 6, photos: [phone.take("two")] });
+    await phone.sync();
+    expect(phone.readStatus()).toMatchObject({ state: "quiet", unsent: 1, full: "visits" });
+    expect(visits(phone)).toHaveLength(2);
+    expect(server.photos.size).toBe(1);
+
+    const [before, photosBefore] = [sent(), uploads()];
+    await phone.sync();
+    await phone.sync();
+    expect([sent(), uploads()]).toEqual([before, photosBefore]);
+
+    // Another new one is refused as well, without sending the first again.
+    phone.saveVisit({ place: cafe, score: 7 });
+    await phone.sync();
+    expect(sent()).toBe(before + 1);
+    expect(phone.readStatus().unsent).toBe(2);
+
+    server.room.entries = 2;
+    phone.deleteVisit(visits(phone).find(({ score }) => score === 5)!.id);
+    await phone.sync();
+    expect(phone.readStatus()).toMatchObject({ unsent: 0, photosToSend: 0, full: undefined });
+    expect(kept()).toBe(2);
+    expect(server.photos.size).toBe(1);
+  });
+
+  it("still changes what it has, and hears what another phone deleted", async () => {
+    server.room.entries = 1;
+    const [phone, other] = [newPhone("sam"), newPhone("sam")];
+    phone.saveVisit({ place: cafe, score: 5 });
+    await phone.sync();
+    await other.sync();
+    phone.saveVisit({ place: pub, score: 6 });
+    const [old] = visits(phone).filter(({ score }) => score === 5);
+    phone.changeVisit(old!.id, { score: 9, removedPhotos: [], newPhotos: [] });
+    await phone.sync();
+    expect(phone.readStatus()).toMatchObject({ unsent: 1, full: "visits" });
+    expect(server.rows.get(`sam/${old!.id}`)!.body.score).toBe(9);
+
+    other.deleteVisit(old!.id);
+    await other.sync();
+    await phone.sync();
+    expect(phone.readStatus()).toMatchObject({ unsent: 0, full: undefined });
+    expect(visits(phone).map(({ score }) => score)).toEqual([6]);
+  });
+
+  it("saves visits without their photos when only photos don't fit", async () => {
+    server.room.photos = 1;
+    const phone = newPhone("sam");
+    phone.saveVisit({ place: cafe, score: 5, photos: [phone.take("one")] });
+    await phone.sync();
+    phone.saveVisit({ place: pub, score: 6, photos: [phone.take("two"), phone.take("three")] });
+    await phone.sync();
+    expect(phone.readStatus()).toMatchObject({ unsent: 0, photosToSend: 2, full: "photos" });
+    expect(kept()).toBe(2);
+    const before = uploads();
+    await phone.sync();
+    expect(uploads()).toBe(before);
+
+    phone.deleteVisit(visits(phone).find(({ score }) => score === 5)!.id);
+    server.room.photos = 2;
+    await phone.sync();
+    expect(phone.readStatus()).toMatchObject({ photosToSend: 0, full: undefined });
+  });
+
+  it("tries again when the app is opened again, and starts afresh for another person", async () => {
+    server.room.entries = 0;
+    const phone = newPhone("sam");
+    phone.saveVisit({ place: cafe, score: 5 });
+    await phone.sync();
+    expect(phone.readStatus().full).toBe("visits");
+    await phone.signOutAndClear();
+    expect(phone.readStatus().full).toBeUndefined();
+  });
+});
+
+it("gives each photo a name that the account takes", () => {
+  const phone = newPhone();
+  phone.saveVisit({ place: cafe, score: 5, photos: [phone.take("odd name (1)")] });
+  expect(visits(phone)[0]!.photos[0]).toMatch(/^[0-9a-f]{32}\.jpg$/);
 });
 
 it("leaves out what it can't read, and brings back the rest", async () => {

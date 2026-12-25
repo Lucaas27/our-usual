@@ -86,29 +86,51 @@ export default function ProfileScreen() {
   );
 }
 
-/** Only when saving to the account seems to have stopped. Before that, it mends itself unseen. */
+/** Only when the account is full, or saving has stopped for days. Less than that mends itself. */
 function NotSaved() {
   const { colours } = useTheme();
-  const { stuck } = useStatus();
+  const { stuck, full } = useStatus();
   // Settings already says what to do about that.
   const isTooOld = useIsTooOld();
-  if (!stuck || isTooOld) return null;
-  const isOne = stuck.newVisits === 1;
-  const what = isOne
-    ? "Your last visit is"
-    : stuck.newVisits
-      ? `Your last ${stuck.newVisits} visits are`
-      : "Your latest changes are";
+  if (isTooOld || !(full || stuck)) return null;
+  const { title, words } = full ? whenFull[full] : whenStuck(stuck?.newVisits);
   return (
     <View style={[styles.notSaved, { backgroundColor: colours.card }]}>
       <Text accessibilityRole="header" weight={600} size={17}>
-        Not in your account yet
+        {title}
       </Text>
       <Text colour={colours.muted} size={15} style={{ lineHeight: 22 }}>
-        {`${what} only on this phone. Keep TasteDiary open with a good connection, and ${isOne ? "it saves by itself" : "they save by themselves"}.`}
+        {words}
       </Text>
     </View>
   );
+}
+
+const whenFull = {
+  visits: {
+    title: "Your account is full",
+    words:
+      "Your newest visits and places to try aren’t backed up, so you’d lose them if you lost this phone. Delete some you don’t need to make room.",
+  },
+  photos: {
+    title: "No room for more photos",
+    words:
+      "Your account can hold 5,000. Your visits are still backed up, but your newest photos aren’t. Delete some you don’t need to make room.",
+  },
+};
+
+function whenStuck(newVisits?: number) {
+  const isOne = newVisits === 1;
+  const what = isOne
+    ? "Your last visit isn’t"
+    : newVisits
+      ? `Your last ${newVisits} visits aren’t`
+      : "Your latest changes aren’t";
+  const then = isOne ? "it’ll back up by itself" : "they’ll back up by themselves";
+  return {
+    title: "Not backed up yet",
+    words: `${what} backed up. Keep TasteDiary open with a good connection, and ${then}.`,
+  };
 }
 
 function Lists({ me }: { me: string }) {

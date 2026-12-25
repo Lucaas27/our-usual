@@ -57,6 +57,8 @@ The code is in `app/src/sign-in.ts` and `app/src/account.ts`, and in `server/src
 
 If something has waited for more than three days, the profile says so. The phone notes when a try first left something behind, and forgets it once everything is sent.
 
+If the account is full, the server names what it had no room for. That stays in `unsent`, isn't sent again until something else was saved or deleted, or the app is opened again, and the profile says so. Changes that the server can never take wait in the same way, without the card.
+
 If the server says that this version of the app is too old, everything waits in `unsent` until the person updates. See [Old versions](old-versions.md).
 
 The lists are in `app/src/outbox.ts`, the sending is in `app/src/sync.ts`, and the server's part is in `server/src/diary.ts`.
@@ -138,7 +140,7 @@ There are two servers from the same code: a test one, then the live one. Each ha
 
 ## Limits on the server
 
-They are far above what anyone does by hand, and stop one person from filling the server or a public page. The phone says in words which one was met.
+They are far above what anyone does by hand, and stop one person from filling the server or a public page. The phone says in words which one was met, except for how fast it may save: then it waits and tries again.
 
 | What | At most |
 |---|---|

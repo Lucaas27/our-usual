@@ -18,6 +18,8 @@ export type Status = {
   photosToFetch: ReadonlySet<string>;
   /** Set once something has waited for days, so that saving seems to have stopped. */
   stuck?: Stuck;
+  /** What the account has no more room for. */
+  full?: "visits" | "photos";
 };
 /** How many visits, or undefined when what waits isn't only new visits. */
 type Stuck = { newVisits?: number };
@@ -26,6 +28,40 @@ type Stuck = { newVisits?: number };
 const tooLong = 3 * 24 * 60 * 60 * 1000;
 /** Until the app has tried since it opened, what waits is most likely on its way. */
 let hasTried = false;
+
+type Refusal = "full" | "wrong";
+/**
+ * Changes that the account refused, and when each was made. They stay in the outbox, but aren't sent
+ * again until there may be room, they change, or the app is opened again. An update may help too.
+ */
+const refused = new Map<string, { changedAt: number; why: Refusal }>();
+let hasRoomForPhotos = true;
+
+export const noteRefused = (id: string, changedAt: number, why: Refusal) =>
+  refused.set(id, { changedAt, why });
+export function whyRefused(id: string, changedAt: number) {
+  const known = refused.get(id);
+  return known?.changedAt === changedAt ? known.why : undefined;
+}
+export const noteRoomForPhotos = (hasRoom: boolean) => {
+  hasRoomForPhotos = hasRoom;
+};
+/** For another account, which has its own room. */
+export function forgetRefused() {
+  refused.clear();
+  hasRoomForPhotos = true;
+}
+
+function readFull(photosToSend: number): Status["full"] {
+  const isFull = readWaiting().some((one) => whyRefused(one.id, one.changed_at) === "full");
+  return isFull ? "visits" : photosToSend > 0 && !hasRoomForPhotos ? "photos" : undefined;
+}
+
+/** What the account doesn't have yet, oldest first. */
+export const readWaiting = () =>
+  db.getAllSync<{ id: string; kind: Kind; changed_at: number }>(
+    "SELECT id, kind, changed_at FROM unsent ORDER BY changed_at",
+  );
 
 let status: Status = { state: "quiet", unsent: 0, photosToSend: 0, photosToFetch: new Set() };
 const listeners = new Set<() => void>();
@@ -49,6 +85,7 @@ export function refreshStatus(state = status.state) {
     photosToSend,
     photosToFetch: new Set(jobs.filter(({ job }) => job === "fetch").map(({ file }) => file)),
     stuck: unsent + photosToSend > 0 ? readStuck(unsent) : undefined,
+    full: readFull(photosToSend),
   };
   for (const listener of listeners) listener();
 }

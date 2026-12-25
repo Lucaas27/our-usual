@@ -6,6 +6,7 @@ import { Alert, Linking } from "react-native";
 import { db } from "../src/db";
 import { clearLeftoverPhotos, photoUri } from "../src/photos";
 import { deleteVisit, reloadPlaces, saveVisit } from "../src/places";
+import { readRecords } from "../src/records";
 
 const open = (initialUrl: string) => renderRouter("./src/app", { initialUrl });
 const press = async (name: string) => fireEvent.press(await screen.findByRole("button", { name }));
@@ -269,7 +270,8 @@ it("pictures a place with the first photo from its highest-scored visit that has
     includeSelf: false,
   });
   // At the top of the screen, and in its row.
-  const best = { uri: photoUri("best.heic") };
+  const saved = readRecords().visits.find(({ score }) => score === 8)!;
+  const best = { uri: photoUri(saved.photos[0]!) };
   expect(pictures.map(({ props }) => props.source)).toEqual([best, best]);
 });
 

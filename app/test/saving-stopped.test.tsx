@@ -8,7 +8,7 @@ import { readRecords } from "../src/records";
 import { signOutAndClear, sync } from "../src/sync";
 
 const day = 24 * 60 * 60 * 1000;
-const title = { name: "Not in your account yet" };
+const title = { name: "Not backed up yet" };
 const keepOpen = "Keep TasteDiary open with a good connection, and";
 let answer: () => Response;
 const down = () => {
@@ -71,7 +71,7 @@ it("says so once visits have waited for more than three days, until they are sav
   expect(screen.getByRole("header", title)).toBeOnTheScreen();
   expect(
     screen.getByText(
-      `Your last 2 visits are only on this phone. ${keepOpen} they save by themselves.`,
+      `Your last 2 visits aren’t backed up. ${keepOpen} they’ll back up by themselves.`,
     ),
   ).toBeOnTheScreen();
 
@@ -93,7 +93,7 @@ it("speaks of one visit, and of changes when it isn't only new visits", async ()
   await openProfile();
   await trySaving({ after: 4 });
   expect(
-    screen.getByText(`Your last visit is only on this phone. ${keepOpen} it saves by itself.`),
+    screen.getByText(`Your last visit isn’t backed up. ${keepOpen} it’ll back up by itself.`),
   ).toBeOnTheScreen();
   const [visit] = readRecords().visits;
   const later = jest.spyOn(Date, "now").mockReturnValue(new Date().getTime() + 4 * day);
@@ -102,7 +102,7 @@ it("speaks of one visit, and of changes when it isn't only new visits", async ()
   await trySaving({ after: 4 });
   expect(
     screen.getByText(
-      `Your latest changes are only on this phone. ${keepOpen} they save by themselves.`,
+      `Your latest changes aren’t backed up. ${keepOpen} they’ll back up by themselves.`,
     ),
   ).toBeOnTheScreen();
 });
@@ -118,5 +118,23 @@ it("doesn't show it to someone without an account, or to the next person", async
   person = "p2";
   await act(() => signIn("apple"));
   await trySaving({ after: 0 });
+  expect(screen.queryByRole("header", title)).toBeNull();
+});
+
+it("says at once when the account is full, or has no room for photos", async () => {
+  await signIn("apple");
+  log();
+  const [visit] = readRecords().visits;
+  const full = (refused?: string[]) => () =>
+    Response.json({ error: "account_full", refused }, { status: 413 });
+  answer = full([visit!.id]);
+  await openProfile();
+  await trySaving({ after: 0 });
+  expect(screen.getByRole("header", { name: "Your account is full" })).toBeOnTheScreen();
+  expect(
+    screen.getByText(/^Your newest visits and places to try aren’t backed up/),
+  ).toBeOnTheScreen();
+  // It stays the reason, however long it has been.
+  await trySaving({ after: 4 });
   expect(screen.queryByRole("header", title)).toBeNull();
 });

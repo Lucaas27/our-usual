@@ -1,10 +1,10 @@
 import { ChevronRight } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Switch, View } from "react-native";
 import { AccountProblem, useProfile } from "../account";
 import { byUse, findsList } from "../list-order";
 import { refreshLists, type SharedList, useLists } from "../lists";
-import { listed, useEntries } from "../places";
+import { listed, useEntries, useWants } from "../places";
 import { useTheme } from "../theme";
 import { Button } from "./button";
 import { SearchBox } from "./search-bar";
@@ -18,9 +18,28 @@ function useOpenLists() {
   return useProfile() ? lists : [];
 }
 
+/** The server files no more than this from one person in one list. */
+const mostInList = 500;
+
+/** Says whether a list has as much of this person's as it takes. */
+function useIsFull() {
+  const visits = useEntries();
+  const wants = useWants();
+  const count = useMemo(() => {
+    const all = [...visits.map(({ visit }) => visit), ...wants].flatMap(({ lists }) => lists);
+    const counted = new Map<string, number>();
+    for (const id of all) counted.set(id, (counted.get(id) ?? 0) + 1);
+    return counted;
+  }, [visits, wants]);
+  return (id: string) => (count.get(id) ?? 0) >= mostInList;
+}
+
 /** Which lists are ticked in a form that saves later. `before` is what it was in already. */
 export function useListTicks(before: string[] = [], alsoTicked?: string) {
-  const [ticked, setTicked] = useState(alsoTicked ? [...before, alsoTicked] : before);
+  const isFull = useIsFull();
+  const [ticked, setTicked] = useState(
+    alsoTicked && !isFull(alsoTicked) ? [...before, alsoTicked] : before,
+  );
   const open = useOpenLists();
   const canSee = (id: string) => open.some((list) => list.id === id);
   return {
@@ -71,6 +90,10 @@ export function ListTicks({
   // because someone taps it.
   const [lead, setLead] = useState(ticked);
   const [isChoosing, setIsChoosing] = useState(false);
+  // What was ticked when this opened has its place already, and can be put back.
+  const [had] = useState(ticked);
+  const isFull = useIsFull();
+  const full = lists.filter(({ id }) => isFull(id) && !had.includes(id)).map(({ id }) => id);
   const recent = byUse(lists, useEntries()).lists;
   const first = recent.filter(({ id }) => lead.includes(id));
   const others = recent.filter(({ id }) => !lead.includes(id));
@@ -87,7 +110,7 @@ export function ListTicks({
       </Text>
       <View>
         {shown.map((list) => (
-          <ListTick key={list.id} list={list} ticked={ticked} onTick={onTick} />
+          <ListTick key={list.id} list={list} ticked={ticked} full={full} onTick={onTick} />
         ))}
         {shown.length < lists.length ? (
           <Pressable
@@ -106,6 +129,7 @@ export function ListTicks({
         <ListSheet
           lists={lists}
           ticked={ticked}
+          full={full}
           onTick={onTick}
           onClose={() => {
             setLead(ticked);
@@ -145,20 +169,26 @@ export function ListTicks({
 function ListTick({
   list,
   ticked,
+  full,
   onTick,
 }: {
   list: SharedList;
   ticked: string[];
+  /** Those that take no more from this person. */
+  full: string[];
   onTick: (listId: string, isOn: boolean) => void;
 }) {
   const { colours } = useTheme();
   const checked = ticked.includes(list.id);
-  const who = whoSees(list, useProfile()?.id);
+  const isFull = full.includes(list.id) && !checked;
+  const me = useProfile()?.id;
+  const who = isFull ? `Full. You can add up to ${mostInList}.` : whoSees(list, me);
   return (
     <Pressable
       accessibilityRole="checkbox"
       accessibilityLabel={`${list.name}, ${who}`}
-      accessibilityState={{ checked }}
+      accessibilityState={{ checked, disabled: isFull }}
+      disabled={isFull}
       onPress={() => onTick(list.id, !checked)}
       style={styles.list}
     >
@@ -170,7 +200,7 @@ function ListTick({
           {who}
         </Text>
       </View>
-      <Tick checked={checked} />
+      {isFull ? null : <Tick checked={checked} />}
     </Pressable>
   );
 }
@@ -179,11 +209,13 @@ function ListTick({
 function ListSheet({
   lists,
   ticked,
+  full,
   onTick,
   onClose,
 }: {
   lists: SharedList[];
   ticked: string[];
+  full: string[];
   onTick: (listId: string, isOn: boolean) => void;
   onClose: () => void;
 }) {
@@ -224,7 +256,7 @@ function ListSheet({
             </Text>
           ) : null}
           {group.lists.map((list) => (
-            <ListTick key={list.id} list={list} ticked={ticked} onTick={onTick} />
+            <ListTick key={list.id} list={list} ticked={ticked} full={full} onTick={onTick} />
           ))}
         </View>
       ))}
