@@ -97,9 +97,8 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: npx commitlint --from "$BASE" --to "$HEAD" --verbose
 
-  # Puts a pull request that changes the server on the test server, to try before merging. It waits
-  # until Lucas approves it, because the key could also reach the live database. There is one test
-  # server, so the latest one approved wins. A merge puts main back on it.
+  # Puts a pull request that changes the server on the test server, to try before merging. There is
+  # one test server, so the latest pull request wins. A merge puts main back on it.
   deploy-test:
     # GitHub gives no keys to Dependabot, or to pull requests from other people's copies of the repository.
     if: >-
@@ -111,10 +110,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: test
-    # A newer commit takes the place of one still waiting for approval.
+    # Not the group below, where a waiting pull request could push out a waiting live deploy.
     concurrency:
-      group: deploy-test-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
+      group: deploy-test
+      cancel-in-progress: false
     defaults:
       run:
         working-directory: server

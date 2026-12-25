@@ -125,11 +125,11 @@ Each is called `CLOUDFLARE_API_TOKEN`, and lives in its own environment on GitHu
 
 | Environment | Who can use it | What its key may do |
 |---|---|---|
-| `test` | A pull request that Lucas has approved | Change the test server, and run database steps |
+| `test` | Pull requests from this repository, not from copies of it | Change the test server, and run database steps |
 | `live` | `main` only | Change both servers, and run database steps |
 | `places` | `main` only | Read and write the `places` bucket |
 
-Cloudflare can limit a key to one server or one bucket, but not to one database. So the `test` key could reach the live database, which is why a person approves first. See `docs/adr/2026-12-25-a-person-approves-the-test-server.md`.
+Cloudflare can limit a key to one server or one bucket, but not to one database. See `docs/adr/2026-12-25-each-deploy-has-its-own-key.md`.
 
 ## Privacy
 

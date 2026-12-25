@@ -6,7 +6,7 @@ Replaces "One live server for now".
 
 - There are two servers from the same code: `tastediary` is live, and `tastediary-staging` is for testing. Each has its own database and its own private photo bucket.
 - Both read the same UK places, which are public and which neither can lose.
-- A pull request that changes the server is put on the test server once its checks pass and [Lucas approves it](2026-12-25-a-person-approves-the-test-server.md), so it can be tried before merging. The latest one wins.
+- A pull request that changes the server is put on the test server once its checks pass, so it can be tried before merging. The latest one wins.
 - If a pull request with a database step is dropped, or the step is edited, the test database is emptied and its steps are run again.
 - A push to `main` deploys the test server first. The live one follows only if the test one answers that it is healthy.
 - The app uses the test server in development and the live one in TestFlight builds. The build stops if it finds the test address inside.
