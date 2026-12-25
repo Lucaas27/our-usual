@@ -124,6 +124,7 @@ it("reports a comment, sends it once however often it's tried, and hides it", as
   expect(screen.getByRole("header", { name: "Report Sam’s comment" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Send report" })).toBeDisabled();
   const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+  expect(screen.getByText(/^We look at every report within three days\./)).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole("link", { name: "Read the rules" }));
   expect(openURL).toHaveBeenCalledWith(`${serverAddress}/rules`);
   await fireEvent.press(screen.getByRole("radio", { name: "Unkind or bullying" }));

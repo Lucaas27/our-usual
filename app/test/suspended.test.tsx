@@ -39,6 +39,7 @@ afterEach(async () => {
 });
 
 const open = (initialUrl: string) => renderRouter("./src/app", { initialUrl });
+const ok = () => act(async () => jest.mocked(Alert.alert).mock.lastCall?.[2]?.[0]?.onPress?.());
 const told = () => jest.mocked(Alert.alert).mock.calls.map(([title]) => title);
 
 it("tells someone once that they are suspended, and keeps it in their profile", async () => {
@@ -51,6 +52,7 @@ it("tells someone once that they are suspended, and keeps it in their profile", 
   expect(told()).toEqual(["Your account is suspended"]);
   expect(screen.getByRole("header", { name: "Your account is suspended" })).toBeOnTheScreen();
 
+  await ok();
   suspended = "banned";
   await act(() => refreshAccount());
   expect(told()).toEqual(["Your account is suspended", "You’re banned from sharing"]);

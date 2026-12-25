@@ -782,12 +782,18 @@ it("erases its copy once the account says that it was deleted", async () => {
   const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
   const phone = await savedPhone();
   const [name] = visits(phone)[0]!.photos;
+  phone.db
+    .execSync(`INSERT INTO unread (id, kind, since, version) VALUES ('new', 'visit', 1, '1.0.0');
+    INSERT INTO settings (name, value) VALUES ('draft', '{}')`);
+  const download = phone.take("download/a copy");
   server.instead = accountDeleted;
   await phone.sync();
   expect(phone.readRecords()).toEqual({ places: [], visits: [], wants: [] });
-  for (const table of ["photos", "unsent", "photo_jobs", "account_here"]) {
+  for (const table of ["photos", "unsent", "photo_jobs", "account_here", "unread"]) {
     expect(phone.db.getAllSync(`SELECT * FROM ${table}`)).toEqual([]);
   }
+  expect(phone.db.getAllSync("SELECT * FROM settings WHERE name = 'draft'")).toEqual([]);
+  expect(phone.see("the download", download)).toBe("the download is missing");
   expect(phone.see("one", phone.photoUri(name!))).toBe("one is missing");
   expect(phone.readAccount()).toBeUndefined();
   expect(alert).toHaveBeenCalledTimes(1);
