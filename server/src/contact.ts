@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { mailProblem, mailUs } from "./mail.ts";
+import { callerOf } from "./not-too-often.ts";
 import { noStore } from "./signed-in.ts";
 
 const longestMessage = 4000;
@@ -16,7 +17,7 @@ contact.post("/contact", noStore, bodyLimit({ maxSize: 32 * 1024 }), async (c) =
 	// A few for each address, and not many in all, so that nobody can bury the inbox. One after the
 	// other, so that what the first turns down doesn't use up everyone's.
 	const mayWrite =
-		(await isWithin(c.env.CONTACT_LIMIT, c.req.header("CF-Connecting-IP") ?? "unknown")) &&
+		(await isWithin(c.env.CONTACT_LIMIT, callerOf(c))) &&
 		(await isWithin(c.env.CONTACT_LIMIT_IN_ALL, "everyone"));
 	if (!mayWrite) {
 		return c.json({ error: "too_many_tries" }, 429);

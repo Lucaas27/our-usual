@@ -11,6 +11,7 @@ import {
 } from "./list-entries.ts";
 import type { Speaker } from "./list-entries.ts";
 import { mild } from "./mild-words.ts";
+import { notTooMuchReading } from "./not-too-often.ts";
 import { areApart, isKeptAway, isWaiting, whyPhotosWait } from "./safety.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
@@ -66,7 +67,7 @@ const isPhotoWaiting = isWaiting("entry.person_id", "entry.entry_id");
 const face = `iif(${isWaiting("people.id")}, NULL, people.photo) AS photo`;
 
 export const publicLists = new Hono<SignedIn>();
-publicLists.use("/public/*", noStore, signedIn);
+publicLists.use("/public/*", noStore, signedIn, notTooMuchReading);
 
 const noList = { error: "no_list" };
 const noPhoto = { error: "no_photo" };

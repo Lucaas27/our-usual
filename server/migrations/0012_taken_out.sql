@@ -6,3 +6,6 @@ CREATE TRIGGER entry_taken_out AFTER UPDATE OF taken_out ON list_entries WHEN ne
 	DELETE FROM list_reactions WHERE list_id = new.list_id AND person_id = new.person_id
 		AND entry_id = new.entry_id;
 END;
+
+-- Links now stop for good when a list becomes "Only me". These are from before that.
+DELETE FROM list_links WHERE list_id IN (SELECT id FROM lists WHERE audience = 'me');

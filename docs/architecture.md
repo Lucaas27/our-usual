@@ -135,6 +135,14 @@ Each is called `CLOUDFLARE_API_TOKEN`, and lives in its own environment on GitHu
 
 Cloudflare can limit a key to one server or one bucket, but not to one database. See `docs/adr/2026-12-25-each-deploy-has-its-own-key.md`.
 
+## Downloading the diary
+
+1. "Download my diary" in Settings says what the file holds, and how many photos aren't on the phone.
+2. `app/src/download.ts` writes a zip to the cache folder, one photo at a time, then the page (`app/src/download-page.ts`) and `tastediary.json`. The server isn't asked for anything.
+3. The share sheet opens. The zip is deleted at once if it went nowhere, or after five minutes. Starting the app clears any that is left.
+
+See `docs/adr/2026-12-25-a-download-is-a-copy-to-keep.md`.
+
 ## Privacy
 
 The privacy policy is `server/src/privacy-page.ts`, at `/privacy` on the server. The app's Settings open it. Its sentences are promises, so when what is kept, shared or logged changes, change the page in the same pull request.
@@ -185,7 +193,7 @@ To try the first one out, start the workflow by hand with an address that doesn'
 
 ## Limits on the server
 
-They are far above what anyone does by hand, and stop one person from filling the server or a public page. The phone says in words which one was met, except for how fast it may save: then it waits and tries again.
+They are far above what anyone does by hand, and stop one person or script from filling the server or a public page, or keeping it busy. The phone says in words which one was met, except for how fast it may save: then it waits and tries again.
 
 | What | At most |
 |---|---|
@@ -198,7 +206,13 @@ They are far above what anyone does by hand, and stop one person from filling th
 | People in a list | 10, with those who were asked |
 | Unused links for a list | 20, for 14 days each |
 | Comments on a visit in a list | 200, of which the last 50 are for people in the list, and 20 from anyone else |
+| Reading public lists and the people in them | 120 a minute for each person, without the photos |
 | Lists of one person in a search around a town | 3, those with the most places |
 | Reports | 10 a day for each person. The same thing reported again by the same person counts as one. |
 | Notifications to one person about another | 5 a minute of each kind |
 | Messages from Contact us | 3 a minute from one internet address, and 20 in all. What the first turns down doesn't count for the second. |
+| Codes for signing in | 10 a minute from one internet address |
+| Files of UK places | 300 a minute from one internet address. A move of the map asks for up to nine |
+| `/health`, `/join` and `/privacy` | 60 a minute each from one internet address |
+
+A whole IPv6 network, a /64, counts as one internet address. The server reads the address to count and never logs or saves it. Cloudflare counts in each of its locations separately, and only roughly. We tried it on the test server: a steady stream over one connection was held back, but hundreds of requests over new connections all got through. So these slow a careless script down, and don't stop a determined one.
