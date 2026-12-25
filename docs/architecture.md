@@ -31,6 +31,13 @@ Each is its own npm project, and so is `release/`, which works out the app's ver
 | The photo of you | A file in the app's `profile` folder | Downloaded again |
 | UK places near you | `uk-places.db`, in the cache folder | Downloaded again |
 
+## When something breaks
+
+- **A screen that can't be drawn** says so in its own place, with a way to try again. The menu and the other screens stay. The root layout sets this for every screen, in `app/src/app/_layout.tsx`.
+- **A diary that can't be opened** is left exactly as it is, and never deleted or made again. `app/src/db.ts` keeps the reason, and the app shows only a page to try again or write to us.
+- **The copy of UK places** is thrown away and made again if it can't be opened.
+- **A saved account that doesn't look like one** counts as signed out.
+
 ## Signing in
 
 1. The app asks the server for a one-time code, then opens Apple's or Google's own sign-in with it.
@@ -46,6 +53,8 @@ The code is in `app/src/sign-in.ts` and `app/src/account.ts`, and in `server/src
 3. Photos are remade as small copies without location or camera details.
 4. The visit, the place's details and the photos are saved together, or not at all.
 
+Closing a form with something in it asks first. A new visit is also kept as a draft while it is being written, in `app/src/draft.ts`, because iOS can end the app at any time. The next start offers it, and its photos stay until it is saved or thrown away. There is only ever one. Changes to a saved visit and new places to try aren't kept that way.
+
 ## Saving to the account
 
 1. Everything logged, changed or deleted is noted in the `unsent` table in the same step, signed in or not. That way, signing in later sends it all.
@@ -54,6 +63,8 @@ The code is in `app/src/sign-in.ts` and `app/src/account.ts`, and in `server/src
 4. Each visit or place to try is one row on the server, with its place inside. The change with the latest time is kept. A phone always gives a change a later time than the one it replaces, even if its clock is slow. A deleted visit stays deleted, even if another phone changes it later.
 5. A phone may fetch details that only a newer version of the app knows. It keeps them beside the visit, unread, and sends them back with its next change, so that an older version never erases them. They are dropped if the diary moves to another person's account.
 6. Signing out removes the diary from the phone. If the account signs the phone out, the diary stays.
+
+If this phone can't take something from the account, such as a visit that only a newer version of the app can read, it saves the rest and notes that one in the `unread` table. The profile counts them. After an update, the app goes back to just before the first of them and asks again, once for each version.
 
 If something has waited for more than three days, the profile says so. The phone notes when a try first left something behind, and forgets it once everything is sent.
 

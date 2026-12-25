@@ -2,6 +2,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
 import { useSyncExternalStore } from "react";
 import { deletePhoto, preparePhoto } from "./photos";
+import { isListOf, isRecord } from "./records";
 import { serverAddress } from "./server";
 import { askAppleToLeave, askFor, type Provider } from "./sign-in";
 import { noticeTooOld, saysVersion } from "./version";
@@ -36,11 +37,30 @@ const listeners = new Set<() => void>();
 function load(): Account | undefined {
   try {
     const saved = SecureStore.getItem(slot);
-    return saved ? (JSON.parse(saved) as Account) : undefined;
+    const found: unknown = saved ? JSON.parse(saved) : undefined;
+    return isAccount(found) ? found : undefined;
   } catch (error) {
     console.error(error);
     return undefined;
   }
+}
+
+function isText(value: unknown): value is string {
+  return typeof value === "string";
+}
+
+/** Anything else counts as signed out. It outlives the app, so installing again wouldn't mend it. */
+function isAccount(value: unknown): value is Account {
+  if (!isRecord(value) || !value.key || !isText(value.key) || !isRecord(value.profile))
+    return false;
+  const { id, name, photo, signIns } = value.profile;
+  return (
+    isText(id) &&
+    id !== "" &&
+    (name === null || isText(name)) &&
+    (photo === null || isText(photo)) &&
+    isListOf(signIns, isText)
+  );
 }
 
 async function keep(next: Account | undefined) {

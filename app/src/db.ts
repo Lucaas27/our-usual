@@ -1,6 +1,8 @@
-import { openDatabaseSync } from "expo-sqlite";
+import { openDatabaseSync, type SQLiteDatabase } from "expo-sqlite";
 
-export const db = openDatabaseSync("tastediary.db");
+/** The diary. Nothing is here until it opened with every step below done, so that nothing can run
+ * on one that is half ready, such as clearing the photos that no visit seems to use. */
+export let db: SQLiteDatabase;
 
 // Each entry moves the phone's database on by one version. Only ever add to the end:
 // people's phones have already run the earlier ones.
@@ -105,6 +107,16 @@ const migrations = [
   // back with the next change. See records.ts.
   `ALTER TABLE visits ADD COLUMN unknown TEXT NOT NULL DEFAULT '{}';
   ALTER TABLE wants ADD COLUMN unknown TEXT NOT NULL DEFAULT '{}';`,
+  // What this phone couldn't take from the account, to ask for again after an update: how much of
+  // the account it had seen just before, and which version of the app tried. Everything is asked for
+  // once more, because what was passed over until now was never written down. See outbox.ts.
+  `CREATE TABLE unread (
+    id TEXT PRIMARY KEY NOT NULL,
+    kind TEXT NOT NULL,
+    since INTEGER NOT NULL,
+    version TEXT NOT NULL
+  );
+  UPDATE account_here SET seen = 0;`,
 ];
 
 /** The server takes no visit or place to try that names more. */
@@ -114,15 +126,68 @@ export const fromLists = (lists: string[] = []) =>
   JSON.stringify([...new Set(lists)].slice(-mostLists));
 export const toLists = (column: string) => JSON.parse(column) as string[];
 
-db.execSync("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
-const [current] = db.getAllSync<{ user_version: number }>("PRAGMA user_version");
-migrations.slice(current?.user_version ?? 0).forEach((migration, index) => {
-  const version = (current?.user_version ?? 0) + index + 1;
-  db.withTransactionSync(() => {
-    db.execSync(migration);
-    db.execSync(`PRAGMA user_version = ${version}`);
+function open() {
+  const opened = openDatabaseSync("tastediary.db");
+  try {
+    opened.execSync("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+    const [current] = opened.getAllSync<{ user_version: number }>("PRAGMA user_version");
+    migrations.slice(current?.user_version ?? 0).forEach((migration, index) => {
+      const version = (current?.user_version ?? 0) + index + 1;
+      opened.withTransactionSync(() => {
+        opened.execSync(migration);
+        opened.execSync(`PRAGMA user_version = ${version}`);
+      });
+    });
+    return opened;
+  } catch (error) {
+    close(opened);
+    throw error;
+  }
+}
+
+function close(opened: SQLiteDatabase | undefined) {
+  try {
+    opened?.closeSync();
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+let problem: Error | undefined;
+const readers: (() => void)[] = [];
+
+/** What stopped the diary from opening, if anything did. The app then shows only that. */
+export const startProblem = () => problem;
+
+const attempt = (work: () => void) => {
+  try {
+    work();
+  } catch (error) {
+    console.error(error);
+    problem = error instanceof Error ? error : new Error(String(error));
+  }
+};
+
+/**
+ * Opens the diary, and never throws, because this runs before there is a screen to say so on. What
+ * can't be opened is left exactly as it is: it may be the only copy.
+ */
+export function openDiary() {
+  problem = undefined;
+  attempt(() => {
+    close(db as SQLiteDatabase | undefined);
+    db = open();
+    for (const read of readers) read();
   });
-});
+}
+
+/** Reads something from the diary once it is open, and again if it had to be opened again. */
+export function whenOpen(read: () => void) {
+  readers.push(read);
+  if (!problem) attempt(read);
+}
+
+openDiary();
 
 export const newId = () =>
   db.getAllSync<{ id: string }>("SELECT lower(hex(randomblob(16))) AS id")[0]!.id;

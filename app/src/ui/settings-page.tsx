@@ -11,12 +11,15 @@ import { Text } from "./text";
 export function SettingsPage({
   title,
   backTo,
+  onBack,
   footer,
   children,
 }: {
   title: string;
   /** For when a link opened this page with nothing behind it. */
-  backTo: "/profile" | "/settings";
+  backTo?: "/profile" | "/settings";
+  /** Instead of `backTo`, for a page that isn't a screen of its own. */
+  onBack?: () => void;
   /** Stays in sight below the rest, such as the button that sends a form. */
   footer?: ReactNode;
   children: ReactNode;
@@ -38,7 +41,9 @@ export function SettingsPage({
         <RoundButton
           label="Back"
           icon={ChevronLeft}
-          onPress={() => (router.canGoBack() ? router.back() : router.replace(backTo))}
+          onPress={
+            onBack ?? (() => (router.canGoBack() ? router.back() : router.replace(backTo ?? "/")))
+          }
         />
         <Text accessibilityRole="header" weight={600} size={30} style={{ lineHeight: 36 }}>
           {title}

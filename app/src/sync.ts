@@ -10,12 +10,16 @@ import {
   whenAccountChanges,
 } from "./account";
 import { db, fromLists } from "./db";
+import { forgetDraft } from "./draft";
 import {
   forgetRefused,
+  askAgainAfterUpdate,
+  forgetUnread,
   forgetWaiting,
   noteRefused,
   noteRoomForPhotos,
   noteTry,
+  noteUnread,
   readWaiting,
   whyRefused,
   accountHere,
@@ -66,8 +70,16 @@ let mayHaveRoom = false;
 let photosMustWait = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-/** Starts keeping the account and this phone the same. Call it once, when the app starts. */
+let isListening = false;
+
+/** Starts keeping the account and this phone the same, when the app starts or starts afresh. */
 export function startSync() {
+  if (!isListening) listen();
+  void sync();
+}
+
+function listen() {
+  isListening = true;
   whenChanged(() => later(1));
   let key = readAccount()?.key;
   whenAccountChanges(() => {
@@ -78,7 +90,6 @@ export function startSync() {
   AppState.addEventListener("change", (state) => {
     if (state === "active") void sync();
   });
-  void sync();
 }
 
 function later(seconds: number) {
@@ -130,6 +141,7 @@ async function goRound() {
   settleIn(account.profile.id);
   await sendChanges(check);
   if (mayHaveRoom) await sendRefused(check);
+  askAgainAfterUpdate();
   await fetchChanges(check);
   await sendPhotoFiles(check);
   await fetchPhotoFiles(check);
@@ -166,6 +178,7 @@ function settleIn(personId: string) {
       }
       db.runSync("INSERT OR IGNORE INTO photo_jobs (file, job) SELECT file, 'send' FROM photos");
     }
+    db.runSync("DELETE FROM unread");
     setAccountHere({ personId, seen: 0 });
   });
 }
@@ -272,7 +285,7 @@ async function fetchChanges(check: () => void) {
     check();
     const gone: string[] = [];
     db.withTransactionSync(() => {
-      for (const change of page.changes) gone.push(...apply(change));
+      for (const change of page.changes) gone.push(...take(change, seen));
       setAccountHere({ personId, seen: page.next });
     });
     // Only once nothing on this phone uses them.
@@ -287,8 +300,31 @@ async function fetchChanges(check: () => void) {
   }
 }
 
-/** Makes one change from the account here too. Gives the names of photos that are no longer used. */
-function apply(change: Change): string[] {
+/**
+ * Makes one change from the account here too, or leaves everything as it was and remembers to ask
+ * for it again. One that this phone can't take mustn't hold up the rest. Gives the names of photos
+ * that are no longer used.
+ */
+function take(change: Change, since: number): string[] {
+  let gone: string[] | undefined;
+  db.execSync("SAVEPOINT one_change");
+  try {
+    gone = apply(change);
+  } catch (error) {
+    console.error(error);
+    db.execSync("ROLLBACK TO one_change");
+  }
+  db.execSync("RELEASE one_change");
+  if (gone) forgetUnread(change.id);
+  else {
+    console.error("Couldn't read from the account", change.id);
+    noteUnread(change.kind, change.id, since);
+  }
+  return gone ?? [];
+}
+
+/** Undefined for one that this version of the app can't read. */
+function apply(change: Change): string[] | undefined {
   const { id, changedAt } = change;
   // A deleted visit stays deleted, whatever was done to it here since.
   const isFinal = change.kind === "visit" && change.body === null;
@@ -301,8 +337,7 @@ function apply(change: Change): string[] {
   const gone = change.kind === "visit" ? applyVisit(change) : applyWant(change);
   if (gone && isFinal) db.runSync("DELETE FROM unsent WHERE id = ?", [id]);
   else if (gone) db.runSync("DELETE FROM unsent WHERE id = ? AND changed_at <= ?", [id, changedAt]);
-  else console.error("Couldn't read from the account", id);
-  return gone ?? [];
+  return gone;
 }
 
 function applyVisit({ id, changedAt, body }: Change): string[] | undefined {
@@ -464,12 +499,21 @@ export async function deleteEverything() {
 function clearDiary() {
   clearTimeout(timer);
   db.withTransactionSync(() => {
-    for (const table of ["visits", "wants", "places", "unsent", "photo_jobs", "account_here"]) {
+    for (const table of [
+      "visits",
+      "wants",
+      "places",
+      "unsent",
+      "photo_jobs",
+      "account_here",
+      "unread",
+    ]) {
       db.runSync(`DELETE FROM ${table}`);
     }
   });
   forgetWaiting();
   forgetRefused();
+  forgetDraft();
   clearLeftoverPhotos();
   reloadPlaces();
 }

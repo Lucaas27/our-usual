@@ -8,8 +8,15 @@ import { useTheme } from "../theme";
 import { Button, RoundButton } from "../ui/button";
 import { Field } from "../ui/field";
 import { ListTicks, useListTicks } from "../ui/list-ticks";
-import { choiceFromMap, type PlaceChoice, PlacePicker, useChosenPlace } from "../ui/place-picker";
+import {
+  choiceFromMap,
+  isTyped,
+  type PlaceChoice,
+  PlacePicker,
+  useChosenPlace,
+} from "../ui/place-picker";
 import { Text } from "../ui/text";
+import { useAskBeforeClosing } from "../ui/unsaved";
 
 export default function AddWantScreen() {
   const { listId, overtureId } = useLocalSearchParams<{ listId?: string; overtureId?: string }>();
@@ -37,6 +44,10 @@ export default function AddWantScreen() {
   const missing = missingPlace ?? (already ? "Already on your list" : undefined);
 
   const close = () => (router.canGoBack() ? router.back() : router.replace("/"));
+  const leave = useAskBeforeClosing(note.trim() !== "" || lists.isChanged || isTyped(choice), {
+    title: "Throw this away?",
+    text: "You haven’t saved this place. What you wrote will be gone.",
+  });
 
   const save = () => {
     if (missing || !place || done) return;
@@ -48,6 +59,7 @@ export default function AddWantScreen() {
       return;
     }
     setDone(true);
+    leave();
     close();
   };
 

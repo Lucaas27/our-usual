@@ -6,6 +6,15 @@
 
 Compiling is the slow part, at about 16 minutes. The build keeps what it compiled and reuses it, which takes about 4. A changed package is compiled again by itself. Everything is, if GitHub has deleted the saved files, which happens after about a week without use.
 
+## Crashes
+
+Look before each new build, and a day or two after it. Apple collects crashes from people who agreed to share them, so none here doesn't prove that there were none.
+
+- **From testers:** App Store Connect, TasteDiary, TestFlight, then **Crashes** under Feedback. It can hold a tester's own words too.
+- **From everyone:** Xcode, Window, Organizer, **Crashes**, with TasteDiary and the version chosen at the top. It needs an Xcode signed in to the same Apple team. A report can take a day to show.
+
+A mistake in a screen's code no longer closes the app, so it isn't in these reports. The person sees "Something went wrong" instead.
+
 ## Versions
 
 Nobody sets these by hand.

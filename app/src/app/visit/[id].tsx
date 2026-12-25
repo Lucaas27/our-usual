@@ -13,6 +13,7 @@ import {
 import { useTheme } from "../../theme";
 import { Button } from "../../ui/button";
 import { Text } from "../../ui/text";
+import { useAskBeforeClosing } from "../../ui/unsaved";
 import { useVisitDraft, VisitForm } from "../../ui/visit-form";
 
 /** Change or delete a visit. */
@@ -46,6 +47,11 @@ function EditVisit({ place, visit, onClose }: { place: Place; visit: Visit; onCl
   const { colours } = useTheme();
   const router = useRouter();
 
+  const leave = useAskBeforeClosing(draft.hasWork || kind !== place.kind, {
+    title: "Throw your changes away?",
+    text: "You haven’t saved them. The visit stays as it was before.",
+  });
+
   // A second tap can arrive before the screen has closed.
   const saved = useRef(false);
   const save = () => {
@@ -68,6 +74,7 @@ function EditVisit({ place, visit, onClose }: { place: Place; visit: Visit; onCl
       return;
     }
     saved.current = true;
+    leave();
     onClose();
   };
 
@@ -80,6 +87,7 @@ function EditVisit({ place, visit, onClose }: { place: Place; visit: Visit; onCl
       Alert.alert("That didn’t work", "Your visit is still saved, so try again.");
       return;
     }
+    leave();
     // With its only visit gone, the place's own page has nothing left to show.
     if (isOnly) router.dismissTo("/");
     else onClose();

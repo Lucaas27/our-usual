@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react";
-import { db, fromLists, toLists, newId } from "./db";
+import { db, fromLists, toLists, newId, whenOpen } from "./db";
 import {
   noteChange,
   readWantRows,
@@ -222,7 +222,7 @@ let places: Place[] = [];
 let entries: Entry[] = [];
 let wants: Want[] = [];
 const listeners = new Set<() => void>();
-reloadPlaces();
+whenOpen(reloadPlaces);
 
 export function reloadPlaces() {
   ({ places, entries } = readPlaces());

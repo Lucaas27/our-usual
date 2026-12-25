@@ -10,6 +10,13 @@ import { readRecords } from "../src/records";
 
 const open = (initialUrl: string) => renderRouter("./src/app", { initialUrl });
 const press = async (name: string) => fireEvent.press(await screen.findByRole("button", { name }));
+/** Closes a form that has something in it, and says yes to losing that. */
+async function throwAway() {
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+  await press("Close");
+  const buttons = alert.mock.lastCall?.[2];
+  await act(async () => buttons?.find(({ text }) => text === "Throw away")?.onPress?.());
+}
 const image = (name: string | RegExp) => screen.queryAllByRole("image", { name });
 /** The small pictures in the form. */
 const added = () => screen.queryAllByRole("imagebutton", { name: /^Photo/ });
@@ -92,7 +99,7 @@ it("adds and removes photos of a saved visit, and deletes one only when you save
   await fireEvent.press((await screen.findAllByText("Test Café"))[0]!);
   await press("Edit visit, Today");
   await press("Remove photo 1");
-  await press("Close");
+  await throwAway();
   expect(savedFiles()).toEqual(["one", "two"]);
 
   await press("Edit visit, Today");
@@ -126,7 +133,7 @@ it("leaves no files when you close without saving", async () => {
   library.mockResolvedValue(picked("one"));
   await addFrom("Choose from library");
   await waitFor(() => expect(added()).toHaveLength(1));
-  await press("Close");
+  await throwAway();
   await waitFor(() => expect(temporaryFiles()).toEqual([]));
   expect(savedFiles()).toEqual([]);
 });
@@ -136,7 +143,7 @@ it("leaves no files when photos arrive after you've closed the screen", async ()
   let arrive: (photos: ReturnType<typeof picked>) => void = () => undefined;
   library.mockReturnValue(new Promise((resolve) => (arrive = resolve)));
   await addFrom("Choose from library");
-  await press("Close");
+  await throwAway();
   await act(async () => arrive(picked("late")));
   await waitFor(() => expect(temporaryFiles()).toEqual([]));
 });

@@ -14,7 +14,8 @@ import {
 import { GestureDetector, useNativeGesture } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDishIdeas } from "../dishes";
-import { photoUri } from "../photos";
+import type { WrittenVisit } from "../draft";
+import { draftPhotoName, photoUri } from "../photos";
 import {
   dayName,
   type Kind,
@@ -46,23 +47,26 @@ const fewIdeas = 4;
 
 /**
  * Everything typed and picked so far, for a new visit or one being changed. A list is ticked for
- * someone only when they started from that list.
+ * someone only when they started from that list. `kept` is one that is picked up again.
  */
-export function useVisitDraft(visit?: Visit, { fromList }: { fromList?: string } = {}) {
-  const [score, setScore] = useState(visit?.score);
-  const [wouldGoBack, setWouldGoBack] = useState(visit?.wouldGoBack);
-  const [dishes, setDishes] = useState(visit?.dishes ?? []);
-  const [price, setPrice] = useState(
-    visit?.pricePence === undefined ? "" : toPounds(visit.pricePence),
-  );
+export function useVisitDraft(
+  visit?: Visit,
+  { fromList, kept }: { fromList?: string; kept?: WrittenVisit } = {},
+) {
+  const [score, setScore] = useState(kept?.score ?? visit?.score);
+  const [wouldGoBack, setWouldGoBack] = useState(kept?.wouldGoBack ?? visit?.wouldGoBack);
+  const [dishes, setDishes] = useState(kept?.dishes ?? visit?.dishes ?? []);
+  const paid = visit?.pricePence === undefined ? "" : toPounds(visit.pricePence);
+  const [price, setPrice] = useState(kept?.price ?? paid);
   // Left undefined for today, so a visit saved after midnight gets the right day.
-  const [visitedOn, setVisitedOn] = useState(visit?.visitedOn);
-  const [people, setPeople] = useState(visit?.people ?? []);
-  const [note, setNote] = useState(visit?.note ?? "");
+  const [visitedOn, setVisitedOn] = useState(kept?.visitedOn ?? visit?.visitedOn);
+  const [people, setPeople] = useState(kept?.people ?? visit?.people ?? []);
+  const [note, setNote] = useState(kept?.note ?? visit?.note ?? "");
   /** Undefined until the switch is touched, so that a change made on another phone stays. */
-  const [shareNote, setShareNote] = useState<boolean>();
-  const photos = useDraftPhotos(visit?.photos.map(photoUri));
-  const lists = useListTicks(visit?.lists, fromList);
+  const [shareNote, setShareNote] = useState(kept?.shareNote);
+  const savedPhotos = visit?.photos.map(photoUri) ?? [];
+  const photos = useDraftPhotos(savedPhotos, kept?.photos);
+  const lists = useListTicks(visit?.lists, fromList, kept?.ticked);
 
   const pricePence = toPence(price);
   const badPrice = price.trim() !== "" && pricePence === undefined;
@@ -86,6 +90,32 @@ export function useVisitDraft(visit?: Visit, { fromList }: { fromList?: string }
     setShareNote,
     photos,
     lists,
+    /** Whether closing now would lose anything. */
+    hasWork:
+      score !== visit?.score ||
+      wouldGoBack !== visit?.wouldGoBack ||
+      !isSameList(dishes, visit?.dishes ?? []) ||
+      price !== paid ||
+      visitedOn !== visit?.visitedOn ||
+      !isSameList(people, visit?.people ?? []) ||
+      note.trim() !== (visit?.note ?? "").trim() ||
+      (shareNote ?? visit?.noteShared) !== visit?.noteShared ||
+      photos.adding ||
+      !isSameList(photos.photos, savedPhotos) ||
+      lists.isChanged,
+    written: {
+      score,
+      wouldGoBack,
+      dishes,
+      price,
+      // It may be picked up again on another day.
+      visitedOn: visitedOn ?? today(),
+      people,
+      note,
+      shareNote,
+      ticked: lists.ticked,
+      photos: photos.photos.filter((uri) => !savedPhotos.includes(uri)).map(draftPhotoName),
+    } satisfies WrittenVisit,
     /** What to do before this can be saved. */
     missing:
       score === undefined
@@ -107,6 +137,9 @@ export function useVisitDraft(visit?: Visit, { fromList }: { fromList?: string }
     },
   };
 }
+
+const isSameList = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((one, index) => one === b[index]);
 
 export type VisitDraft = ReturnType<typeof useVisitDraft>;
 
