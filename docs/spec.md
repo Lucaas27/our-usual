@@ -87,7 +87,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - comment on a visit, and react to it with one tap: 😋 🔥 😂 👀. Comments stay folded away until you tap the visit.
 - see what's new from the others since they last looked.
 
-You can change or delete only your own visits and comments. A list's owner can take any visit or comment out of the list.
+You can change or delete only your own visits and comments. A list's owner can take any visit or comment out of the list. That is for good: whoever's visit it was can't put it back in that list.
 
 **What others see:** the place, score, date, dishes, photos, and whether you'd go back. **Never** what you paid or who you were with. A visit's note is private too, unless you switch on **Share this note** for that visit. The switch shows once the visit has a note and is in a list.
 

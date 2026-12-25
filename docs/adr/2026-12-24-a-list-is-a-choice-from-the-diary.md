@@ -10,6 +10,7 @@
 - Someone else signing in on a phone that still holds a diary takes its visits, but not which lists they were in.
 - Prices and the names of who was there never leave the server for anyone but their owner. Nor does a note, unless its author shares it, one visit at a time. The server takes them out. The phone isn't trusted to hide them.
 - Every note starts private, including those written before they could be shared. A visit that leaves its lists stops sharing its note. An app too old to know the choice makes the note private again when it changes the visit.
+- What a list's owner takes out stays out of that list for good, whatever its author or the owner does later. The comments and reactions about it are deleted. Its row in `list_entries` stays to keep it out, also when its author leaves. Taking a visit out after a report uses the same mark.
 - One rule in `server/src/lists.ts`, `mayOpen`, decides who is in a list. Everything for its people must use it.
 - Anyone else reads a public list only through `server/src/public-lists.ts`, which has one rule of its own, `isShown`. It shows visits and what was said about them in public, and no places to try.
 - Anyone signed in can comment on and react to what they see in a public list. Only its owner and the people they invite can add visits. The server marks each comment and reaction with whether the list was public at that moment, and what was said in private stays between the people in the list.
@@ -30,4 +31,5 @@ Sharing the whole diary would make people careful about what they write in it. C
 - **A web page for each public list.** The owner wanted lists to be found by town inside the app instead.
 - **One list for each visit.** Simpler, but sharing a meal with two groups would mean logging it twice.
 - **Finding people by contacts, email or name.** We don't store emails or phone numbers, and being findable is a choice nobody made.
+- **Letting the owner put back what they took out.** It would need a place to see it and a second, stronger mark for what we take out after a report. Its author can log the visit again.
 - **One link for the whole group.** Anyone it was forwarded to could get in.

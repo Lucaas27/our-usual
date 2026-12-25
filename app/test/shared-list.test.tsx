@@ -600,6 +600,7 @@ describe("a place in the list", () => {
     await open();
     await openRow(/^Noodle Arch/);
     await press("Take Sam’s out of the list");
+    expect(alert.mock.calls[0]?.[1]).toMatch(/here again.*can’t be undone/);
     expect(changes().filter(({ method }) => method === "DELETE")).toEqual([]);
     answers[`DELETE ${sam}`] = () => {
       entries = [];

@@ -191,7 +191,10 @@ export function mildComments(text: string) {
 	return comments;
 }
 
-/** The list's owner takes something out of it. It stays in its author's diary. */
+/**
+ * The list's owner takes something out of it, for good. It stays in its author's diary, but nothing
+ * that either of them does later puts it back in this list.
+ */
 listEntries.delete("/lists/:list/people/:person/entries/:entry", async (c) => {
 	const { list, person, entry } = c.req.param();
 	const { meta } = await c.env.DB.prepare(
@@ -211,6 +214,8 @@ export const photoKeyOf = (personId: string, visitId: string, photo: string) =>
  * Puts these visits and places to try in the lists they now name, and takes them out of the others.
  * It reads the diary as it was kept, so a change that came too late does nothing. A list that the
  * person isn't in is passed over, and so is one where they have as many as one person may.
+ *
+ * The row of something that was taken out always stays, because it is what keeps it out.
  */
 export function fileInLists(db: D1Database, personId: string, ids: Array<string>) {
 	const named = `SELECT diary.id AS entry_id, list.value AS list_id
@@ -220,7 +225,7 @@ export function fileInLists(db: D1Database, personId: string, ids: Array<string>
 	return [
 		db
 			.prepare(
-				`DELETE FROM list_entries WHERE person_id = ?1
+				`DELETE FROM list_entries WHERE person_id = ?1 AND taken_out = 0
 					AND entry_id IN (SELECT value FROM json_each(?2))
 					AND (entry_id, list_id) NOT IN (${named})`,
 			)
@@ -236,7 +241,8 @@ export function fileInLists(db: D1Database, personId: string, ids: Array<string>
 							AND entry.entry_id = named.entry_id)
 				), had AS MATERIALIZED (
 					SELECT list_id, (SELECT count(*) FROM list_entries AS entry
-						WHERE entry.list_id = lists.list_id AND entry.person_id = ?1) AS count
+						WHERE entry.list_id = lists.list_id AND entry.person_id = ?1
+							AND entry.taken_out = 0) AS count
 					FROM (SELECT DISTINCT list_id FROM fresh) AS lists
 				)
 				INSERT INTO list_entries (list_id, person_id, entry_id)

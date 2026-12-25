@@ -74,7 +74,7 @@ The server keeps lists and who is in them. The app shows them to people with an 
 
 4. Each visit or place to try names the lists it is in, inside its own row. The app offers them as ticks in `app/src/ui/list-ticks.tsx`. When the server keeps a change, it files it in those lists, if the person is in them.
 5. The others get only the place, day, score, dishes, photos and whether the person would go back. `forOthers` in `server/src/list-entries.ts` names what is shared, so anything new stays private.
-6. When someone leaves, their visits leave the list with them. The owner can also take out a single visit.
+6. When someone leaves, their visits leave the list with them. The owner can also take out a single visit, and then it stays out for good.
 
 7. Comments and reactions belong to one visit in one list. They go when the visit leaves the list, or when whoever wrote them does.
 8. The server counts what others added since someone last looked. The phone sends back the time it got with the list, so nothing added in between is missed.

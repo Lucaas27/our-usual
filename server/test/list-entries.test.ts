@@ -175,9 +175,52 @@ it("lets only the owner take out someone else's visit, for good", async () => {
 	expect(await alex.status("DELETE", path(sam, "b"))).toBe(204);
 	await send(sam, visit("b", [list], 2, { score: 2 }));
 	expect(await ids(alex, list)).toEqual(["a"]);
+	// Nor does taking it out of the list and putting it in again.
+	await send(sam, visit("b", [], 3));
+	await send(sam, visit("b", [list], 4));
+	expect(await ids(alex, list)).toEqual(["a"]);
+	expect(await ids(sam, list)).toEqual(["a"]);
 	// It is still in Sam's own diary.
 	const own = await (await sam.call("GET", "/diary/changes")).json<{ changes: Array<unknown> }>();
 	expect(own.changes).toHaveLength(1);
+});
+
+it("keeps out what was taken out when its author comes back to the list", async () => {
+	const { alex, sam, list } = await shared();
+	await send(sam, visit("b", [list]), visit("c", [list]));
+	await alex.status("DELETE", `/lists/${list}/people/${sam.id}/entries/b`);
+	const comeBack = async (changedAt: number) => {
+		await join(sam, await alex.link(list));
+		await send(sam, visit("b", [], changedAt), visit("c", [], changedAt));
+		await send(sam, visit("b", [list], changedAt + 1), visit("c", [list], changedAt + 1));
+		expect(await ids(alex, list)).toEqual(["c"]);
+	};
+	await sam.status("DELETE", `/lists/${list}/people/${sam.id}`);
+	await comeBack(2);
+	await alex.status("DELETE", `/lists/${list}/people/${sam.id}`);
+	await comeBack(4);
+	await alex.status("PUT", `/blocks/${sam.id}`);
+	await alex.status("DELETE", `/blocks/${sam.id}`);
+	await comeBack(6);
+});
+
+it("deletes what was said about a visit when it is taken out", async () => {
+	const { alex, sam, list } = await shared();
+	await send(sam, visit("b", [list]));
+	await send(alex, visit("a", [list]));
+	for (const at of [`${sam.id}/entries/b`, `${alex.id}/entries/a`]) {
+		const path = `/lists/${list}/people/${at}`;
+		const comment = `${path}/comments/${crypto.randomUUID()}`;
+		expect(await sam.status("PUT", comment, { words: "Lovely" })).toBe(204);
+		expect(await sam.status("PUT", `${path}/reactions/yum`)).toBe(204);
+	}
+	await alex.status("DELETE", `/lists/${list}/people/${sam.id}/entries/b`);
+	for (const table of ["list_comments", "list_reactions"]) {
+		const { results } = await env.DB.prepare(`SELECT entry_id FROM ${table} WHERE list_id = ?`)
+			.bind(list)
+			.all();
+		expect(results).toEqual([{ entry_id: "a" }]);
+	}
 });
 
 it("shows a photo only through a list that its visit is in", async () => {

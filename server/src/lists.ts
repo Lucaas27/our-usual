@@ -272,11 +272,10 @@ lists.delete("/lists/:list/people/:person", async (c) => {
 	}
 	const [left] = await c.env.DB.batch([
 		c.env.DB.prepare("DELETE FROM list_people WHERE list_id = ? AND person_id = ?").bind(id, other),
-		// So that joining again later doesn't share it all by surprise.
-		c.env.DB.prepare("DELETE FROM list_entries WHERE list_id = ? AND person_id = ?").bind(
-			id,
-			other,
-		),
+		// So that joining again later doesn't share it all by surprise. What was taken out stays out.
+		c.env.DB.prepare(
+			"DELETE FROM list_entries WHERE list_id = ? AND person_id = ? AND taken_out = 0",
+		).bind(id, other),
 		c.env.DB.prepare("DELETE FROM list_comments WHERE list_id = ? AND author_id = ?").bind(
 			id,
 			other,
