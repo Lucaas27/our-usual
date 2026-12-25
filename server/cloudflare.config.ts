@@ -26,7 +26,7 @@ export default defineConfig(({ mode }) => {
 					? bindings.d1({ name: "tastediary-staging", id: "b63a076c-76b6-44a3-a39d-26a33e82ad33" })
 					: bindings.d1({ name: "tastediary", id: "b1394878-f347-4886-b7c2-0fd716cec4f5" }),
 				PHOTOS: bindings.r2({ name: isTest ? "photos-staging" : "photos" }),
-				PLACES: bindings.r2({ name: "places" }),
+				PLACES: bindings.r2({ name: isTest ? "photos-staging" : "places" }),
 				// Which version is running, so that /health can say it.
 				VERSION: bindings.versionMetadata(),
 				// The oldest version of the app that still works. Read docs/old-versions.md before raising
