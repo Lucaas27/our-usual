@@ -25,7 +25,7 @@ TasteDiary is an iPhone-first app for logging the places you eat and drink. `doc
 ## Gotchas
 
 - Use the project's own `cf` (`npx cf`, inside `server/`), not a global one. Never add a Wrangler config.
-- A push to `main` deploys the test server, `tastediary-staging`, then the live one if the first is healthy. A pull request that changes `server/` goes to the test server by itself once its checks pass, so try it there before merging. There is only one, so the latest pull request wins.
+- A push to `main` deploys the test server, `tastediary-staging`, then the live one if the first is healthy. A pull request that changes `server/` waits, once its checks pass, for Lucas to approve it for the test server. Never approve it yourself, even with Lucas's `gh`. Once it is there, try it before merging. There is only one, so the latest one approved wins.
 - CI never creates Cloudflare resources. Create a new database or bucket by hand first, then add its name and ID to `cloudflare.config.ts`.
 - `app/ios` and `app/android` are generated and ignored by git. Change `app.json` instead.
 - `server/migrations/` holds the server's database steps. A push to `main` runs new ones just before the new code, so they must also suit the old code. Never edit one that has shipped.

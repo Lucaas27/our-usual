@@ -119,6 +119,18 @@ The form in Settings sends to `/contact` (`server/src/contact.ts`), which emails
 
 Set each by hand on both `tastediary-staging` and `tastediary` with `npx cf workers secrets bulk-edit --worker NAME --file FILE`, and delete the file afterwards.
 
+### Keys that deploy
+
+Each is called `CLOUDFLARE_API_TOKEN`, and lives in its own environment on GitHub. Building never happens in a step that has one.
+
+| Environment | Who can use it | What its key may do |
+|---|---|---|
+| `test` | A pull request that Lucas has approved | Change the test server, and run database steps |
+| `live` | `main` only | Change both servers, and run database steps |
+| `places` | `main` only | Read and write the `places` bucket |
+
+Cloudflare can limit a key to one server or one bucket, but not to one database. So the `test` key could reach the live database, which is why a person approves first. See `docs/adr/2026-12-25-a-person-approves-the-test-server.md`.
+
 ## Privacy
 
 The privacy policy is `server/src/privacy-page.ts`, at `/privacy` on the server. The app's Settings open it. Its sentences are promises, so when what is kept, shared or logged changes, change the page in the same pull request.
