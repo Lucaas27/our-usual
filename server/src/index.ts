@@ -17,10 +17,19 @@ const app = new Hono<{ Bindings: Cloudflare.Env }>();
 
 app.use(notTooOld);
 
-// Answers only when the database does too, so a deploy can check both at once.
+// Answers only when the database and both places for files do too. A deploy asks once, and
+// GitHub asks the live server every few minutes. See .github/workflows/live-server.yml.
 app.get("/health", async (c) => {
-	await c.env.DB.prepare("SELECT 1").first();
-	return c.json({ ok: true });
+	const [, places] = await Promise.all([
+		c.env.DB.prepare("SELECT 1").first(),
+		c.env.PLACES.head("current.json"),
+		// There is no such photo. Being told so is enough to know that the bucket answers.
+		c.env.PHOTOS.head("health"),
+	]);
+	if (!places) {
+		throw new Error("The places bucket has no current version");
+	}
+	return c.json({ ok: true, version: c.env.VERSION.id }, 200, { "Cache-Control": "no-store" });
 });
 
 app.route("/places", places);

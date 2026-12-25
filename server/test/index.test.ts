@@ -1,15 +1,32 @@
 import { env, exports } from "cloudflare:workers";
-import { afterEach, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import app from "../src/index.ts";
 
 afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-it("says it is healthy when the database answers", async () => {
+beforeEach(async () => {
+	await env.PLACES.put("current.json", "{}");
+});
+
+it("says it is healthy, and which version it is", async () => {
 	const response = await exports.default.fetch("https://example.com/health");
 	expect(response.status).toBe(200);
-	expect(await response.json()).toEqual({ ok: true });
+	expect(await response.json()).toEqual({ ok: true, version: env.VERSION.id });
+});
+
+const status = async () => (await app.request("/health", {}, env)).status;
+it("is not healthy when its files can't be reached", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => undefined);
+	for (const bucket of [env.PLACES, env.PHOTOS]) {
+		const head = vi.spyOn(bucket, "head").mockRejectedValue(new Error("down"));
+		expect(await status()).toBe(500);
+		head.mockRestore();
+		expect(await status()).toBe(200);
+	}
+	await env.PLACES.delete("current.json");
+	expect(await status()).toBe(500);
 });
 
 it("answers an unknown address with a plain 404", async () => {
