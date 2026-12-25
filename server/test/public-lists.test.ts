@@ -124,6 +124,18 @@ it("turns down a search that makes no sense, and anyone signed out", async () =>
 	}
 });
 
+it("never shows a visit again once it was taken out, whatever its author does", async () => {
+	const { alex, eve, list, town } = await shared("public");
+	// As `docs/safety.md` does it after a report, here to the list's own owner.
+	await env.DB.prepare("UPDATE list_entries SET taken_out = 1 WHERE list_id = ? AND entry_id = 'a'")
+		.bind(list)
+		.run();
+	await send(alex, { ...visit("a", list, town, { lists: [] }), changedAt: 2 });
+	await send(alex, { ...visit("a", list, town), changedAt: 3 });
+	expect((await look(eve, list)).entries).toEqual([]);
+	expect((await browse(eve, town)).lists).toEqual([]);
+});
+
 it("shows nothing of a list that isn't public, and stops as soon as it's made private", async () => {
 	const { alex, sam, eve, list, town } = await shared("people");
 	const photo = `/public/lists/${list}/people/${alex.id}/visits/a/photos/a.jpg`;

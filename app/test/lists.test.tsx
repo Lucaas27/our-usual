@@ -118,6 +118,23 @@ it("forgets what was in a list that is gone", async () => {
   expect(kept()).toEqual([{ path: "/lists" }]);
 });
 
+it("drops the others' visits from a list that its owner keeps to themselves", async () => {
+  answers["GET /lists/us/entries"] = () =>
+    Response.json({
+      entries: [entry("a", { personId: "alex" }), entry("b")],
+      more: false,
+      asOf: 9,
+    });
+  await act(refreshLists);
+  await act(() => refreshListContent("us"));
+  const { result } = await renderHook(() => useListContent("us"));
+  expect(result.current?.entries.map(({ id }) => id)).toEqual(["a", "b"]);
+  answers["GET /lists"] = () =>
+    Response.json({ lists: [{ ...us, audience: "me" }], invitations: [] });
+  await act(refreshLists);
+  expect(result.current).toMatchObject({ entries: [{ id: "a" }], asOf: 9 });
+});
+
 it("saves a list, then shows it as the server has it", async () => {
   answers["PUT /lists/us"] = done;
   await act(() => saveList({ id: "us", name: "Us", audience: "people" }));

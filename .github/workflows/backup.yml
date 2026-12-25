@@ -1,0 +1,65 @@
+name: Backup
+
+# Copies the live database to a bucket where nothing can be changed or deleted for four weeks.
+# See "Backups" in docs/architecture.md.
+on:
+  schedule:
+    # At night in the UK, because the database answers nobody while it is copied.
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+    inputs:
+      database:
+        description: Which one to copy
+        type: choice
+        options: [live, test]
+        default: live
+
+permissions: {}
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  copy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Its key is only for main.
+    environment: backups
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - run: ./server/backup.sh "$DATABASE"
+        env:
+          DATABASE: ${{ inputs.database || 'live' }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  # One issue at a time, so a bad week is one email. It closes itself after a good copy.
+  report:
+    if: ${{ !cancelled() && needs.copy.result != 'skipped' && inputs.database != 'test' }}
+    needs: copy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Tell Lucas what changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          TITLE: The nightly copy of the database failed
+          RESULT: ${{ needs.copy.result }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # Not `gh issue list --author`: it searches, and misses an issue opened minutes ago.
+          open="$(gh api "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq "map(select(.title == \"$TITLE\"))[0].number // empty")"
+          if [ "$RESULT" = success ] && [ -n "$open" ]; then
+            gh issue close "$open" --comment "A good copy was made. See $RUN"
+          elif [ "$RESULT" != success ] && [ -z "$open" ]; then
+            gh issue create --assignee "$OWNER" --title "$TITLE" --body "See $RUN"
+          fi

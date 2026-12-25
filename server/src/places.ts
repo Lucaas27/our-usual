@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { notTooManyPlaces } from "./not-too-often.ts";
 
 // Hands out the UK place files that the monthly job publishes. They are public and the same
 // for everyone, so there is nothing to check here except the address.
@@ -7,6 +8,7 @@ import { Hono } from "hono";
 const forGood = "public, max-age=31536000, immutable";
 
 export const places = new Hono<{ Bindings: Cloudflare.Env }>();
+places.use(notTooManyPlaces);
 
 /** Which version to use now. */
 places.get("/current", async (c) => {

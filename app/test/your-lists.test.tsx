@@ -20,6 +20,7 @@ type List = {
   audience: string;
   ownerId: string;
   news: number;
+  links?: number;
   people: { id: string; name: string | null; photo: string | null; joined: boolean }[];
   shown?: boolean | null;
 };
@@ -359,7 +360,9 @@ describe("sharing your own list", () => {
     };
     await press("Remove Sam");
     expect(sent("DELETE", "/lists/us/people/sam")).toEqual([]);
-    await agree(/Remove Sam\?.*visits and comments leave it.*stay in their diary/);
+    await agree(
+      /Remove Sam\?.*visits and comments leave it.*stay in their diary.*unused links to this list stop/,
+    );
     await waitFor(() => expect(screen.queryByLabelText("Sam, Joined")).toBeNull());
     await press("Remove Jo");
     await agree(/Take back the invitation to Jo/);
@@ -383,7 +386,7 @@ describe("sharing your own list", () => {
     await open("/share/us");
     answers["POST /lists/us/links"] = () => refused("no_list");
     await press("Invite someone with a link");
-    expect(await screen.findByRole("alert")).toHaveTextContent(/isn’t there any more/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/deleted or made private/);
     expect(Share.share).not.toHaveBeenCalled();
     answers["POST /lists/us/links"] = () => Response.json({ code });
     await press("Invite someone with a link");
@@ -391,6 +394,30 @@ describe("sharing your own list", () => {
     expect(jest.mocked(Share.share).mock.lastCall?.[0]).toEqual({
       message: expect.stringMatching(new RegExp(`“Us”.* https://[^ ]+/join#${code}$`)),
     });
+  });
+
+  it("stops the links nobody has used, only once sure", async () => {
+    await open("/share/us");
+    expect(screen.queryByRole("button", { name: "Stop unused links" })).toBeNull();
+    answers["POST /lists/us/links"] = () => {
+      lists[0]!.links = (lists[0]!.links ?? 0) + 1;
+      return Response.json({ code });
+    };
+    await press("Invite someone with a link");
+    expect(await screen.findByText("1 link hasn’t been used yet.")).toBeOnTheScreen();
+    await press("Invite someone with a link");
+    expect(await screen.findByText("2 links haven’t been used yet.")).toBeOnTheScreen();
+    answers["DELETE /lists/us/links"] = () => {
+      lists[0]!.links = 0;
+      return done();
+    };
+    await press("Stop unused links");
+    expect(sent("DELETE", "/lists/us/links")).toEqual([]);
+    await agree(/Stop unused links\?.*Nobody can join with them.*stays in it/);
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Stop unused links" })).toBeNull(),
+    );
+    expect(sent("DELETE", "/lists/us/links")).toHaveLength(1);
   });
 
   it("offers no more invitations when the list is full", async () => {
@@ -408,9 +435,22 @@ describe("sharing your own list", () => {
     answers["PUT /lists/us"] = done;
     await press("Save");
     expect(sent("PUT", "/lists/us")).toEqual([]);
-    await agree(/Nobody else can open it.*Everyone stays in the list/);
+    await agree(
+      /Nobody else can open it.*only what you put in it.*comes back if you share it again.*unused links stop working for good/,
+    );
     await waitFor(() => expect(screen).not.toHavePathname("/share/us"));
     expect(sent("PUT", "/lists/us")[0]?.body).toEqual({ name: "Ours", audience: "me" });
+  });
+
+  it("says that links stop before keeping a list to yourself that nobody has joined yet", async () => {
+    lists[0] = listOf("us", "Us", { links: 1 });
+    await act(refreshLists);
+    await open("/share/us");
+    await fireEvent.press(screen.getByRole("radio", { name: /^Only me/ }));
+    answers["PUT /lists/us"] = done;
+    await press("Save");
+    await agree(/Nobody else can open it from now on\. Any unused links stop working for good/);
+    await waitFor(() => expect(sent("PUT", "/lists/us")).toHaveLength(1));
   });
 
   it("opens a private list to others when someone is invited, and asks nothing", async () => {
@@ -464,7 +504,7 @@ describe("sharing your own list", () => {
 
   it("says when a list is gone", async () => {
     await open("/share/nope");
-    expect(await screen.findByText(/isn’t there any more/)).toBeOnTheScreen();
+    expect(await screen.findByText(/deleted or made private/)).toBeOnTheScreen();
   });
 });
 

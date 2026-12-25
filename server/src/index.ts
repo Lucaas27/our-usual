@@ -7,6 +7,7 @@ import { listEntries } from "./list-entries.ts";
 import { listTalk } from "./list-talk.ts";
 import { lists } from "./lists.ts";
 import { notices } from "./notices.ts";
+import { notTooManyPages } from "./not-too-often.ts";
 import { places } from "./places.ts";
 import { privacyPage } from "./privacy-page.ts";
 import { publicLists } from "./public-lists.ts";
@@ -19,7 +20,9 @@ app.use(notTooOld);
 
 // Answers only when the database and both places for files do too. A deploy asks once, and
 // GitHub asks the live server every few minutes. See .github/workflows/live-server.yml.
-app.get("/health", async (c) => {
+// Nothing here is remembered from an earlier answer, so "ok" is always about now. The limit comes
+// first, so that a flood from one address costs the database nothing.
+app.get("/health", notTooManyPages, async (c) => {
 	const [, places] = await Promise.all([
 		c.env.DB.prepare("SELECT 1").first(),
 		c.env.PLACES.head("current.json"),
@@ -35,6 +38,7 @@ app.get("/health", async (c) => {
 app.route("/places", places);
 app.route("/diary", diary);
 app.route("/", joinPage);
+app.use("/privacy", notTooManyPages);
 app.route("/", privacyPage);
 app.route("/", accounts);
 app.route("/", lists);

@@ -320,7 +320,7 @@ describe("the list", () => {
     await act(() => router.push("/list/us"));
     await waitFor(() => expect(screen).toHavePathname("/"));
     expect(alert).toHaveBeenCalledTimes(1);
-    expect(alert.mock.calls[0]?.[0]).toBe("This list isn’t there any more");
+    expect(alert.mock.calls[0]?.[0]).toBe("You can’t open this list any more");
     // Nothing more was asked about a list this person may not see.
     expect(asked.some(({ path }) => path === "/lists/us/entries")).toBe(false);
   });
@@ -600,6 +600,7 @@ describe("a place in the list", () => {
     await open();
     await openRow(/^Noodle Arch/);
     await press("Take Sam’s out of the list");
+    expect(alert.mock.calls[0]?.[1]).toMatch(/here again.*can’t be undone/);
     expect(changes().filter(({ method }) => method === "DELETE")).toEqual([]);
     answers[`DELETE ${sam}`] = () => {
       entries = [];

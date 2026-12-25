@@ -256,6 +256,7 @@ it("says it is our fault, not the token's, when Apple can't be reached", async (
 
 it("slows down someone who keeps trying", async () => {
 	vi.spyOn(env.SIGN_IN_LIMIT, "limit").mockResolvedValue({ success: false });
+	vi.spyOn(env.SIGN_IN_CODE_LIMIT, "limit").mockResolvedValue({ success: false });
 	expect((await call("POST", "/sign-in/code")).status).toBe(429);
 	expect((await call("POST", "/sign-in", undefined, {})).status).toBe(429);
 });
