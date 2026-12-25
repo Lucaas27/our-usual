@@ -39,7 +39,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - People are only names. You type a name once, and it's offered again, most recent first. The app never reads your contacts.
 - "Good for" tags (a date, a group, a quick bite, working, a special occasion) come later, with the filters.
 - The app suggests places near you. You can also search by name, or add one by hand with a name and a pin.
-- If the signal drops, the visit is kept on the phone, marked "not saved yet", and tried again later.
+- If the signal drops, the visit is kept on the phone and tried again later. Nothing shows for the first three days, because it nearly always mends itself. After that, a card on the profile says that it isn't in the account yet.
 
 ### 3. Place page
 

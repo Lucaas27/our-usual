@@ -55,6 +55,8 @@ The code is in `app/src/sign-in.ts` and `app/src/account.ts`, and in `server/src
 5. A phone may fetch details that only a newer version of the app knows. It keeps them beside the visit, unread, and sends them back with its next change, so that an older version never erases them. They are dropped if the diary moves to another person's account.
 6. Signing out removes the diary from the phone. If the account signs the phone out, the diary stays.
 
+If something has waited for more than three days, the profile says so. The phone notes when a try first left something behind, and forgets it once everything is sent.
+
 If the server says that this version of the app is too old, everything waits in `unsent` until the person updates. See [Old versions](old-versions.md).
 
 The lists are in `app/src/outbox.ts`, the sending is in `app/src/sync.ts`, and the server's part is in `server/src/diary.ts`.

@@ -11,6 +11,8 @@ import {
 } from "./account";
 import { db, fromLists } from "./db";
 import {
+  forgetWaiting,
+  noteTry,
   accountHere,
   fetchPhotos,
   finishJob,
@@ -95,10 +97,12 @@ async function run() {
       await goRound();
     }
     failures = 0;
+    noteTry();
     refreshStatus("quiet");
   } catch (error) {
     if (error instanceof SignedOut || !readAccount()) return refreshStatus("quiet");
     // Usually no signal. What's left stays in the outbox.
+    noteTry();
     refreshStatus("behind");
     later(retryAfter[Math.min(failures, retryAfter.length - 1)]!);
     failures += 1;
@@ -126,6 +130,7 @@ function settleIn(personId: string) {
   const here = accountHere();
   if (here?.personId === personId) return;
   db.withTransactionSync(() => {
+    forgetWaiting();
     // What was deleted before is no reason to delete it from this account.
     const kept = new Set(readRecords().visits.map(({ id }) => id));
     for (const { key } of readWantRows()) kept.add(key);
@@ -400,6 +405,7 @@ function clearDiary() {
       db.runSync(`DELETE FROM ${table}`);
     }
   });
+  forgetWaiting();
   clearLeftoverPhotos();
   reloadPlaces();
 }

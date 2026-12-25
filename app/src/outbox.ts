@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { db } from "./db";
+import { forgetSetting, readSetting, saveSetting } from "./settings";
 
 // What this phone still has to tell the account, and which photos are still on their way. This file
 // only keeps the lists. sync.ts does the sending.
@@ -15,7 +16,16 @@ export type Status = {
   photosToSend: number;
   /** Photos the account has, or will have, that aren't on this phone yet. */
   photosToFetch: ReadonlySet<string>;
+  /** Set once something has waited for days, so that saving seems to have stopped. */
+  stuck?: Stuck;
 };
+/** How many visits, or undefined when what waits isn't only new visits. */
+type Stuck = { newVisits?: number };
+
+/** A day or two without signal is normal, and nothing to worry anyone about. */
+const tooLong = 3 * 24 * 60 * 60 * 1000;
+/** Until the app has tried since it opened, what waits is most likely on its way. */
+let hasTried = false;
 
 let status: Status = { state: "quiet", unsent: 0, photosToSend: 0, photosToFetch: new Set() };
 const listeners = new Set<() => void>();
@@ -32,13 +42,43 @@ export const useIsComing = (photo: string) =>
 
 export function refreshStatus(state = status.state) {
   const jobs = photoJobs();
+  const { unsent, photosToSend } = waiting();
   status = {
     state,
-    unsent: db.getAllSync<{ count: number }>("SELECT count(*) AS count FROM unsent")[0]!.count,
-    photosToSend: jobs.filter(({ job }) => job === "send").length,
+    unsent,
+    photosToSend,
     photosToFetch: new Set(jobs.filter(({ job }) => job === "fetch").map(({ file }) => file)),
+    stuck: unsent + photosToSend > 0 ? readStuck(unsent) : undefined,
   };
   for (const listener of listeners) listener();
+}
+
+const waiting = () => ({
+  unsent: db.getAllSync<{ count: number }>("SELECT count(*) AS count FROM unsent")[0]!.count,
+  photosToSend: photoJobs().filter(({ job }) => job === "send").length,
+});
+
+/** Call it after each try, before the status. Remembers since when something has been waiting. */
+export function noteTry() {
+  hasTried = true;
+  const { unsent, photosToSend } = waiting();
+  if (unsent + photosToSend === 0) return forgetWaiting();
+  const since = Number(readSetting("waiting-since"));
+  // A time still to come means that the phone's clock was wrong.
+  if (!since || since > Date.now()) saveSetting("waiting-since", String(Date.now()));
+}
+
+export const forgetWaiting = () => forgetSetting("waiting-since");
+
+function readStuck(unsent: number): Stuck | undefined {
+  const since = Number(readSetting("waiting-since"));
+  if (!hasTried || !since || Date.now() - since <= tooLong) return undefined;
+  // One that was changed after it was logged may be in the account already, as it was before.
+  const { count } = db.getAllSync<{ count: number }>(
+    `SELECT count(*) AS count FROM unsent JOIN visits ON visits.id = unsent.id
+     WHERE abs(unsent.changed_at - unixepoch(visits.created_at) * 1000) < 5000`,
+  )[0]!;
+  return { newVisits: count > 0 && count === unsent ? count : undefined };
 }
 
 /** Runs after something was saved on this phone. */

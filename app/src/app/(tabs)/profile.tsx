@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { profilePhotoUri, useProfile } from "../../account";
 import type { Group } from "../../list-places";
 import { peopleYouKnow } from "../../lists";
+import { useStatus } from "../../outbox";
 import { countOf, photosOf, usePlaces, useTotals } from "../../places";
 import { onPicture, useTheme } from "../../theme";
 import { Button } from "../../ui/button";
@@ -19,6 +20,7 @@ import { TextButton } from "../../ui/place-search";
 import { ProfileTop, useProfileHeight } from "../../ui/profile-top";
 import { PictureButton, StatusBarOverPicture, usePastPicture } from "../../ui/rim";
 import { Text } from "../../ui/text";
+import { useIsTooOld } from "../../version";
 
 /** The person holding the phone: their favourites, their lists and who they share them with. */
 export default function ProfileScreen() {
@@ -60,6 +62,7 @@ export default function ProfileScreen() {
           onFace={profile ? () => router.push("/name") : undefined}
         />
         <View style={styles.body}>
+          {profile ? <NotSaved /> : null}
           {profile ? null : (
             <Button
               label="Sign in or create an account"
@@ -79,6 +82,31 @@ export default function ProfileScreen() {
           <SlidersHorizontal size={21} color={onPicture.ink} />
         </PictureButton>
       </View>
+    </View>
+  );
+}
+
+/** Only when saving to the account seems to have stopped. Before that, it mends itself unseen. */
+function NotSaved() {
+  const { colours } = useTheme();
+  const { stuck } = useStatus();
+  // Settings already says what to do about that.
+  const isTooOld = useIsTooOld();
+  if (!stuck || isTooOld) return null;
+  const isOne = stuck.newVisits === 1;
+  const what = isOne
+    ? "Your last visit is"
+    : stuck.newVisits
+      ? `Your last ${stuck.newVisits} visits are`
+      : "Your latest changes are";
+  return (
+    <View style={[styles.notSaved, { backgroundColor: colours.card }]}>
+      <Text accessibilityRole="header" weight={600} size={17}>
+        Not in your account yet
+      </Text>
+      <Text colour={colours.muted} size={15} style={{ lineHeight: 22 }}>
+        {`${what} only on this phone. Keep TasteDiary open with a good connection, and ${isOne ? "it saves by itself" : "they save by themselves"}.`}
+      </Text>
     </View>
   );
 }
@@ -172,6 +200,7 @@ function Part({
 
 const styles = StyleSheet.create({
   body: { paddingHorizontal: 20, paddingTop: 12, gap: 26 },
+  notSaved: { borderRadius: 22, padding: 18, gap: 6 },
   heading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   nobody: { width: 76, height: 76, alignItems: "center", justifyContent: "center" },
   people: { flexDirection: "row", flexWrap: "wrap", gap: 16 },
