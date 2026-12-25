@@ -314,6 +314,8 @@ export const isVisit = (value: unknown): value is SavedVisit =>
   isListOf(value.people, isText) &&
   isListOf(value.photos, isPhotoName) &&
   value.photos.length <= maxPhotos &&
+  // Each is one file on this phone. The database refuses one that another visit has.
+  new Set(value.photos).size === value.photos.length &&
   isMissingOr(value.lists, isLists) &&
   isText(value.createdAt);
 export const isWant = (value: unknown): value is SavedWant =>

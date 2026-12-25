@@ -34,16 +34,20 @@ function useIsFull() {
   return (id: string) => (count.get(id) ?? 0) >= mostInList;
 }
 
-/** Which lists are ticked in a form that saves later. `before` is what it was in already. */
-export function useListTicks(before: string[] = [], alsoTicked?: string) {
+/**
+ * Which lists are ticked in a form that saves later. `before` is what it was in already, and `kept`
+ * what was ticked in a draft that is picked up again.
+ */
+export function useListTicks(before: string[] = [], alsoTicked?: string, kept?: string[]) {
   const isFull = useIsFull();
-  const [ticked, setTicked] = useState(
-    alsoTicked && !isFull(alsoTicked) ? [...before, alsoTicked] : before,
-  );
+  const [first] = useState(alsoTicked && !isFull(alsoTicked) ? [...before, alsoTicked] : before);
+  const [ticked, setTicked] = useState(kept ?? first);
   const open = useOpenLists();
   const canSee = (id: string) => open.some((list) => list.id === id);
   return {
     ticked,
+    /** Whether someone ticked or unticked any. */
+    isChanged: ticked.length !== first.length || ticked.some((id) => !first.includes(id)),
     onTick: (id: string, isOn: boolean) =>
       setTicked((now) => [...now.filter((other) => other !== id), ...(isOn ? [id] : [])]),
     // Nothing goes in a list whose tick the person couldn't see. What it was in before stays, because

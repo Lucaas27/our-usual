@@ -1,6 +1,7 @@
 import { Directory, File, Paths } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { db, newId } from "./db";
+import { readDraft } from "./draft";
 
 export const maxPhotos = 6;
 
@@ -11,6 +12,16 @@ const folder = () => new Directory(Paths.document, "photos");
 
 /** The database keeps only the file's name, because iOS moves the folder when the app updates. */
 export const photoUri = (name: string) => new File(folder(), name).uri;
+
+/** Where the small copies wait until their visit is saved. */
+const drafts = () => new Directory(Paths.cache, "ImageManipulator");
+export const draftPhotoName = (uri: string) => new File(uri).name;
+/** Those that are still there. iOS may clear that folder when the phone is full. */
+export const draftPhotoUris = (names: string[]) =>
+  names
+    .map((name) => new File(drafts(), name))
+    .filter((file) => file.exists)
+    .map(({ uri }) => uri);
 
 export function deletePhoto(uri: string) {
   try {
@@ -82,14 +93,17 @@ export const clearDownload = () => clearCache(downloadFolder);
 
 function clearCache(name: string) {
   try {
-    const drafts = new Directory(Paths.cache, name);
-    if (drafts.exists) drafts.delete();
+    const cache = new Directory(Paths.cache, name);
+    if (cache.exists) cache.delete();
   } catch (error) {
     console.error(error);
   }
 }
 
-/** Clears files left behind if the app was closed while a visit was being logged. */
+/**
+ * Clears files left behind if the app was closed while a visit was being logged, except those of the
+ * one draft that is kept.
+ */
 export function clearLeftoverPhotos() {
   try {
     const saved = new Set(
@@ -102,6 +116,12 @@ export function clearLeftoverPhotos() {
     console.error(error);
   }
   clearCache("ImagePicker");
-  clearCache("ImageManipulator");
   clearDownload();
+  try {
+    const kept = readDraft()?.visit.photos ?? [];
+    if (!drafts().exists) return;
+    for (const item of drafts().list()) if (!kept.includes(item.name)) item.delete();
+  } catch (error) {
+    console.error(error);
+  }
 }

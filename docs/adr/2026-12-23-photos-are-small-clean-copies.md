@@ -5,7 +5,7 @@
 - Every photo is made again as a smaller picture before it is stored, on the phone or anywhere else. Only the picture itself carries over: no location, time or camera details.
 - The app never keeps the full-size original, including one taken with its own camera.
 - Photos are files in the app's own storage. The database keeps only their names.
-- A visit and its photos are saved together or not at all. Anything left by a visit that was never saved is cleared.
+- A visit and its photos are saved together or not at all. Anything left by a visit that was never saved is cleared, except the photos of the one draft that is offered again if the app was ended.
 
 ## Why
 

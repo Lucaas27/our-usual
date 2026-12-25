@@ -36,6 +36,9 @@ export function choiceFromMap(overtureId: string): PlaceChoice {
   return { step: "found", place };
 }
 
+/** Whether someone is typing the place in by hand, which a search can't bring back. */
+export const isTyped = (choice: PlaceChoice) => choice.step === "hand" && choice.name.trim() !== "";
+
 /**
  * What a choice comes to. `saved` is set when it's already on a list, and `place` once there is
  * enough to save. `missing` says what to do until then.

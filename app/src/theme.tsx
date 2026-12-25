@@ -44,7 +44,14 @@ export const onPicture = {
 
 export type Look = "dark" | "light";
 
-const savedLook = (): Look => (readSetting("look") === "light" ? "light" : "dark");
+/** The screens that say something is wrong need colours too, even when the diary can't be read. */
+function savedLook(): Look {
+  try {
+    return readSetting("look") === "light" ? "light" : "dark";
+  } catch {
+    return "dark";
+  }
+}
 
 type Theme = { colours: Colours; isDark: boolean; look: Look; setLook: (look: Look) => void };
 

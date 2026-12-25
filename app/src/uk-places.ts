@@ -1,6 +1,6 @@
 import { serverAddress } from "./server";
 import { Paths } from "expo-file-system";
-import { openDatabaseSync } from "expo-sqlite";
+import { deleteDatabaseSync, openDatabaseSync, type SQLiteDatabase } from "expo-sqlite";
 import { kinds, type Kind, type PlaceInfo } from "./places";
 import { squaresAround, type PlaceRow, type Position, type SquareFile } from "./squares";
 import { noticeTooOld, saysVersion } from "./version";
@@ -25,10 +25,42 @@ const squaresKept = 100;
 // The squares show roughly where someone has been, so they live in the cache folder, which
 // never goes into a backup, and only their order of use is kept, not the time.
 const layout = 1;
-const db = openDatabaseSync("uk-places.db", undefined, Paths.cache.uri);
-const [found] = db.getAllSync<{ user_version: number }>("PRAGMA user_version");
-if (found?.user_version !== layout) {
-  db.execSync(`
+const copyName = "uk-places.db";
+const db = openCopy();
+
+/** One that can't be opened is thrown away for a new one, or it would stop the app at each start. */
+function openCopy() {
+  try {
+    return openAndPrepare(copyName);
+  } catch (error) {
+    console.error(error);
+  }
+  try {
+    deleteDatabaseSync(copyName, Paths.cache.uri);
+    return openAndPrepare(copyName);
+  } catch (error) {
+    console.error(error);
+    // Lasts until the app closes, which still finds places.
+    return openAndPrepare(":memory:");
+  }
+}
+
+function openAndPrepare(name: string) {
+  const opened = openDatabaseSync(name, undefined, Paths.cache.uri);
+  try {
+    prepare(opened);
+    return opened;
+  } catch (error) {
+    // An open one can't be deleted.
+    opened.closeSync();
+    throw error;
+  }
+}
+
+function prepare(opened: SQLiteDatabase) {
+  const [found] = opened.getAllSync<{ user_version: number }>("PRAGMA user_version");
+  if (found?.user_version === layout) return;
+  opened.execSync(`
     DROP TABLE IF EXISTS squares;
     DROP TABLE IF EXISTS current;
     CREATE TABLE squares (
