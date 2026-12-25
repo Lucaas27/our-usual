@@ -203,6 +203,7 @@ jobs:
     if: needs.version.outputs.new == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    environment: testflight
     permissions:
       contents: write
     steps:
@@ -212,22 +213,41 @@ jobs:
           path: ${{ runner.temp }}
       - name: Add the notes to the changelog, then tag that
         # The new commit sits right on top of what was built, so the tag holds that code and its notes.
-        # Through GitHub's API, because a checkout would bring code from the repository here.
+        # Nothing is checked out, so no code from the repository lands here. Only the key may push to
+        # `main` without a pull request. A push with a key would start the checks and a deploy again
+        # for code that has had both, so the commits say to skip them.
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.version.outputs.version }}
+          DEPLOY_KEY: ${{ secrets.RELEASE_DEPLOY_KEY }}
+          GITHUB_HOST_KEY: github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
         run: |
-          api="repos/$GH_REPO/git"
-          built="$(gh api "$api/commits/$GITHUB_SHA" --jq .tree.sha)"
-          tree="$(gh api "$api/trees" -f base_tree="$built" \
-            -f 'tree[][path]=CHANGELOG.md' -f 'tree[][mode]=100644' -f 'tree[][type]=blob' \
-            -F "tree[][content]=@$RUNNER_TEMP/CHANGELOG.md" --jq .sha)"
-          commit="$(gh api "$api/commits" -f message="chore: release $VERSION" \
-            -f tree="$tree" -f 'parents[]='"$GITHUB_SHA" --jq .sha)"
+          (umask 077 && printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/deploy-key")
+          trap 'rm -f "$RUNNER_TEMP/deploy-key"' EXIT
+          printf '%s\n' "$GITHUB_HOST_KEY" > "$RUNNER_TEMP/known-hosts"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/deploy-key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known-hosts"
+          export GIT_INDEX_FILE="$RUNNER_TEMP/index"
+          git init --quiet --bare "$RUNNER_TEMP/history"
+          cd "$RUNNER_TEMP/history"
+          git remote add origin "https://github.com/$GH_REPO.git"
+          git remote set-url --push origin "git@github.com:$GH_REPO.git"
+          git fetch --quiet --filter=blob:none origin "$GITHUB_REF_NAME"
+          notes="$(git hash-object -w "$RUNNER_TEMP/CHANGELOG.md")"
+          git read-tree "$GITHUB_SHA"
+          git update-index --add --cacheinfo "100644,$notes,CHANGELOG.md"
+          commit="$(git commit-tree "$(git write-tree --missing-ok)" -p "$GITHUB_SHA" \
+            -m "chore: release $VERSION" -m "[skip ci]")"
           # If something was merged during the build, the new commit is merged in beside it.
-          gh api -X PATCH "$api/refs/heads/$GITHUB_REF_NAME" -f sha="$commit" --silent ||
-            gh api "repos/$GH_REPO/merges" -f base="$GITHUB_REF_NAME" -f head="$commit" \
-              -f commit_message="chore: bring in release $VERSION" --silent
+          git push origin "$commit:refs/heads/$GITHUB_REF_NAME" || {
+            git fetch --quiet origin "$GITHUB_REF_NAME"
+            merged="$(git commit-tree "$(git merge-tree --write-tree FETCH_HEAD "$commit")" \
+              -p FETCH_HEAD -p "$commit" -m "chore: bring in release $VERSION" -m "[skip ci]")"
+            git push origin "$merged:refs/heads/$GITHUB_REF_NAME"
+          }
           gh release create "v$VERSION" --target "$commit" --title "TasteDiary $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md"

@@ -23,3 +23,4 @@ Nobody has to remember to raise a number, and the notes write themselves. Taggin
 ## Changed
 
 - **24 December 2026:** the notes now go into the repository. Before, they were only on GitHub, because adding them needs a push to `main`. The owner wants them kept with the code, and ready for the App Store. The release makes that one commit through GitHub's API, so it still runs no code from the repository.
+- **25 December 2026:** `main` now takes changes only through pull requests with passing checks. GitHub can't let its own workflow token past that rule here, so the release pushes its commit with a deploy key from the `testflight` environment. It still checks out and runs nothing from the repository.
