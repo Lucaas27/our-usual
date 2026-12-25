@@ -92,7 +92,7 @@ export function CommentBox({
           placeholderTextColor={colours.muted}
           selectionColor={colours.accent}
           keyboardAppearance={isDark ? "dark" : "light"}
-          maxFontSizeMultiplier={1.6}
+          maxFontSizeMultiplier={2}
           multiline
           // The server takes no more than this.
           maxLength={500}

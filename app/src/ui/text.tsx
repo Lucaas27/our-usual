@@ -14,11 +14,14 @@ type Props = TextProps & {
   colour?: string;
 };
 
+/** Twice its size, or 36 points for what is larger, which may always grow a little. */
+export const growth = (size: number) => Math.min(2, Math.max(1.3, 36 / size));
+
 export function Text({ size = 16, weight = 400, colour, style, ...rest }: Props) {
   const { colours } = useTheme();
   return (
     <NativeText
-      maxFontSizeMultiplier={size >= 24 ? 1.3 : 1.6}
+      maxFontSizeMultiplier={growth(size)}
       {...rest}
       style={[
         {

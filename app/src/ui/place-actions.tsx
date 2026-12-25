@@ -2,6 +2,7 @@ import { useRouter } from "expo-router";
 import { MapPin, Plus } from "lucide-react-native";
 import { Linking, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { openLink } from "../link";
 import type { PlaceInfo } from "../places";
 import { useTheme } from "../theme";
 import { Button } from "./button";
@@ -16,12 +17,12 @@ export async function openInMaps({ name, address, position }: PlaceInfo) {
     // The address tells branches of a chain apart. The position only says where to look.
     const query = encodeURIComponent([name, address].filter(Boolean).join(", "));
     const near = spot ? `&center=${spot}&zoom=17` : "";
-    await Linking.openURL(`comgooglemaps://?q=${query}${near}`);
+    await openLink(`comgooglemaps://?q=${query}${near}`, "The map");
     return;
   }
   // With a position, Apple Maps puts a pin there with this name. Without one, it searches.
   const pin = spot ? `&ll=${spot}` : "";
-  await Linking.openURL(`https://maps.apple.com/?q=${encodeURIComponent(name)}${pin}`);
+  await openLink(`https://maps.apple.com/?q=${encodeURIComponent(name)}${pin}`, "The map");
 }
 
 /** How much room a page needs to leave for the buttons at the bottom. */

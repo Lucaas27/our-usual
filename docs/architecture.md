@@ -68,7 +68,7 @@ Closing a form with something in it asks first. A new visit is also kept as a dr
 1. Everything logged, changed or deleted is noted in the `unsent` table in the same step, signed in or not. That way, signing in later sends it all.
 2. When someone is signed in, the app sends what is in `unsent`, asks for what is new, then sends and fetches photos. It does this a second after a change, on opening, and again after a wait if it fails.
 3. A row leaves `unsent` only once the server has it. If it changed again meanwhile, it stays.
-4. Each visit or place to try is one row on the server, with its place inside. The change with the latest time is kept. A phone always gives a change a later time than the one it replaces, even if its clock is slow. A deleted visit stays deleted, even if another phone changes it later.
+4. Each visit or place to try is one row on the server, with its place inside. The change with the latest time is kept. A phone always gives a change a later time than the one it replaces, even if its clock is slow. A time far ahead of the server's clock is kept as the server's own. If the account passes over a change because it has a later one that the phone had already seen, the phone sends the change again with a later time. A deleted visit stays deleted, even if another phone changes it later.
 5. A phone may fetch details that only a newer version of the app knows. It keeps them beside the visit, unread, and sends them back with its next change, so that an older version never erases them. They are dropped if the diary moves to another person's account.
 6. Signing out removes the diary from the phone. If the account signs the phone out, the diary stays, unless the account was deleted.
 

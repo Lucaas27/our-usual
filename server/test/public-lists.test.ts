@@ -430,7 +430,7 @@ it("suggests what others had at a place, most people first, without saying who",
 		alex,
 		// In two lists and on two visits, it is still one person.
 		visit("one", list, town, { lists: [list, other], dishes: ["Miso ramen", "Shit pie"] }, place),
-		visit("two", list, town, { dishes: ["miso ramen", "Gyoza"] }, place),
+		visit("two", list, town, { dishes: ["miso ramen", "Gyoza", "x".repeat(101), 7] }, place),
 		visit("elsewhere", list, town, { dishes: ["Toast"] }),
 	);
 	await send(sam, visit("three", list, town, { dishes: ["Miso ramen ", "Tea"] }, place));

@@ -37,6 +37,12 @@ app.get("/health", notTooManyPages, async (c) => {
 	return c.json({ ok: true, version: c.env.VERSION.id }, 200, { "Cache-Control": "no-store" });
 });
 
+// Browsers then never open the web pages without encryption, whatever the link says.
+app.on("GET", ["/join", "/privacy", "/rules"], async (c, next) => {
+	await next();
+	c.header("Strict-Transport-Security", "max-age=31536000");
+});
+
 app.route("/places", places);
 app.route("/diary", diary);
 app.route("/", joinPage);

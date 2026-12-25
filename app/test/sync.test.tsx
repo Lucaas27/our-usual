@@ -22,7 +22,7 @@ class Server {
   /** How many visits and places to try fit, and how many photos. */
   room = { entries: Infinity, photos: Infinity };
   asked: string[] = [];
-  /** What it says to everything instead. */
+  /** What it says to everything instead, signing in included. */
   instead: (() => Response) | undefined;
   /** Runs once, just before the next answer. */
   meanwhile: (() => void | Promise<void>) | undefined;
@@ -34,6 +34,13 @@ class Server {
     this.asked.push(`${method} ${path}`);
     if (this.isDown) throw new Error("no signal");
     if (this.instead) return this.instead();
+    if (path === "/sign-in/code") return Response.json({ code: "one-time" });
+    if (path === "/sign-in") {
+      const { token } = JSON.parse(body as string) as { token: string };
+      const profile = { id: token, name: "Sam", photo: null, signIns: ["apple"] };
+      return Response.json({ key: `key-${token}`, profile });
+    }
+    if (path === "/sign-out") return new Response(null, { status: 204 });
     const person = String((headers as Record<string, string>).Authorization).split("-")[1]!;
     if (person === "nobody") return Response.json({ error: "signed_out" }, { status: 401 });
     const response = this.route(person, method, path, body);
@@ -50,6 +57,7 @@ class Server {
         return Response.json({ error: "invalid_changes" }, { status: 400 });
       }
       const refused: string[] = [];
+      const late: object[] = [];
       for (const change of changes) {
         const key = `${person}/${change.id}`;
         const old = this.rows.get(key);
@@ -60,17 +68,21 @@ class Server {
         }
         const isGone = old?.kind === "visit" && old.body === null;
         if (!old || (change.changedAt > old.changedAt && !isGone)) {
-          this.rows.set(key, { ...change, seq: ++this.seq });
+          const isAhead = change.changedAt > Date.now() + 5 * 60 * 1000;
+          const changedAt = isAhead ? Date.now() : change.changedAt;
+          this.rows.set(key, { ...change, changedAt, seq: ++this.seq });
           const kept: string[] = change.body?.photos ?? [];
           for (const name of old?.body?.photos ?? []) {
             if (!kept.includes(name)) this.photos.delete(name);
           }
+        } else if (old.changedAt > change.changedAt && !isGone) {
+          late.push({ id: old.id, changedAt: old.changedAt, seq: old.seq });
         }
       }
       if (refused.length > 0) {
         return Response.json({ error: "account_full", refused }, { status: 413 });
       }
-      return new Response(null, { status: 204 });
+      return late.length > 0 ? Response.json({ late }) : new Response(null, { status: 204 });
     }
     if (path.startsWith("/diary/changes?since=")) {
       const since = Number(path.split("=")[1]);
@@ -137,17 +149,23 @@ function newPhone(person?: string) {
       constants.expoConfig!.version = version;
     };
     update("1.30.0");
+    const account = require("../src/account") as typeof Account;
+    const apple = require("expo-apple-authentication") as typeof Apple;
     return {
       /** Gives it another version of the app. */
       update,
-      ...(require("../src/account") as typeof Account),
+      ...account,
       ...(require("../src/db") as typeof Database),
       ...(require("../src/outbox") as typeof Outbox),
       ...(require("../src/photos") as typeof Photos),
       ...(require("../src/places") as typeof Places),
       ...(require("../src/records") as typeof Records),
       ...(require("../src/sync") as typeof Sync),
-      apple: require("expo-apple-authentication") as typeof Apple,
+      signInAs: (someone: string) => {
+        jest.mocked(apple.signInAsync).mockResolvedValue({ identityToken: someone } as never);
+        return account.signIn("apple");
+      },
+      apple,
       take: (text: string) => {
         const file = new File(Paths.cache, `${text}.jpg`);
         void file.write(new TextEncoder().encode(text));
@@ -281,6 +299,48 @@ it("keeps the latest change when two phones change the same visit", async () => 
   expect(one.isAllSaved()).toBe(true);
 });
 
+it("adds a place to try again, even if it was taken off by a clock that is ahead", async () => {
+  const [one, two] = [newPhone("sam"), newPhone("sam")];
+  one.saveWant(pub);
+  await one.sync();
+  await two.sync();
+  const clock = jest.spyOn(Date, "now").mockReturnValue(Date.now() + 4 * 60 * 1000);
+  two.removeWant(two.readRecords().places[0]!.id);
+  clock.mockRestore();
+  await two.sync();
+  await one.sync();
+  expect(wants(one)).toEqual([]);
+
+  one.saveWant(pub);
+  await one.sync();
+  // Passed over by the account, so it still has to go.
+  expect(one.isAllSaved()).toBe(false);
+  await one.sync();
+  expect(one.isAllSaved()).toBe(true);
+  await two.sync();
+  expect(wants(one)).toEqual([pub.name]);
+  expect(wants(two)).toEqual([pub.name]);
+});
+
+it("lets the other phone's later change win over one from a clock a year ahead", async () => {
+  const [one, two] = [newPhone("sam"), newPhone("sam")];
+  one.saveVisit({ place: cafe, score: 5 });
+  await one.sync();
+  await two.sync();
+  const { id } = visits(one)[0]!;
+  const clock = jest.spyOn(Date, "now").mockReturnValue(Date.now() + 365 * 24 * 60 * 60 * 1000);
+  change(two, id, 2);
+  clock.mockRestore();
+  await two.sync();
+  await one.sync();
+  expect(visits(one)[0]!.score).toBe(2);
+  change(one, id, 9);
+  await one.sync();
+  await two.sync();
+  expect(visits(two)[0]!.score).toBe(9);
+  expect(two.isAllSaved()).toBe(true);
+});
+
 it("changes a place's kind on every phone, and keeps the last one chosen", async () => {
   const [one, two] = [newPhone("sam"), newPhone("sam")];
   one.saveVisit({ place: cafe, score: 7 });
@@ -387,6 +447,72 @@ it("waits for a photo that the other phone hasn't sent yet", async () => {
   server.photos.set(name, photo);
   await two.sync();
   expect(two.see(name, two.photoUri(name))).toBe("one");
+});
+
+describe("a photo that never reached the account", () => {
+  const day = 24 * 60 * 60 * 1000;
+  async function waitFor(phone: Phone, days: number) {
+    const now = jest.spyOn(Date, "now").mockReturnValue(new Date().getTime() + days * day);
+    server.asked = [];
+    await phone.sync();
+    now.mockRestore();
+    return server.asked.filter((asked) => asked.includes("/photos/")).length;
+  }
+
+  it("is waited for only so long, then asked for once a day", async () => {
+    const [one, two] = [newPhone("sam"), newPhone("sam")];
+    one.saveVisit({ place: cafe, score: 5, photos: [one.take("one")] });
+    await one.sync();
+    const [[name, photo]] = [...server.photos] as [[string, Uint8Array]];
+    server.photos.clear();
+    expect(await waitFor(two, 0)).toBe(1);
+    expect(await waitFor(two, 2.9)).toBe(1);
+    expect(two.readStatus().photosToFetch.size).toBe(1);
+    expect(two.readStatus().photosMissing.size).toBe(0);
+
+    expect(await waitFor(two, 3.1)).toBe(0);
+    expect(two.readStatus().photosToFetch.size).toBe(0);
+    expect([...two.readStatus().photosMissing]).toEqual([name]);
+    expect(await waitFor(two, 4)).toBe(1);
+    expect(await waitFor(two, 4.1)).toBe(0);
+    expect([...two.readStatus().photosMissing]).toEqual([name]);
+
+    // The phone that took it was only switched off.
+    server.photos.set(name, photo);
+    expect(await waitFor(two, 5.1)).toBe(1);
+    expect(two.readStatus().photosMissing.size).toBe(0);
+    expect(two.see(name, two.photoUri(name))).toBe("one");
+  });
+
+  it("leaves its visit when the phone that took it has lost it", async () => {
+    const [one, two] = [newPhone("sam"), newPhone("sam")];
+    server.isDown = true;
+    one.saveVisit({ place: cafe, score: 5, photos: [one.take("lost"), one.take("kept")] });
+    await one.sync();
+    const [lost, kept] = visits(one)[0]!.photos;
+    one.deletePhoto(one.photoUri(lost!));
+    server.isDown = false;
+    await one.sync();
+    await two.sync();
+    for (const phone of [one, two]) {
+      expect(visits(phone)[0]!.photos).toEqual([kept]);
+      expect(phone.readStatus()).toMatchObject({ unsent: 0, photosToSend: 0 });
+      expect(phone.readStatus().photosToFetch.size).toBe(0);
+    }
+  });
+
+  it("comes back to the phone that lost it, if the account has it after all", async () => {
+    const phone = newPhone("sam");
+    phone.saveVisit({ place: cafe, score: 5, photos: [phone.take("one")] });
+    await phone.sync();
+    const [name] = visits(phone)[0]!.photos;
+    phone.deletePhoto(phone.photoUri(name!));
+    phone.sendPhotos([name!]);
+    await phone.sync();
+    expect(visits(phone)[0]!.photos).toEqual([name]);
+    expect(phone.see(name!, phone.photoUri(name!))).toBe("one");
+    expect(phone.isAllSaved()).toBe(true);
+  });
 });
 
 it("doesn't lose a change made while the one before was being sent", async () => {
@@ -907,6 +1033,43 @@ it("keeps the diary on the phone when the account signs it out", async () => {
   expect(phone.readAccount()).toBeUndefined();
   expect(visits(phone)).toHaveLength(1);
   expect(phone.readStatus().unsent).toBe(1);
+});
+
+it.each(["an answer", "no signal"])(
+  "fetches for whoever signs in while an old round is ending with %s",
+  async (ending) => {
+    const other = newPhone("alex");
+    other.saveVisit({ place: cafe, score: 5 });
+    await other.sync();
+    const phone = newPhone("sam");
+    server.meanwhile = async () => {
+      await phone.signOutAndClear();
+      await phone.signInAs("alex");
+      // The app asks as soon as someone signs in.
+      void phone.sync();
+      if (ending === "no signal") throw new Error(ending);
+    };
+    await phone.sync();
+    expect(visits(phone)).toHaveLength(1);
+    expect(phone.readStatus()).toMatchObject({ state: "quiet", hasReadAll: true });
+  },
+);
+
+it("knows whether it is behind for want of signal, and whether it has read everything", async () => {
+  const phone = newPhone("sam");
+  expect(phone.readStatus().hasReadAll).toBe(false);
+  server.isDown = true;
+  await phone.sync();
+  expect(phone.readStatus()).toMatchObject({ state: "behind", noSignal: true, hasReadAll: false });
+  server.isDown = false;
+  const broken = jest
+    .mocked(globalThis.fetch)
+    .mockImplementation(async () => Response.json({ error: "broken" }, { status: 500 }));
+  await phone.sync();
+  expect(phone.readStatus()).toMatchObject({ state: "behind", noSignal: false, hasReadAll: false });
+  broken.mockImplementation(server.answer as typeof fetch);
+  await phone.sync();
+  expect(phone.readStatus()).toMatchObject({ state: "quiet", hasReadAll: true });
 });
 
 it("sends everything again when the phone moves to another account", async () => {

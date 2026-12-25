@@ -181,7 +181,7 @@ export function VisitForm({
     placeholderTextColor: colours.muted,
     selectionColor: colours.accent,
     keyboardAppearance: isDark ? ("dark" as const) : ("light" as const),
-    maxFontSizeMultiplier: 1.6,
+    maxFontSizeMultiplier: 2,
   };
   const ideas = useDishIdeas(place);
   // The first few that aren't on the visit yet.

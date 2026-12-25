@@ -6,7 +6,7 @@ Replaces the rule in "Visits are saved on the phone first" that visits live only
 
 - Everything a signed-in person logs is copied to their account by itself, and comes back when they sign in on another phone.
 - The phone keeps a list of what it still has to send. Nothing leaves that list until the server has confirmed it.
-- When two phones change the same visit, the latest change is kept whole. A deleted visit is remembered as deleted, so another phone can't bring it back.
+- When two phones change the same visit, the latest change is kept whole. A phone whose clock is far ahead counts as changing it now. A deleted visit is remembered as deleted, so another phone can't bring it back.
 - The first time a phone signs in, its visits are added to the account. Nothing on either side is removed.
 - The names of who someone was with are copied too, and only they can see them. The owner agreed to this on 24 December 2026.
 - Photos are private files. The server checks who is asking for every one.

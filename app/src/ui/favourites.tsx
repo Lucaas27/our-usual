@@ -59,7 +59,7 @@ function Plate({ place, size }: { place: Place; size: number }) {
         ]}
       >
         {photo ? (
-          <Photo name={photo} style={inside} />
+          <Photo name={photo} kind={place.kind} style={inside} />
         ) : (
           <Drawing kind={place.kind} style={inside} />
         )}

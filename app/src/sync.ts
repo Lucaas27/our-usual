@@ -18,6 +18,8 @@ import {
   forgetUnread,
   forgetWaiting,
   noteRefused,
+  noteNotThere,
+  noteReadAll,
   noteRoomForPhotos,
   noteTry,
   noteUnread,
@@ -29,6 +31,7 @@ import {
   type Kind,
   noteChange,
   photoJobs,
+  photosToAskFor,
   readStatus,
   readWantRows,
   refreshStatus,
@@ -121,16 +124,23 @@ async function run() {
   try {
     while (again) {
       again = false;
-      await goRound();
+      const key = readAccount()?.key;
+      try {
+        await goRound();
+      } catch (error) {
+        // Whoever signed in while that round was ending needs one of their own.
+        if (!readAccount() || readAccount()?.key === key) throw error;
+        again = true;
+      }
     }
     failures = 0;
     noteTry();
     refreshStatus("quiet");
   } catch (error) {
-    if (error instanceof SignedOut || !readAccount()) return refreshStatus("quiet");
-    // Usually no signal. What's left stays in the outbox.
+    if (!readAccount()) return refreshStatus("quiet");
+    // What's left stays in the outbox.
     noteTry();
-    refreshStatus("behind");
+    refreshStatus("behind", error instanceof NoSignal);
     later(retryAfter[Math.min(failures, retryAfter.length - 1)]!);
     failures += 1;
   }
@@ -138,6 +148,12 @@ async function run() {
 
 /** Signed out, or in as someone else, while an answer was on its way. */
 class SignedOut extends Error {}
+class NoSignal extends Error {}
+
+const ask = (...request: Parameters<typeof send>) =>
+  send(...request).catch(() => {
+    throw new NoSignal();
+  });
 
 async function goRound() {
   const account = readAccount();
@@ -159,6 +175,7 @@ function settleIn(personId: string) {
   const here = accountHere();
   if (here?.personId === personId) return;
   forgetRefused();
+  noteReadAll(false);
   photosMustWait = false;
   db.withTransactionSync(() => {
     forgetWaiting();
@@ -213,10 +230,11 @@ async function sendAll(changes: Change[], check: () => void) {
 }
 
 async function sendSome(changes: Change[], check: () => void) {
-  const response = await send("POST", "/diary/changes", { changes });
+  const response = await ask("POST", "/diary/changes", { changes });
   check();
-  const full = await readFullAnswer(response);
+  const answer = await readAnswer(response);
   check();
+  const full = readFull(response, answer);
   if (!full && (response.status === 400 || response.status === 413)) {
     // One that the server can't take mustn't hold up the rest. It stays in the outbox.
     if (changes.length > 1) {
@@ -237,21 +255,50 @@ async function sendSome(changes: Change[], check: () => void) {
       // Changed again while it was being sent: the new change still has to go.
       db.runSync("DELETE FROM unsent WHERE id = ? AND changed_at = ?", [id, changedAt]);
     }
+    noteLateAgain(taken, answer);
   });
   refreshStatus();
 }
 
+const readAnswer = async (response: Response): Promise<unknown> =>
+  response.status === 204 ? undefined : response.json().catch(() => undefined);
+
 /** Says so if the account is full, and which changes it had no room for. The rest are saved. */
-async function readFullAnswer(response: Response) {
-  if (response.status !== 413) return undefined;
-  const answer: unknown = await response.json().catch(() => undefined);
-  if (!isRecord(answer) || answer.error !== "account_full") return undefined;
+function readFull({ status }: Response, answer: unknown) {
+  if (status !== 413 || !isRecord(answer) || answer.error !== "account_full") return undefined;
   return { refused: Array.isArray(answer.refused) ? (answer.refused as unknown[]) : [] };
+}
+
+/**
+ * The account passes over a change when it has a later one. If this phone hasn't seen that one yet,
+ * it is about to. If it has, the change here was made after it, by a clock that is behind. A place to
+ * try that is added again is like that, because nothing here remembers when it was taken off.
+ */
+function noteLateAgain(changes: Change[], answer: unknown) {
+  if (!isRecord(answer) || !Array.isArray(answer.late)) return;
+  const seen = accountHere()?.seen ?? 0;
+  for (const late of answer.late as unknown[]) {
+    if (!isRecord(late)) continue;
+    const mine = changes.find(({ id }) => id === late.id);
+    if (!mine || !(Number(late.seq) <= seen)) continue;
+    // Changed again while it was being sent, so it goes again anyway.
+    if (readWaiting().some(({ id }) => id === mine.id)) continue;
+    const changedAt = noteChange(mine.kind, mine.id, { after: Number(late.changedAt) });
+    if (mine.kind === "visit") {
+      db.runSync("UPDATE visits SET changed_at = ? WHERE id = ?", [changedAt, mine.id]);
+    } else {
+      const want = readWantRows().find(({ key }) => key === mine.id);
+      if (!want) continue;
+      db.runSync("UPDATE wants SET changed_at = ? WHERE place_id = ?", [changedAt, want.place_id]);
+    }
+  }
 }
 
 /** Asks who is signed in, which signs the phone out if nobody is, then gives up for now. */
 async function failed(): Promise<never> {
-  await call("GET", "/me");
+  await call("GET", "/me").catch((error: unknown) => {
+    if (!readAccount()) throw error;
+  });
   throw new Error("The account didn't answer properly");
 }
 
@@ -284,11 +331,10 @@ function readUnsent(): Change[] {
 async function fetchChanges(check: () => void) {
   for (let more = true; more;) {
     const { personId, seen } = accountHere()!;
-    const page = (await call("GET", `/diary/changes?since=${seen}`)) as {
-      changes: Change[];
-      next: number;
-      more: boolean;
-    };
+    const response = await ask("GET", `/diary/changes?since=${seen}`);
+    check();
+    if (!response.ok) await failed();
+    const page = (await response.json()) as { changes: Change[]; next: number; more: boolean };
     check();
     const gone: string[] = [];
     db.withTransactionSync(() => {
@@ -305,6 +351,8 @@ async function fetchChanges(check: () => void) {
     }
     more = page.more;
   }
+  noteReadAll(true);
+  refreshStatus();
 }
 
 /**
@@ -442,10 +490,12 @@ async function sendPhotoFiles(check: () => void) {
     // The account doesn't have its visit.
     if (refused.has(photo.visit_id) || refusedPhotos.has(photo.file)) continue;
     const file = new File(photoUri(photo.file));
-    // Lost from this phone, so there is nothing to send.
-    if (file.exists) {
-      const response = await send("PUT", photoPath(photo), await file.bytes());
-      const isFull = (await readFullAnswer(response)) !== undefined;
+    if (!file.exists) {
+      // Lost from this phone. The account may have it, if it never got to say so. If not, nobody does.
+      if (!(await fetchPhoto(photo, check))) leaveOutPhoto(photo);
+    } else {
+      const response = await ask("PUT", photoPath(photo), await file.bytes());
+      const isFull = readFull(response, await readAnswer(response)) !== undefined;
       check();
       // The others won't fit either.
       if (isFull) {
@@ -469,20 +519,38 @@ async function sendPhotoFiles(check: () => void) {
 }
 
 async function fetchPhotoFiles(check: () => void) {
-  for (const photo of photoJobs().filter(({ job }) => job === "fetch")) {
-    const response = await send("GET", photoPath(photo));
-    check();
-    // The phone that took it hasn't sent it yet. It is asked for again next time.
-    if (response.status === 404) continue;
-    if (!response.ok) await failed();
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    check();
-    // Deleted here while it was on its way.
-    if (!photoJobs().some(({ file }) => file === photo.file)) continue;
-    await writePhoto(photo.file, bytes);
-    finishJob(photo.file);
+  for (const photo of photosToAskFor()) {
+    // The phone that took it hasn't sent it yet. It is asked for again another time.
+    if (await fetchPhoto(photo, check)) finishJob(photo.file);
+    else noteNotThere(photo.file);
     refreshStatus();
   }
+}
+
+/** Says whether the account has it. */
+async function fetchPhoto(photo: { file: string; visit_id: string }, check: () => void) {
+  const response = await ask("GET", photoPath(photo));
+  check();
+  if (response.status === 404) return false;
+  if (!response.ok) await failed();
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  check();
+  // It may have been deleted here while it was on its way.
+  if (photoJobs().some(({ file }) => file === photo.file)) await writePhoto(photo.file, bytes);
+  return true;
+}
+
+/** Takes a photo that is gone out of its visit, so that no other phone waits for it. */
+function leaveOutPhoto({ file, visit_id }: { file: string; visit_id: string }) {
+  db.withTransactionSync(() => {
+    db.runSync("DELETE FROM photos WHERE file = ?", [file]);
+    db.runSync("UPDATE visits SET changed_at = ? WHERE id = ?", [
+      noteChange("visit", visit_id),
+      visit_id,
+    ]);
+  });
+  again = true;
+  reloadPlaces();
 }
 
 /** Takes the diary off this phone and leaves it in the account. */
@@ -536,6 +604,7 @@ function clearDiary() {
   });
   forgetWaiting();
   forgetRefused();
+  noteReadAll(false);
   forgetDraft();
   clearLeftoverPhotos();
   reloadPlaces();

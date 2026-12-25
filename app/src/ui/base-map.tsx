@@ -22,6 +22,7 @@ import type { Position } from "../squares";
 import { floatShadow, useTheme } from "../theme";
 import { Button, RoundButton } from "./button";
 import { mapStyle } from "./map-style";
+import { moveTime } from "./motion";
 import { saucer } from "./rim";
 import { Text } from "./text";
 
@@ -164,7 +165,7 @@ function useGoToYou(camera: RefObject<CameraRef | null>) {
     try {
       const { rough, ...position } = await whereYouAre();
       if (turn !== latest.current) return;
-      camera.current?.easeTo({ ...closeTo(position, rough), duration: 600 });
+      camera.current?.easeTo({ ...closeTo(position, rough), duration: moveTime() });
       setState("idle");
     } catch {
       if (turn === latest.current) setState("failed");

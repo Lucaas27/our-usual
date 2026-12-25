@@ -6,6 +6,7 @@ import { Alert, Linking } from "react-native";
 import { db } from "../src/db";
 import { reloadPlaces, saveVisit } from "../src/places";
 import { readRecords } from "../src/records";
+import { slopFor } from "../src/ui/menu-scanner";
 
 const mockRead = jest.fn();
 jest.mock("expo", () => {
@@ -136,4 +137,18 @@ it("says so when the camera is off", async () => {
   expect(screen.getByText(/can’t use the camera/)).toBeOnTheScreen();
   await press("Open Settings");
   expect(settings).toHaveBeenCalled();
+});
+
+it("gives each dish as much room for a finger as the lines beside it leave", () => {
+  const dish = (top: number, left = 50) => ({
+    name: "Tea",
+    box: { left, top, width: 300, height: 30 },
+  });
+  // Alone, or beside another column, it gets 44 points in all.
+  const alone = [dish(100), dish(100, 600)];
+  expect(slopFor(alone[0]!, alone, 0.4)).toBe(12);
+  // Two lines that are close share the space between them.
+  const close = [dish(100), dish(160)];
+  const [first, second] = close.map((one) => slopFor(one, close, 0.4));
+  expect(first! + second!).toBeCloseTo(30 * 0.4 - 8);
 });

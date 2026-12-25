@@ -31,6 +31,9 @@ import { Text } from "./text";
 /** Small print needs more detail than a photo that is kept. */
 const longestSide = 2600;
 
+/** How far a dish's outline is above and below its line. */
+const around = 4;
+
 const problems = {
   "camera-off": "TasteDiary can’t use the camera. You can turn it on in Settings.",
   "no-words": "No words found in that photo. Try closer, or with more light.",
@@ -174,6 +177,20 @@ export function ScanMenu({ room, onAdd }: Props) {
   );
 }
 
+/** The space that a tap has around a printed line: enough for a finger, but never the next line's. */
+export function slopFor({ box }: MenuDish, dishes: MenuDish[], scale: number) {
+  const height = box.height * scale + around * 2;
+  const gaps = dishes
+    .map((other) => other.box)
+    .filter(
+      (other) =>
+        other !== box && other.left < box.left + box.width && box.left < other.left + other.width,
+    )
+    .map((other) => Math.max(other.top - box.top - box.height, box.top - other.top - other.height))
+    .map((gap) => gap * scale - around * 2);
+  return Math.max(0, Math.min((44 - height) / 2, Math.min(...gaps) / 2));
+}
+
 function Scan({
   uri,
   menu,
@@ -236,15 +253,15 @@ function Scan({
                   }
                   accessibilityState={{ selected: isPicked, disabled: isFull && !isPicked }}
                   disabled={isFull && !isPicked}
-                  hitSlop={4}
+                  hitSlop={slopFor(dish, menu.dishes, scale)}
                   onPress={() => toggle(dish)}
                   style={({ pressed }) => [
                     styles.dish,
                     {
                       left: box.left * scale - 5,
-                      top: box.top * scale - 4,
+                      top: box.top * scale - around,
                       width: box.width * scale + 10,
-                      height: box.height * scale + 8,
+                      height: box.height * scale + around * 2,
                       transform: [{ rotate: `${menu.tilt}rad` }],
                     },
                     isPicked || pressed ? styles.picked : undefined,

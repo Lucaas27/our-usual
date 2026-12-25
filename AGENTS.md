@@ -40,6 +40,8 @@ TasteDiary is an iPhone-first app for logging the places you eat and drink. `doc
 - `app/src/squares.ts` and `app/src/postcode-pack.ts` are shared with `place-data/`, which runs them in Node, so they must not import anything.
 - Published place files never change. To fix one, publish a new version with `--again`.
 - TestFlight builds start by hand, from `main`. See `docs/testflight.md`. The part that builds must never get a secret.
+- Installing fails if a package wants to run a script that `allowScripts` in that `package.json` doesn't name. Look at what the script does, then `npm approve-scripts <package>`, or name it with `false` if it works without.
+- Every action in a workflow is pinned to a full commit ID, with its version in a comment.
 - Secrets live in GitHub secrets. Never put one in a file here.
 
 ## Commits

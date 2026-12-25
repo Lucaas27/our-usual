@@ -1,6 +1,7 @@
 import Constants from "expo-constants";
 import { useSyncExternalStore } from "react";
 import { Linking } from "react-native";
+import { openLink } from "./link";
 
 // The server can stop supporting old versions of the app. Then only what needs it stops working: the
 // diary is on the phone, and stays readable. See docs/old-versions.md.
@@ -35,5 +36,5 @@ export const useIsTooOld = () =>
 /** Opens TestFlight, or its page in the App Store. At launch, this becomes the app's own page. */
 export const openUpdate = () =>
   Linking.openURL("itms-beta://").catch(() =>
-    Linking.openURL("https://apps.apple.com/app/testflight/id899247664"),
+    openLink("https://apps.apple.com/app/testflight/id899247664"),
   );

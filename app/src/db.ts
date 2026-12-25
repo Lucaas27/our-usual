@@ -117,6 +117,10 @@ const migrations = [
     version TEXT NOT NULL
   );
   UPDATE account_here SET seen = 0;`,
+  // Since when the account has said that it doesn't have a photo, and when it last said so. The phone
+  // that took it may be lost, so this one stops waiting in the end. See outbox.ts.
+  `ALTER TABLE photo_jobs ADD COLUMN missing_since INTEGER;
+  ALTER TABLE photo_jobs ADD COLUMN asked_at INTEGER;`,
 ];
 
 /** The server takes no visit or place to try that names more. */

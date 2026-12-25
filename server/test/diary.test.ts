@@ -29,6 +29,7 @@ async function person() {
 			env,
 		);
 	return {
+		id,
 		call,
 		send: async (...changes: Array<unknown>) =>
 			(await call("POST", "/changes", { changes })).status,
@@ -67,8 +68,47 @@ it("gives another phone only what it hasn't seen, oldest first", async () => {
 it("keeps the latest change, whichever order they arrive in", async () => {
 	const sam = await person();
 	await sam.send(visit("a", 20, { score: 9 }));
-	expect(await sam.send(visit("a", 10, { score: 2 }))).toBe(204);
-	expect((await sam.read()).changes).toEqual([visit("a", 20, { score: 9 })]);
+	const late = await sam.call("POST", "/changes", {
+		changes: [visit("a", 10, { score: 2 }), visit("b", 10)],
+	});
+	// It says what it has instead, and where a phone that has seen it would be.
+	expect(late.status).toBe(200);
+	expect(await late.json()).toEqual({ late: [{ id: "a", changedAt: 20, seq: 1 }] });
+	expect((await sam.read()).changes).toEqual([visit("a", 20, { score: 9 }), visit("b", 10)]);
+	// The same change again, because its answer was lost, isn't late.
+	expect(await sam.send(visit("a", 20, { score: 9 }))).toBe(204);
+});
+
+it("doesn't let a phone whose clock is a year ahead win for a year", async () => {
+	const sam = await person();
+	const start = Date.now();
+	const year = 365 * 24 * 60 * 60 * 1000;
+	expect(await sam.send(visit("a", start + year, { score: 2 }))).toBe(204);
+	const [kept] = (await sam.read()).changes;
+	expect(kept?.body?.score).toBe(2);
+	expect(kept?.changedAt).toBeGreaterThanOrEqual(start);
+	expect(kept?.changedAt).toBeLessThanOrEqual(Date.now());
+	// A normal change made after it wins.
+	const next = Number(kept?.changedAt) + 1;
+	expect(await sam.send(visit("a", next, { score: 9 }))).toBe(204);
+	expect((await sam.read()).changes).toEqual([visit("a", next, { score: 9 })]);
+	// The phone that is ahead still makes its own next change.
+	expect(await sam.send(visit("a", start + year + 1, { score: 3 }))).toBe(204);
+	expect((await sam.read()).changes[0]?.body?.score).toBe(3);
+});
+
+it("lets go of a time far ahead that was kept before", async () => {
+	const sam = await person();
+	const ahead = Date.now() + 365 * 24 * 60 * 60 * 1000;
+	await sam.send(visit("a", 1));
+	await env.DB.prepare("UPDATE diary SET changed_at = ? WHERE person_id = ?")
+		.bind(ahead, sam.id)
+		.run();
+	// A phone that has seen it always gives its next change a later time.
+	expect(await sam.send(visit("a", ahead + 1, { score: 9 }))).toBe(204);
+	const [kept] = (await sam.read()).changes;
+	expect(kept?.body?.score).toBe(9);
+	expect(kept?.changedAt).toBeLessThanOrEqual(Date.now());
 });
 
 it("remembers what was deleted, so an older copy can't bring it back", async () => {

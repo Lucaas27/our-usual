@@ -178,7 +178,12 @@ function Photos({ place, height }: { place: Place; height: number }) {
         getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
         onScroll={({ nativeEvent }) => setShown(Math.round(nativeEvent.contentOffset.x / width))}
         renderItem={({ item, index }) => (
-          <Photo name={item} label={`Photo ${index + 1} of ${count}`} style={{ width, height }} />
+          <Photo
+            name={item}
+            kind={place.kind}
+            label={`Photo ${index + 1} of ${count}`}
+            style={{ width, height }}
+          />
         )}
       />
       {count > 1 ? (

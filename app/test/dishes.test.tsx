@@ -51,7 +51,7 @@ const visitOf = (id: string, personId: string, dishes: string[], place: object =
 /** What the server has. */
 let lists: object[];
 let entries: object[];
-let inPublic: { name: string; people: number }[];
+let inPublic: unknown;
 let asked: string[];
 let isDown: boolean;
 
@@ -118,6 +118,23 @@ it("offers what you had there before, the most often first, without an account",
   await press("8");
   await press("Save visit");
   expect(lastDishes()).toContainEqual(["tea"]);
+});
+
+it("passes over anything from public lists that isn't a dish", async () => {
+  had(["Tea"], "2020-01-01");
+  await signedIn();
+  inPublic = [
+    { name: "x".repeat(101), people: 3 },
+    { name: 7, people: 3 },
+    { name: "Cake" },
+    null,
+    { name: "Gyoza", people: 1 },
+  ];
+  await logAgain();
+  expect(chips()).toEqual(["Add Tea", "Add Gyoza"]);
+  inPublic = "none";
+  await logAgain();
+  expect(chips()).toEqual(["Add Tea"]);
 });
 
 it("offers what people in your lists and in public lists had, each once", async () => {

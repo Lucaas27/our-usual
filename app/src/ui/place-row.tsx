@@ -19,7 +19,11 @@ function Picture({
   style: { width?: DimensionValue; height: number; borderRadius: number };
 }) {
   const [best] = photosOf(place);
-  return best ? <Photo name={best} style={style} /> : <Drawing kind={place.kind} style={style} />;
+  return best ? (
+    <Photo name={best} kind={place.kind} style={style} />
+  ) : (
+    <Drawing kind={place.kind} style={style} />
+  );
 }
 
 export function PlaceRow({ place }: { place: Place }) {

@@ -35,6 +35,7 @@
 	},
 	"allowScripts": {
 		"workerd@1.20261217.1": true,
-		"esbuild@0.28.2": true
+		"esbuild@0.28.2": true,
+		"fsevents": false
 	}
 }
