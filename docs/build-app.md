@@ -2,7 +2,8 @@
 
 - **Step:** live
 - **Latest on TestFlight:** v1.23.0, since 25 December 2026, with notifications. The form in Contact us came in v1.22.0, and emails from it arrive. The owner still has to try the camera on a real menu, and "Open in Maps" with Google Maps.
-- **Change in progress:** retiring old versions of the app, as in `design/v1.24/`. The screen must be on people's phones before launch. See `docs/old-versions.md`.
+- **Change in progress:** a card on the profile when saving to the account has stopped for more than three days, as in `design/v1.24/`.
+- **Merged, not on TestFlight yet:** retiring old versions of the app. The owner still has to try its Update button on a real iPhone. The screen must be on people's phones before launch. See `docs/old-versions.md`.
 - **Before that:** notifications for invitations, comments and reactions, the last part of Settings, as in `design/v1.20/`. A simulated iPhone uses Apple's test service, so only a TestFlight build proves the live one.
 - **And before:** many lists, in `design/v1.19/`, released as v1.19.0, and limits on the server. The owner agreed to at most three lists of one person in a search around a town. Still to do: a limit on how much one account can store, which the phone must handle without blocking the diary.
 - **Someone must look at reports every day.** The app promises it. The server emails the owner about each new one. See `docs/safety.md`.

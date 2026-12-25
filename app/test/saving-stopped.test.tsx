@@ -1,0 +1,122 @@
+import { act, screen } from "@testing-library/react-native";
+import * as Apple from "expo-apple-authentication";
+import { renderRouter } from "expo-router/testing-library";
+import { signIn } from "../src/account";
+import { db } from "../src/db";
+import { changeVisit, saveVisit } from "../src/places";
+import { readRecords } from "../src/records";
+import { signOutAndClear, sync } from "../src/sync";
+
+const day = 24 * 60 * 60 * 1000;
+const title = { name: "Not in your account yet" };
+const keepOpen = "Keep TasteDiary open with a good connection, and";
+let answer: () => Response;
+const down = () => {
+  throw new Error("no signal");
+};
+let person: string;
+
+beforeEach(() => {
+  answer = down;
+  person = "p1";
+  jest.spyOn(globalThis, "fetch").mockImplementation(async (address, options) => {
+    const path = String(address).replace(/^https:\/\/[^/]+/, "");
+    const profile = { id: person, name: "Sam", photo: null, signIns: ["apple"] };
+    if (path === "/sign-in/code") return Response.json({ code: "one-time" });
+    if (path === "/sign-in") return Response.json({ key: `key-${person}`, profile });
+    if (path === "/sign-out") return new Response(null, { status: 204 });
+    if (answer !== down && options?.method === "GET" && path.startsWith("/diary/changes")) {
+      return Response.json({ changes: [], next: 0, more: false });
+    }
+    return answer();
+  });
+  jest.mocked(Apple.signInAsync).mockResolvedValue({ identityToken: "apple-token" } as never);
+});
+
+afterEach(async () => {
+  await act(signOutAndClear);
+  jest.restoreAllMocks();
+});
+
+const works = () => new Response(null, { status: 204 });
+function log() {
+  saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 8 });
+  // The router's test kit stops the app's clock but not the database's. A phone has only one.
+  db.execSync("UPDATE visits SET created_at = datetime(changed_at / 1000, 'unixepoch')");
+}
+/** Tries again as many days from now. */
+async function trySaving({ after }: { after: number }) {
+  const now = jest.spyOn(Date, "now").mockReturnValue(new Date().getTime() + after * day);
+  await act(() => sync());
+  now.mockRestore();
+}
+const openProfile = () => renderRouter("./src/app", { initialUrl: "/profile" });
+
+it("says nothing about a visit that has waited for two days", async () => {
+  await signIn("apple");
+  await act(async () => log());
+  await trySaving({ after: 0 });
+  await openProfile();
+  await trySaving({ after: 2 });
+  expect(screen.queryByRole("header", title)).toBeNull();
+});
+
+it("says so once visits have waited for more than three days, until they are saved", async () => {
+  await signIn("apple");
+  await act(async () => log());
+  await act(async () => log());
+  await trySaving({ after: 0 });
+  await openProfile();
+  await trySaving({ after: 3.1 });
+  expect(screen.getByRole("header", title)).toBeOnTheScreen();
+  expect(
+    screen.getByText(
+      `Your last 2 visits are only on this phone. ${keepOpen} they save by themselves.`,
+    ),
+  ).toBeOnTheScreen();
+
+  answer = works;
+  await trySaving({ after: 3.2 });
+  expect(screen.queryByRole("header", title)).toBeNull();
+
+  // The next one starts its own three days.
+  answer = down;
+  await act(async () => log());
+  await trySaving({ after: 3.3 });
+  expect(screen.queryByRole("header", title)).toBeNull();
+});
+
+it("speaks of one visit, and of changes when it isn't only new visits", async () => {
+  await signIn("apple");
+  await act(async () => log());
+  await trySaving({ after: 0 });
+  await openProfile();
+  await trySaving({ after: 4 });
+  expect(
+    screen.getByText(`Your last visit is only on this phone. ${keepOpen} it saves by itself.`),
+  ).toBeOnTheScreen();
+  const [visit] = readRecords().visits;
+  const later = jest.spyOn(Date, "now").mockReturnValue(new Date().getTime() + 4 * day);
+  await act(async () => changeVisit(visit!.id, { score: 9, removedPhotos: [], newPhotos: [] }));
+  later.mockRestore();
+  await trySaving({ after: 4 });
+  expect(
+    screen.getByText(
+      `Your latest changes are only on this phone. ${keepOpen} they save by themselves.`,
+    ),
+  ).toBeOnTheScreen();
+});
+
+it("doesn't show it to someone without an account, or to the next person", async () => {
+  await signIn("apple");
+  await act(async () => log());
+  await trySaving({ after: -5 });
+  await act(signOutAndClear);
+  await act(async () => log());
+  await openProfile();
+  expect(screen.queryByRole("header", title)).toBeNull();
+  person = "p2";
+  await act(() => signIn("apple"));
+  await trySaving({ after: 0 });
+  expect(screen.queryByRole("header", title)).toBeNull();
+});
