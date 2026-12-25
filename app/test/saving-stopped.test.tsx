@@ -1,6 +1,7 @@
-import { act, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
 import * as Apple from "expo-apple-authentication";
 import { renderRouter } from "expo-router/testing-library";
+import { Linking } from "react-native";
 import { signIn } from "../src/account";
 import { db } from "../src/db";
 import { changeVisit, saveVisit } from "../src/places";
@@ -15,10 +16,13 @@ const down = () => {
   throw new Error("no signal");
 };
 let person: string;
+/** What the account has that this phone doesn't. */
+let changes: object[];
 
 beforeEach(() => {
   answer = down;
   person = "p1";
+  changes = [];
   jest.spyOn(globalThis, "fetch").mockImplementation(async (address, options) => {
     const path = String(address).replace(/^https:\/\/[^/]+/, "");
     const profile = { id: person, name: "Sam", photo: null, signIns: ["apple"] };
@@ -26,7 +30,7 @@ beforeEach(() => {
     if (path === "/sign-in") return Response.json({ key: `key-${person}`, profile });
     if (path === "/sign-out") return new Response(null, { status: 204 });
     if (answer !== down && options?.method === "GET" && path.startsWith("/diary/changes")) {
-      return Response.json({ changes: [], next: 0, more: false });
+      return Response.json({ changes, next: changes.length, more: false });
     }
     return answer();
   });
@@ -137,4 +141,32 @@ it("says at once when the account is full, or has no room for photos", async () 
   // It stays the reason, however long it has been.
   await trySaving({ after: 4 });
   expect(screen.queryByRole("header", title)).toBeNull();
+});
+
+it("counts what needs a newer version of the app, until there is none", async () => {
+  jest.spyOn(console, "error").mockImplementation(() => undefined);
+  const odd = (id: string, kind: string) => ({ id, kind, changedAt: 1, body: { from: "newer" } });
+  changes = [odd("one", "visit")];
+  await act(() => signIn("apple"));
+  await openProfile();
+  answer = works;
+  await act(() => sync());
+  expect(
+    screen.getByRole("header", { name: "1 visit needs a newer version of TasteDiary" }),
+  ).toBeOnTheScreen();
+  changes = [odd("two", "visit"), odd("name:test bakery", "want")];
+  await act(() => sync());
+  expect(
+    screen.getByRole("header", {
+      name: "2 visits and 1 place to try need a newer version of TasteDiary",
+    }),
+  ).toBeOnTheScreen();
+  const open = jest.spyOn(Linking, "openURL").mockResolvedValue();
+  await fireEvent.press(screen.getByRole("button", { name: "Update" }));
+  expect(open).toHaveBeenCalledTimes(1);
+
+  changes = ["one", "two"].map((id) => ({ id, kind: "visit", changedAt: 2, body: null }));
+  changes.push({ id: "name:test bakery", kind: "want", changedAt: 2, body: null });
+  await act(() => sync());
+  expect(screen.queryByText(/newer version of TasteDiary/)).toBeNull();
 });

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { db } from "./db";
 import { forgetSetting, readSetting, saveSetting } from "./settings";
+import { version } from "./version";
 
 // What this phone still has to tell the account, and which photos are still on their way. This file
 // only keeps the lists. sync.ts does the sending.
@@ -20,6 +21,8 @@ export type Status = {
   stuck?: Stuck;
   /** What the account has no more room for. */
   full?: "visits" | "photos";
+  /** How many the account has that this version of the app can't show. */
+  unread: { visits: number; wants: number };
 };
 /** How many visits, or undefined when what waits isn't only new visits. */
 type Stuck = { newVisits?: number };
@@ -63,7 +66,13 @@ export const readWaiting = () =>
     "SELECT id, kind, changed_at FROM unsent ORDER BY changed_at",
   );
 
-let status: Status = { state: "quiet", unsent: 0, photosToSend: 0, photosToFetch: new Set() };
+let status: Status = {
+  state: "quiet",
+  unsent: 0,
+  photosToSend: 0,
+  photosToFetch: new Set(),
+  unread: { visits: 0, wants: 0 },
+};
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
@@ -86,6 +95,7 @@ export function refreshStatus(state = status.state) {
     photosToFetch: new Set(jobs.filter(({ job }) => job === "fetch").map(({ file }) => file)),
     stuck: unsent + photosToSend > 0 ? readStuck(unsent) : undefined,
     full: readFull(photosToSend),
+    unread: { visits: countUnread("visit"), wants: countUnread("want") },
   };
   for (const listener of listeners) listener();
 }
@@ -207,3 +217,37 @@ export const setAccountHere = ({ personId, seen }: AccountHere) =>
     personId,
     seen,
   ]);
+
+const countUnread = (kind: Kind) =>
+  db.getAllSync<{ count: number }>("SELECT count(*) AS count FROM unread WHERE kind = ?", [
+    kind,
+  ])[0]!.count;
+
+/** `since` is how much of the account this phone had seen just before the page it was on. */
+export const noteUnread = (kind: Kind, id: string, since: number) =>
+  db.runSync("INSERT OR REPLACE INTO unread (id, kind, since, version) VALUES (?, ?, ?, ?)", [
+    id,
+    kind,
+    since,
+    version() ?? "",
+  ]);
+export const forgetUnread = (id: string) => db.runSync("DELETE FROM unread WHERE id = ?", [id]);
+
+/**
+ * Another version of the app may read what the last one couldn't, so this goes back to just before
+ * the first of those. Each version does it once, or it would ask for the same at every sync.
+ */
+export function askAgainAfterUpdate() {
+  const here = accountHere();
+  const mine = version() ?? "";
+  const [first] = db.getAllSync<{ since: number | null }>(
+    "SELECT min(since) AS since FROM unread WHERE version <> ?",
+    [mine],
+  );
+  const since = first?.since ?? undefined;
+  if (!here || since === undefined) return;
+  db.withTransactionSync(() => {
+    db.runSync("UPDATE unread SET version = ?", [mine]);
+    setAccountHere({ ...here, seen: Math.min(here.seen, since) });
+  });
+}

@@ -20,7 +20,7 @@ import { TextButton } from "../../ui/place-search";
 import { ProfileTop, useProfileHeight } from "../../ui/profile-top";
 import { PictureButton, StatusBarOverPicture, usePastPicture } from "../../ui/rim";
 import { Text } from "../../ui/text";
-import { useIsTooOld } from "../../version";
+import { openUpdate, useIsTooOld } from "../../version";
 
 /** The person holding the phone: their favourites, their lists and who they share them with. */
 export default function ProfileScreen() {
@@ -63,6 +63,7 @@ export default function ProfileScreen() {
         />
         <View style={styles.body}>
           {profile ? <NotSaved /> : null}
+          {profile ? <NotShown /> : null}
           {profile ? null : (
             <Button
               label="Sign in or create an account"
@@ -102,6 +103,37 @@ function NotSaved() {
       <Text colour={colours.muted} size={15} style={{ lineHeight: 22 }}>
         {words}
       </Text>
+    </View>
+  );
+}
+
+/** While the account has something that only a newer version of the app can read. */
+function NotShown() {
+  const { colours } = useTheme();
+  const { visits, wants } = useStatus().unread;
+  const count = visits + wants;
+  if (count === 0) return null;
+  const what = [
+    visits > 0 && countOf(visits, "visit"),
+    wants > 0 && countOf(wants, "place to try", "places to try"),
+  ]
+    .filter(Boolean)
+    .join(" and ");
+  return (
+    <View style={[styles.notSaved, { backgroundColor: colours.card }]}>
+      <Text accessibilityRole="header" weight={600} size={17}>
+        {`${what} ${count === 1 ? "needs" : "need"} a newer version of TasteDiary`}
+      </Text>
+      <Text colour={colours.muted} size={15} style={{ lineHeight: 22 }}>
+        {count === 1
+          ? "It’s safe in your account, and will show here once you update."
+          : "They’re safe in your account, and will show here once you update."}
+      </Text>
+      <Button
+        label="Update"
+        onPress={() => void openUpdate()}
+        style={{ borderRadius: 18, marginTop: 6 }}
+      />
     </View>
   );
 }

@@ -1,3 +1,4 @@
+import type * as Constants from "expo-constants";
 import type * as FileSystem from "expo-file-system";
 import type * as SecureStore from "expo-secure-store";
 import type * as Account from "../src/account";
@@ -126,7 +127,14 @@ function newPhone(person?: string) {
       void secure.setItemAsync("account", JSON.stringify({ key: `key-${person}`, profile }));
     }
     const { File, Paths } = require("expo-file-system") as typeof FileSystem;
+    const { default: constants } = require("expo-constants") as typeof Constants;
+    const update = (version: string) => {
+      constants.expoConfig!.version = version;
+    };
+    update("1.30.0");
     return {
+      /** Gives it another version of the app. */
+      update,
       ...(require("../src/account") as typeof Account),
       ...(require("../src/db") as typeof Database),
       ...(require("../src/outbox") as typeof Outbox),
@@ -531,6 +539,134 @@ it("leaves out what it can't read, and brings back the rest", async () => {
   const fresh = newPhone("sam");
   await fresh.sync();
   expect(visits(fresh).map(({ id }) => id)).toEqual([row.id]);
+});
+
+describe("what this phone can't take from the account", () => {
+  beforeEach(() => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+  const inAccount = (id: string) => server.rows.get(`sam/${id}`)!;
+  const asks = () => server.asked.filter((asked) => asked.includes("?since="));
+  /** Three visits, the first of a kind of place that only a newer app knows. */
+  async function withOneFromNewer() {
+    const old = newPhone("sam");
+    for (const score of [5, 6, 7]) old.saveVisit({ place: pub, score, visitedOn: "2026-01-02" });
+    await old.sync();
+    const [odd] = visits(old);
+    const { place } = inAccount(odd!.id).body;
+    inAccount(odd!.id).body.place = { ...place, id: "odd-place", name: "Test Van", kind: "Van" };
+    return { odd: odd!, place };
+  }
+
+  it("is counted, and asked for again once after an update, until it can be read", async () => {
+    const { odd, place } = await withOneFromNewer();
+    const phone = newPhone("sam");
+    await phone.sync();
+    expect(visits(phone).map(({ score }) => score)).toEqual([6, 7]);
+    expect(phone.readStatus().unread).toEqual({ visits: 1, wants: 0 });
+
+    // The same version would only fail again.
+    server.asked = [];
+    await phone.sync();
+    expect(asks()).toEqual(["GET /diary/changes?since=3"]);
+
+    // A newer one goes back, but still can't read it.
+    phone.update("1.31.0");
+    server.asked = [];
+    await phone.sync();
+    expect(asks()[0]).toBe("GET /diary/changes?since=0");
+    expect(phone.readStatus().unread.visits).toBe(1);
+    server.asked = [];
+    await phone.sync();
+    expect(asks()).toEqual(["GET /diary/changes?since=3"]);
+
+    // The next one can. What was changed here since isn't undone by reading everything again.
+    const mine = visits(phone).find(({ score }) => score === 6)!;
+    change(phone, mine.id, 9);
+    inAccount(odd.id).body.place = place;
+    phone.update("1.32.0");
+    await phone.sync();
+    expect(visits(phone).map(({ score }) => score)).toEqual(expect.arrayContaining([5, 9, 7]));
+    expect(phone.readStatus().unread).toEqual({ visits: 0, wants: 0 });
+  });
+
+  it("is forgotten once it is deleted, or when the diary leaves the phone", async () => {
+    const { odd } = await withOneFromNewer();
+    const phone = newPhone("sam");
+    await phone.sync();
+    Object.assign(inAccount(odd.id), { body: null, changedAt: Date.now() + 1000, seq: 99 });
+    await phone.sync();
+    expect(phone.readStatus().unread.visits).toBe(0);
+
+    const other = newPhone("sam");
+    await withOneFromNewer();
+    await other.sync();
+    expect(other.readStatus().unread.visits).toBe(1);
+    await other.signOutAndClear();
+    expect(other.readStatus().unread.visits).toBe(0);
+  });
+
+  it("holds up nothing else when a visit names a photo that another visit has", async () => {
+    const old = newPhone("sam");
+    const log = (score: number, photo: string) =>
+      old.saveVisit({ place: cafe, score, photos: [old.take(photo)] });
+    for (const [score, photo] of [
+      [5, "one"],
+      [6, "two"],
+      [7, "three"],
+    ] as const)
+      log(score, photo);
+    await old.sync();
+    const [first, second] = visits(old);
+    inAccount(second!.id).body.photos = [...first!.photos];
+
+    const phone = newPhone("sam");
+    phone.saveVisit({ place: pub, score: 3, photos: [phone.take("mine")] });
+    await phone.sync();
+    expect(
+      visits(phone)
+        .map(({ score }) => score)
+        .sort(),
+    ).toEqual([3, 5, 7]);
+    expect(phone.accountHere()!.seen).toBe(4);
+    expect(phone.readStatus()).toMatchObject({
+      state: "quiet",
+      unsent: 0,
+      photosToSend: 0,
+      unread: { visits: 1, wants: 0 },
+    });
+    expect(phone.readStatus().photosToFetch.size).toBe(0);
+    expect(server.photos.size).toBe(4);
+  });
+
+  it("leaves a visit that is here as it was when its newer self can't be read", async () => {
+    const old = newPhone("sam");
+    for (const score of [5, 6])
+      old.saveVisit({ place: cafe, score, photos: [old.take(`${score}`)] });
+    await old.sync();
+    const phone = newPhone("sam");
+    await phone.sync();
+    const [first, second] = visits(old);
+    const row = inAccount(second!.id);
+    const body = { ...row.body, score: 9, photos: [...first!.photos] };
+    Object.assign(row, { body, changedAt: Date.now() + 1000, seq: 99 });
+    await phone.sync();
+    expect(diary(phone)).toEqual(diary(old));
+    const [name] = second!.photos;
+    expect(phone.see(name!, phone.photoUri(name!))).toBe("6");
+  });
+
+  it("includes a visit that names one photo twice", async () => {
+    const old = newPhone("sam");
+    old.saveVisit({ place: cafe, score: 5, photos: [old.take("one")] });
+    await old.sync();
+    const [visit] = visits(old);
+    inAccount(visit!.id).body.photos = [...visit!.photos, ...visit!.photos];
+    const phone = newPhone("sam");
+    await phone.sync();
+    expect(visits(phone)).toEqual([]);
+    expect(phone.readStatus().unread.visits).toBe(1);
+  });
 });
 
 describe("details that a newer version of the app added", () => {

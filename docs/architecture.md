@@ -62,6 +62,8 @@ The code is in `app/src/sign-in.ts` and `app/src/account.ts`, and in `server/src
 5. A phone may fetch details that only a newer version of the app knows. It keeps them beside the visit, unread, and sends them back with its next change, so that an older version never erases them. They are dropped if the diary moves to another person's account.
 6. Signing out removes the diary from the phone. If the account signs the phone out, the diary stays.
 
+If this phone can't take something from the account, such as a visit that only a newer version of the app can read, it saves the rest and notes that one in the `unread` table. The profile counts them. After an update, the app goes back to just before the first of them and asks again, once for each version.
+
 If something has waited for more than three days, the profile says so. The phone notes when a try first left something behind, and forgets it once everything is sent.
 
 If the account is full, the server names what it had no room for. That stays in `unsent`, isn't sent again until something else was saved or deleted, or the app is opened again, and the profile says so. Changes that the server can never take wait in the same way, without the card.

@@ -107,6 +107,16 @@ const migrations = [
   // back with the next change. See records.ts.
   `ALTER TABLE visits ADD COLUMN unknown TEXT NOT NULL DEFAULT '{}';
   ALTER TABLE wants ADD COLUMN unknown TEXT NOT NULL DEFAULT '{}';`,
+  // What this phone couldn't take from the account, to ask for again after an update: how much of
+  // the account it had seen just before, and which version of the app tried. Everything is asked for
+  // once more, because what was passed over until now was never written down. See outbox.ts.
+  `CREATE TABLE unread (
+    id TEXT PRIMARY KEY NOT NULL,
+    kind TEXT NOT NULL,
+    since INTEGER NOT NULL,
+    version TEXT NOT NULL
+  );
+  UPDATE account_here SET seen = 0;`,
 ];
 
 /** The server takes no visit or place to try that names more. */
