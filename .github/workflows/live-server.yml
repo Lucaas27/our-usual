@@ -35,8 +35,9 @@ jobs:
           TITLE: ${{ inputs.address && 'Trying out the alert' || 'The live server is not answering' }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          open="$(gh issue list --state open --author app/github-actions --limit 100 \
-            --json number,title --jq "map(select(.title == \"$TITLE\"))[0].number // empty")"
+          # Not `gh issue list --author`: it searches, and misses an issue opened minutes ago.
+          open="$(gh api "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq "map(select(.title == \"$TITLE\"))[0].number // empty")"
 
           # Six tries within about two minutes, so that one lost answer wakes nobody.
           if curl --fail --silent --show-error --output /dev/null --max-time 10 \
