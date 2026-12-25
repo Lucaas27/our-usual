@@ -11,6 +11,7 @@ import {
 } from "./list-entries.ts";
 import type { Speaker } from "./list-entries.ts";
 import { mild } from "./mild-words.ts";
+import { notTooMuchReading } from "./not-too-often.ts";
 import { areApart, isKeptAway } from "./safety.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
@@ -62,7 +63,7 @@ const speakers = `SELECT talk.author_id FROM ${allTalk} AS talk
 		SELECT entry.person_id, entry.entry_id ${shownVisits} AND lists.id = ?2)`;
 
 export const publicLists = new Hono<SignedIn>();
-publicLists.use("/public/*", noStore, signedIn);
+publicLists.use("/public/*", noStore, signedIn, notTooMuchReading);
 
 const noList = { error: "no_list" };
 const noPhoto = { error: "no_photo" };

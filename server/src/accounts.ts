@@ -5,7 +5,7 @@ import { disconnectApple } from "./apple.ts";
 import { newSignInCode, readToken } from "./identity.ts";
 import type { Identity, Provider } from "./identity.ts";
 import { hashOf, newKey } from "./keys.ts";
-import { notTooOften } from "./not-too-often.ts";
+import { notTooManyCodes, notTooOften } from "./not-too-often.ts";
 import { isJpeg, noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
@@ -20,7 +20,7 @@ const smallBody = bodyLimit({
 	onError: (c) => c.json({ error: "too_large" }, 413),
 });
 
-accounts.post("/sign-in/code", notTooOften, async (c) =>
+accounts.post("/sign-in/code", notTooManyCodes, async (c) =>
 	c.json({ code: await newSignInCode(c.env.DB) }),
 );
 

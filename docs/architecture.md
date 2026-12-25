@@ -193,7 +193,7 @@ To try the first one out, start the workflow by hand with an address that doesn'
 
 ## Limits on the server
 
-They are far above what anyone does by hand, and stop one person from filling the server or a public page. The phone says in words which one was met, except for how fast it may save: then it waits and tries again.
+They are far above what anyone does by hand, and stop one person or script from filling the server or a public page, or keeping it busy. The phone says in words which one was met, except for how fast it may save: then it waits and tries again.
 
 | What | At most |
 |---|---|
@@ -206,7 +206,13 @@ They are far above what anyone does by hand, and stop one person from filling th
 | People in a list | 10, with those who were asked |
 | Unused links for a list | 20, for 14 days each |
 | Comments on a visit in a list | 200, of which the last 50 are for people in the list, and 20 from anyone else |
+| Reading public lists and the people in them | 120 a minute for each person, without the photos |
 | Lists of one person in a search around a town | 3, those with the most places |
 | Reports | 50 a day for each person |
 | Notifications to one person about another | 5 a minute of each kind |
 | Messages from Contact us | 3 a minute from one internet address, and 20 in all |
+| Codes for signing in | 10 a minute from one internet address |
+| Files of UK places | 300 a minute from one internet address. A move of the map asks for up to nine |
+| `/health`, `/join` and `/privacy` | 60 a minute each from one internet address |
+
+A whole IPv6 network, a /64, counts as one internet address. The server reads the address to count and never logs or saves it. Cloudflare counts in each of its locations separately, and only roughly. We tried it on the test server: a steady stream over one connection was held back, but hundreds of requests over new connections all got through. So these slow a careless script down, and don't stop a determined one.
