@@ -1,7 +1,9 @@
 import { type ErrorBoundaryProps, useRouter, useSegments } from "expo-router";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { ScrollView, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { startProblem } from "../db";
+import { describeError, noteError } from "../last-error";
 import { useTheme } from "../theme";
 import { Button } from "./button";
 import { ContactForm } from "./contact-form";
@@ -11,7 +13,8 @@ const wentWrong = "Something went wrong";
 const isSafe = "Your diary is safe. Try again, or close TasteDiary and open it again.";
 
 /** In place of one screen that couldn't be drawn. */
-export function BrokenScreen({ retry }: ErrorBoundaryProps) {
+export function BrokenScreen({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => noteError(error), [error]);
   const router = useRouter();
   const [first] = useSegments();
   return (
@@ -31,16 +34,23 @@ export function BrokenScreen({ retry }: ErrorBoundaryProps) {
 }
 
 /** In place of the whole app. */
-export const BrokenApp = ({ retry }: Pick<ErrorBoundaryProps, "retry">) => (
-  <Page title={wentWrong} words={isSafe}>
-    <Again onPress={() => void retry()} />
-  </Page>
-);
+export function BrokenApp({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => noteError(error), [error]);
+  return (
+    <Page title={wentWrong} words={isSafe}>
+      <Again onPress={() => void retry()} />
+    </Page>
+  );
+}
 
 /** In place of the whole app, when the diary on this phone can't be opened. */
 export function CannotStart({ retry }: { retry: () => void }) {
   const [isWriting, setIsWriting] = useState(false);
-  if (isWriting) return <ContactForm onClose={() => setIsWriting(false)} />;
+  if (isWriting) {
+    return (
+      <ContactForm details={describeError(startProblem())} onClose={() => setIsWriting(false)} />
+    );
+  }
   return (
     <Page
       title="Your diary didn’t open"

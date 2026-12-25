@@ -1,6 +1,6 @@
 import Constants from "expo-constants";
 import { useState } from "react";
-import { Platform, StyleSheet } from "react-native";
+import { Platform, StyleSheet, Switch, View } from "react-native";
 import { call } from "../account";
 import { useTheme } from "../theme";
 import { AboveKeyboard } from "./above-keyboard";
@@ -11,12 +11,27 @@ import { Text } from "./text";
 import { useWork } from "./work";
 
 /** Sends us a message, with or without an account. We answer by email. */
-export function ContactForm({ onClose }: { onClose: () => void }) {
+export function ContactForm({
+  onClose,
+  details,
+  withDetails = false,
+  onSent,
+}: {
+  onClose: () => void;
+  /** What went wrong, from `describeError`. It goes only while its switch is on. */
+  details?: string;
+  /** Whether the switch starts on, for someone who has just said yes. */
+  withDetails?: boolean;
+  onSent?: () => void;
+}) {
   const { colours } = useTheme();
   const { busy, problem, run } = useWork();
   const [message, setMessage] = useState("");
   const [email, setEmail] = useState("");
   const [isSent, setIsSent] = useState(false);
+  const [isAdding, setIsAdding] = useState(withDetails);
+  const added = details ? `\n\nDetails of the problem:\n${details}` : "";
+  const isAdded = isAdding && added !== "";
   const address = email.trim();
   // Only catches slips. The server has the same rule.
   const isAddress = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(address);
@@ -35,11 +50,12 @@ export function ContactForm({ onClose }: { onClose: () => void }) {
   const send = () =>
     run(async () => {
       await call("POST", "/contact", {
-        message,
+        message: isAdded ? `${message.trim() || "(No message)"}${added}` : message,
         email: address,
         version: Constants.expoConfig?.version,
         system: String(Platform.Version),
       });
+      onSent?.();
       setIsSent(true);
     });
   return (
@@ -56,7 +72,7 @@ export function ContactForm({ onClose }: { onClose: () => void }) {
             ) : null}
             <Button
               label={busy ? "Sending…" : "Send message"}
-              disabled={busy || message.trim() === "" || !isAddress}
+              disabled={busy || (message.trim() === "" && !isAdded) || !isAddress}
               onPress={send}
               style={{ borderRadius: 18 }}
             />
@@ -72,10 +88,40 @@ export function ContactForm({ onClose }: { onClose: () => void }) {
           onChangeText={setMessage}
           placeholder="What would you like to tell us?"
           multiline
-          maxLength={4000}
+          // The server takes 4,000 in all.
+          maxLength={4000 - added.length}
           editable={!busy}
           style={{ minHeight: 140, textAlignVertical: "top" }}
         />
+        {details ? (
+          <View style={{ gap: 10 }}>
+            <View style={styles.switch}>
+              <Text weight={600} size={17} style={{ flexShrink: 1 }}>
+                Send details of the problem
+              </Text>
+              <Switch
+                accessibilityLabel="Send details of the problem"
+                value={isAdding}
+                onValueChange={setIsAdding}
+                disabled={busy}
+                trackColor={{ true: colours.accent, false: colours.saucer }}
+                ios_backgroundColor={colours.saucer}
+              />
+            </View>
+            <Text size={15} colour={colours.muted} style={{ lineHeight: 21 }}>
+              What kind of problem it was, and where in the app’s code. Nothing from your diary.
+            </Text>
+            {isAdding ? (
+              <Text
+                size={14}
+                colour={colours.muted}
+                style={[styles.details, { backgroundColor: colours.card }]}
+              >
+                {details}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
         <Field
           label="Your email"
           value={email}
@@ -99,5 +145,7 @@ export function ContactForm({ onClose }: { onClose: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  switch: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  details: { borderRadius: 18, padding: 16, lineHeight: 20 },
   button: { marginTop: "auto", borderRadius: 18 },
 });

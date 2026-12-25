@@ -123,6 +123,9 @@ jest.mock("expo-file-system", () => {
       fs.mkdirSync(path.dirname(this.path), { recursive: true });
       fs.writeFileSync(this.path, content);
     }
+    writeSync(content: string | Uint8Array) {
+      this.write(content);
+    }
     create() {
       this.write("");
     }
