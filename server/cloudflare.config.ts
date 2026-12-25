@@ -1,4 +1,4 @@
-import { bindings, defineConfig } from "cf/config";
+import { bindings, defineConfig, triggers } from "cf/config";
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
 // "staging" is the test server, with its own database and photos. Everything else is the live one.
@@ -13,6 +13,10 @@ export default defineConfig(({ mode }) => {
 			entrypoint,
 			// Only the newest version answers. Older ones are kept for going back, without an address.
 			previewUrls: false,
+			// Looks for reports that have waited too long, three times a day, and clears away what the
+			// privacy policy says goes. Only on the live server, because nobody answers what is reported on
+			// the test one.
+			triggers: isTest ? [] : [triggers.scheduled({ schedule: "0 7,13,19 * * *" })],
 			observability: {
 				enabled: true,
 				// A places address names the 3 km square someone is in, and we never store that. Request

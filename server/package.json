@@ -8,6 +8,7 @@
 		"deploy": "cf deploy",
 		"check": "cf workers types && vp check && vp test",
 		"format": "vp fmt",
+		"safety": "node safety/run.ts",
 		"test": "vp test",
 		"typecheck": "cf workers types && vp check --no-fmt --no-lint"
 	},

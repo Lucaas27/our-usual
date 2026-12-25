@@ -1,9 +1,7 @@
-import { usePreventRemove, useRouter } from "expo-router";
+import { usePreventRemove } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Alert, AppState } from "react-native";
-import { type Draft, forgetDraft, readDraft, saveDraft, startOf } from "../draft";
-import { clearLeftoverPhotos } from "../photos";
-import { useTheme } from "../theme";
+import { AppState } from "react-native";
+import { type Draft, forgetDraft, saveDraft } from "../draft";
 import { useConfirm } from "./confirm";
 
 /**
@@ -68,38 +66,4 @@ export function useKeptDraft(draft: Draft | undefined) {
     isOver.current = true;
     quietly(forgetDraft);
   };
-}
-
-/** Offers the visit that was being written when the app ended. */
-export function useOfferDraft() {
-  const router = useRouter();
-  const { isDark } = useTheme();
-  const asked = useRef(false);
-  useEffect(() => {
-    if (asked.current) return;
-    asked.current = true;
-    const draft = readDraft();
-    if (!draft) return;
-    const { placeName, start } = draft;
-    Alert.alert(
-      "Carry on with your visit?",
-      `You were writing about ${placeName ?? "a visit"} when TasteDiary closed.`,
-      [
-        {
-          text: "Throw away",
-          style: "destructive",
-          onPress: () => {
-            quietly(forgetDraft);
-            clearLeftoverPhotos();
-          },
-        },
-        {
-          text: "Carry on",
-          isPreferred: true,
-          onPress: () => router.push({ pathname: "/log", params: startOf(start) }),
-        },
-      ],
-      { userInterfaceStyle: isDark ? "dark" : "light" },
-    );
-  }, [isDark, router]);
 }

@@ -184,9 +184,10 @@ it("turns down reports that make no sense, of nothing, of oneself or too many", 
 		`INSERT INTO reports (id, reporter_id, person_id, reason)
 		SELECT ?1 || value, ?1, ?2, 'other' FROM json_each(?3)`,
 	)
-		.bind(alex.id, sam.id, JSON.stringify(Array.from({ length: 50 }, (_, index) => index)))
+		.bind(alex.id, sam.id, JSON.stringify(Array.from({ length: 10 }, (_, index) => index)))
 		.run();
-	expect(await report(alex, good)).toBe(429);
+	expect(await report(alex, good)).toBe(204);
+	expect(await report(alex, { ...good, listId: list, entryId: "s" })).toBe(429);
 	for (const path of ["/blocks", "/blocks/x", "/reports/x"]) {
 		expect((await request(path === "/blocks" ? "GET" : "PUT", path)).status).toBe(401);
 	}

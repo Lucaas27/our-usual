@@ -1,6 +1,6 @@
 import { randomUUID } from "expo-crypto";
 import { useSyncExternalStore } from "react";
-import { AccountProblem, call, readAccount, whenAccountChanges } from "./account";
+import { AccountProblem, call, type PhotosWait, readAccount, whenAccountChanges } from "./account";
 import { db } from "./db";
 import { isListOf, isPlace, isRecord, isVisit, type SavedPlace, type SavedVisit } from "./records";
 import type { Kind } from "./places";
@@ -53,6 +53,8 @@ export type SharedEntry = {
   place: Omit<SavedPlace, "id" | "createdAt">;
   /** Missing for a place to try. Its note is there only if its author shares it. */
   visit?: Pick<SavedVisit, "visitedOn" | "score" | "wouldGoBack" | "dishes" | "photos" | "note">;
+  /** In a visit of one's own: why people outside the list don't see its photos yet. */
+  photosWait?: PhotosWait;
   comments: { id: string; personId: string; words: string; at: number }[];
   reactions: { personId: string; reaction: Reaction; at: number }[];
 };
@@ -421,6 +423,7 @@ type RawEntry = {
   addedAt: number;
   kind: string;
   body: unknown;
+  photosWait?: PhotosWait;
   comments: SharedEntry["comments"];
   reactions: { personId: string; reaction: string; at: number }[];
 };
@@ -437,6 +440,7 @@ function entryFrom({ body, kind, ...raw }: RawEntry): SharedEntry | undefined {
     personId: raw.personId,
     addedAt: raw.addedAt,
     place: shared,
+    photosWait: raw.photosWait,
     comments: raw.comments,
     // A later version of the app may have more kinds.
     reactions: raw.reactions.filter((one): one is SharedEntry["reactions"][number] =>

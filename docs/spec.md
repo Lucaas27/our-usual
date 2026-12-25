@@ -97,9 +97,10 @@ You can change or delete only your own visits and comments. A list's owner can t
 ### 5. Account and settings
 
 - **One page to sign in or sign up,** with Apple or Google. There are no passwords. The first time, it makes an account; after that, it opens the one you have.
-- **A new account** asks what to call you, filled in from Apple or Google if they share it, and you can add a photo. Only you see them until you share a list.
+- **The rules of use** come first for a new account: one screen to accept them and say that you are 13 or over. Accounts from before the rules are asked once. Saying no keeps the diary and private lists as they are, and only stops things in public.
+- **A new account** then asks what to call you, filled in from Apple or Google if they share it, and you can add a photo. Only you see them until you share a list.
 - **Your profile** shows your name, photo and totals, your three best-scored places, your lists, and the people you share them with.
-- **Settings,** a button on the profile, has your name and photo, dark mode, a switch for each kind of notification, a way to download your diary, a form for writing to us, the privacy policy, the map and data credits, the app's version, signing out and, at the foot of the page, deleting your account.
+- **Settings,** a button on the profile, has your name and photo, dark mode, a switch for each kind of notification, a way to download your diary, a form for writing to us, the rules, the privacy policy, the map and data credits, the app's version, signing out and, at the foot of the page, deleting your account.
 - An account opens with the one that made it, Apple or Google. Using the other one makes a new account. Accounts are never joined by matching email addresses. We don't store your email address.
 - Signing in is offered on first opening and from the profile button, and "Not now" is always there. Without an account the app works as before, but only on that phone, and it says so.
 - Once you're signed in, visits, places to try and photos save to your account by themselves. Logging never waits for a signal: what couldn't be sent is sent later. Signing out warns you if anything is still waiting.
@@ -177,7 +178,9 @@ OpenStreetMap is used for the map only. Its place data would bring share-alike r
 Apple requires these of any app where people see each other's words. The owner asked for them on 24 December 2026.
 
 - **Blocking** works both ways. Neither sees the other's lists, visits, comments, reactions or profile. They leave each other's lists, with everything they added there. In someone else's list both stay, without seeing each other. Whoever is blocked isn't told. Unblocking puts nobody back into a list.
-- **Reporting** a comment, a visit or a person hides that comment or visit from whoever reported it, at once. `docs/safety.md` says how reports are looked at. The app promises that we look within a day. Whoever reports can block the person in the same step.
+- **Reporting** a comment, a visit or a person hides that comment or visit from whoever reported it, at once. `docs/safety.md` says how reports are looked at. The app promises that we look within three days. Whoever reports can block the person in the same step.
+- **We can suspend or ban someone.** Nobody else then sees what they shared, and they see nothing of others. Their diary still works and saves, and they can delete their account. The app tells them.
+- **Some photos wait** before people outside a public list see them: all of an account's in its first three days, and those that two different people reported, until we have looked. The people in the list see them all the same, and the app tells their author why.
 - **The worst swear words lose a letter** in public lists, as in "shi*", and slurs lose nearly all of theirs. Nothing is turned down. Lists for chosen people, and names of places and dishes, stay as written.
 
 ## Done when

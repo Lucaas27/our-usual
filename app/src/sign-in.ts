@@ -4,7 +4,12 @@ import { AuthRequest, exchangeCodeAsync, Prompt } from "expo-auth-session";
 export type Provider = "apple" | "google";
 
 /** What Apple or Google says about someone, for our server to check, and the name they gave. */
-export type Proof = { provider: Provider; token: string; name?: string };
+export type Proof = {
+  token: string;
+  name?: string;
+  /** Lets our server take the app off their Apple account, in the next five minutes. */
+  appleCode?: string;
+};
 
 // A public name for the app, not a secret.
 export const googleClientId =
@@ -23,31 +28,19 @@ export function askFor(provider: Provider, code: string): Promise<Proof | undefi
 
 async function askApple(code: string): Promise<Proof | undefined> {
   try {
-    const { identityToken, fullName } = await Apple.signInAsync({
+    const { identityToken, fullName, authorizationCode } = await Apple.signInAsync({
       requestedScopes: [Apple.AppleAuthenticationScope.FULL_NAME],
       nonce: code,
     });
     if (!identityToken) throw new Error("Apple gave no token");
-    return { provider: "apple", token: identityToken, name: fullName?.givenName ?? undefined };
+    return {
+      token: identityToken,
+      name: fullName?.givenName ?? undefined,
+      appleCode: authorizationCode ?? undefined,
+    };
   } catch (error) {
     if ((error as { code?: string }).code === "ERR_REQUEST_CANCELED") return undefined;
     throw error;
-  }
-}
-
-/**
- * Asks someone to confirm with Apple that they are leaving, which gives our server the code it needs
- * to take the app off their Apple account. Gives nothing if they changed their mind.
- */
-export async function askAppleToLeave(): Promise<{ appleCode?: string } | undefined> {
-  try {
-    const { authorizationCode } = await Apple.signInAsync();
-    return { appleCode: authorizationCode ?? undefined };
-  } catch (error) {
-    if ((error as { code?: string }).code === "ERR_REQUEST_CANCELED") return undefined;
-    // Trouble at Apple's end mustn't keep someone here who wants to go.
-    console.error(error);
-    return {};
   }
 }
 
@@ -75,7 +68,7 @@ async function askGoogle(code: string): Promise<Proof | undefined> {
     google,
   );
   if (!idToken) throw new Error("Google gave no token");
-  return { provider: "google", token: idToken, name: givenName(idToken) };
+  return { token: idToken, name: givenName(idToken) };
 }
 
 /** Only fills in a box that the person can change. Our server does the checking. */

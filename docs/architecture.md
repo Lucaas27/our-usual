@@ -31,9 +31,14 @@ Each is its own npm project, and so is `release/`, which works out the app's ver
 | The photo of you | A file in the app's `profile` folder | Downloaded again |
 | UK places near you | `uk-places.db`, in the cache folder | Downloaded again |
 
+## What opens by itself
+
+When the app starts it may have several things to say: this version is too old, the rules have to be accepted, the account was suspended, something went wrong last time, or a visit was left half-written. `app/src/ui/start-questions.ts` shows them in that order, one at a time, and never over a form someone is in, except for the first. Add anything new that opens by itself there.
+
 ## When something breaks
 
 - **A screen that can't be drawn** says so in its own place, with a way to try again. The menu and the other screens stay. The root layout sets this for every screen, in `app/src/app/_layout.tsx`.
+- **The next start** offers to send us what went wrong, through the form in Settings. `app/src/last-error.ts` keeps only the kind of error, the versions and where in the code it was. It never keeps the error's own words, which could name a place or a person. Nothing is sent without a yes.
 - **A diary that can't be opened** is left exactly as it is, and never deleted or made again. `app/src/db.ts` keeps the reason, and the app shows only a page to try again or write to us.
 - **The copy of UK places** is thrown away and made again if it can't be opened.
 - **A saved account that doesn't look like one** counts as signed out.
@@ -43,6 +48,9 @@ Each is its own npm project, and so is `release/`, which works out the app's ver
 1. The app asks the server for a one-time code, then opens Apple's or Google's own sign-in with it.
 2. Apple or Google returns a signed token with the code inside. The app sends it to the server, which checks it and returns a session key.
 3. Every later request about the account carries that key. If the server no longer knows it, the app signs out.
+4. If the phone holds a diary from another account, the app asks before it adds it to this one.
+
+Settings says how many other phones are signed in, and can sign them all out. They keep the diary already on them. A phone that isn't used for a year is signed out, and the server forgets it, with its address for notifications, at the next sign-in by anyone.
 
 The code is in `app/src/sign-in.ts` and `app/src/account.ts`, and in `server/src/accounts.ts`. Google opens in the phone's secure browser sheet through `expo-auth-session`, because the usual Google library charges for one-time codes.
 
@@ -62,7 +70,7 @@ Closing a form with something in it asks first. A new visit is also kept as a dr
 3. A row leaves `unsent` only once the server has it. If it changed again meanwhile, it stays.
 4. Each visit or place to try is one row on the server, with its place inside. The change with the latest time is kept. A phone always gives a change a later time than the one it replaces, even if its clock is slow. A deleted visit stays deleted, even if another phone changes it later.
 5. A phone may fetch details that only a newer version of the app knows. It keeps them beside the visit, unread, and sends them back with its next change, so that an older version never erases them. They are dropped if the diary moves to another person's account.
-6. Signing out removes the diary from the phone. If the account signs the phone out, the diary stays.
+6. Signing out removes the diary from the phone. If the account signs the phone out, the diary stays, unless the account was deleted.
 
 If this phone can't take something from the account, such as a visit that only a newer version of the app can read, it saves the rest and notes that one in the `unread` table. The profile counts them. After an update, the app goes back to just before the first of them and asks again, once for each version.
 
@@ -97,14 +105,20 @@ The server keeps lists and who is in them. The app shows them to people with an 
 
 Everyone else finds public lists by town, in `app/src/app/public/`. The towns come with the app, in `app/src/towns.json`. The server's part is `server/src/public-lists.ts`, where `isShown` is the one rule for what they see: the owner's visits, those of anyone who agreed, and what was said about them while the list was public. They can comment and react too, through the same addresses as the people in the list (`server/src/list-talk.ts`). The phone never keeps these lists, so one that is made private is gone at once.
 
-Blocking, reporting and the softer words are in `server/src/safety.ts` and `server/src/mild-words.ts`. The app asks for them in `app/src/safety.ts`, and takes someone who was blocked out of the lists it keeps. Anything new that shows one person something of another's must use `areApart`, and `mild` too if everyone can read it.
+Blocking, reporting and the softer words are in `server/src/safety.ts`, `server/src/reports.ts` and `server/src/mild-words.ts`. What we do about a report is a command in `server/safety/`: see [Reports](safety.md). The app asks for them in `app/src/safety.ts`, and takes someone who was blocked out of the lists it keeps. `areApart` also covers anyone we suspended. `signedIn` in `server/src/signed-in.ts` turns down everything they could change, except their own diary and leaving. Anything new that shows one person something of another's must use `areApart`, and `mild` too if everyone can read it. A photo that people outside a list can see must use `isWaiting`, which holds back those of new accounts and those that two people reported.
+
+## The rules of use
+
+The rules are a page on the server, `/rules` (`server/src/rules-page.ts`). `/me` says which version someone still has to accept, and the app's `/rules` screen sends their yes to `/me/rules`. `server/src/rules.ts` refuses what they can't do in public before that, and the app then opens the screen. See [the decision](adr/2026-12-25-rules-come-before-public.md), and [old versions](old-versions.md) for those that can't ask.
 
 ## Deleting an account
 
-1. If the account opens with Apple, Apple asks the person to confirm. That gives the phone a code that works once, for five minutes.
+1. Apple or Google asks the person to sign in once more, and the server checks that it is the same account. Versions of the app that can't ask are let through: see `docs/old-versions.md`. Apple also gives the phone a code that works once, for five minutes.
 2. The server uses the code to take TasteDiary off their Apple account. If that fails, it deletes the account all the same, as Apple asks.
-3. The server deletes their photos, then their row in `people`. Everything else about them goes with that row.
-4. The phone deletes its diary. Any other phone is signed out, and keeps what it has.
+3. The server deletes their photos, then their row in `people`. Everything else about them goes with that row. In the same step, it notes the hash of each signed-in phone's key in `deleted_sessions`, for a year, with nothing about whose they were. If we had banned them, a scrambled code of how they signed in stays too, so that they can't start again.
+4. The phone deletes its diary. Any other phone that was signed in does so the next time it connects, when the server answers `signed_out` with `why: "account_deleted"`. The phone that asked gets the same answer if the first one was lost.
+
+Only that exact answer erases a diary, and only one that was in that account. An account that goes in any other way must not write to `deleted_sessions`, so that its phones keep what they have. Versions of the app that don't know the reason sign out and keep their copy.
 
 ## Notifications
 
@@ -117,7 +131,7 @@ Settings has a switch for each kind (`app/src/notices.ts`), and the iPhone asks 
 
 ## Writing to us
 
-The form in Settings sends to `/contact` (`server/src/contact.ts`), which emails it to us and keeps nothing. New reports send an email too, without what was said. `server/src/mail.ts` sends both, through Cloudflare. It is free, because it only writes to our own inbox, which was confirmed by hand. Writing to anyone else needs Cloudflare's paid plan. Emails from the test server come from "TasteDiary test".
+The form in Settings sends to `/contact` (`server/src/contact.ts`), which emails it to us and keeps nothing. New reports send an email too, without what was said. The live server looks three times a day for a report that has waited two days, and reminds us once a day at most (`remindUs` in `server/src/reports.ts`). Until a report is handled, it keeps what others could see of the visit it is about, with copies of the photos under `people/<person>/reports/`. The same job then lets go of them. `server/src/mail.ts` sends both, through Cloudflare. It is free, because it only writes to our own inbox, which was confirmed by hand. Writing to anyone else needs Cloudflare's paid plan. Emails from the test server come from "TasteDiary test".
 
 `tastediary@lucasgomes.dev` is forwarded to the same inbox by Cloudflare's Email Routing on that domain.
 
@@ -128,6 +142,7 @@ The form in Settings sends to `/contact` (`server/src/contact.ts`), which emails
 | `APPLE_PRIVATE_KEY` | The Sign in with Apple key, used only in `server/src/apple.ts` |
 | `CONTACT_INBOX` | The inbox for messages and reports. It is somebody's own address, so it is never in the code. |
 | `APNS_PRIVATE_KEY` | The key for sending notifications, used only in `server/src/apns.ts` |
+| `BAN_KEY` | Any long random text. It scrambles the sign-ins of banned people who delete their account (`server/src/banned.ts`). The server works without it, and then a ban ends with the account. A new key forgets the old bans, so don't change it. |
 
 The two servers have different Apple keys, named in `server/cloudflare.config.ts`. The test one's notification key reaches only Apple's test service and this app. Never put a live key on the test server: it runs pull requests before anyone has read them. Apple allows two Sign in with Apple keys for each app and both are in use, so to replace the live one, revoke the test one first.
 
@@ -156,7 +171,7 @@ See `docs/adr/2026-12-25-a-download-is-a-copy-to-keep.md`.
 
 ## Privacy
 
-The privacy policy is `server/src/privacy-page.ts`, at `/privacy` on the server. The app's Settings open it. Its sentences are promises, so when what is kept, shared or logged changes, change the page in the same pull request.
+The privacy policy is `server/src/privacy-page.ts`, at `/privacy` on the server. The app's Settings open it. Its sentences are promises, so when what is kept, shared or logged changes, change the page in the same pull request. [Privacy promises](privacy-promises.md) says what each one rests on.
 
 - With an account, notes and the names of who was there are stored on the server too. Only that person can read them.
 - The app reads your location only while a screen needs it, and never saves it.
@@ -219,11 +234,11 @@ They are far above what anyone does by hand, and stop one person or script from 
 | Comments on a visit in a list | 200, of which the last 50 are for people in the list, and 20 from anyone else |
 | Reading public lists and the people in them | 120 a minute for each person, without the photos |
 | Lists of one person in a search around a town | 3, those with the most places |
-| Reports | 50 a day for each person |
+| Reports | 10 a day for each person. The same thing reported again by the same person counts as one. |
 | Notifications to one person about another | 5 a minute of each kind |
-| Messages from Contact us | 3 a minute from one internet address, and 20 in all |
+| Messages from Contact us | 3 a minute from one internet address, and 20 in all. What the first turns down doesn't count for the second. |
 | Codes for signing in | 10 a minute from one internet address |
 | Files of UK places | 300 a minute from one internet address. A move of the map asks for up to nine |
-| `/health`, `/join` and `/privacy` | 60 a minute each from one internet address |
+| `/health`, `/join`, `/privacy` and `/rules` | 60 a minute each from one internet address |
 
 A whole IPv6 network, a /64, counts as one internet address. The server reads the address to count and never logs or saves it. Cloudflare counts in each of its locations separately, and only roughly. We tried it on the test server: a steady stream over one connection was held back, but hundreds of requests over new connections all got through. So these slow a careless script down, and don't stop a determined one.

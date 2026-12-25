@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { accounts } from "./accounts.ts";
+import { accounts, forgetDeleted } from "./accounts.ts";
 import { contact } from "./contact.ts";
 import { diary } from "./diary.ts";
 import { joinPage } from "./join-page.ts";
@@ -11,6 +11,8 @@ import { notTooManyPages } from "./not-too-often.ts";
 import { places } from "./places.ts";
 import { privacyPage } from "./privacy-page.ts";
 import { publicLists } from "./public-lists.ts";
+import { clearHandled, remindUs, reports } from "./reports.ts";
+import { rulesPage } from "./rules-page.ts";
 import { safety } from "./safety.ts";
 import { notTooOld } from "./too-old.ts";
 
@@ -40,12 +42,15 @@ app.route("/diary", diary);
 app.route("/", joinPage);
 app.use("/privacy", notTooManyPages);
 app.route("/", privacyPage);
+app.use("/rules", notTooManyPages);
+app.route("/", rulesPage);
 app.route("/", accounts);
 app.route("/", lists);
 app.route("/", listEntries);
 app.route("/", listTalk);
 app.route("/", publicLists);
 app.route("/", safety);
+app.route("/", reports);
 app.route("/", contact);
 app.route("/", notices);
 
@@ -57,4 +62,11 @@ app.onError((error, c) => {
 	return c.json({ error: "server_error" }, 500);
 });
 
-export default app;
+// `triggers` in cloudflare.config.ts says when.
+const scheduled: ExportedHandlerScheduledHandler<Cloudflare.Env> = async (_controller, env) => {
+	await remindUs(env);
+	await clearHandled(env);
+	await forgetDeleted(env.DB).run();
+};
+
+export default Object.assign(app, { scheduled });

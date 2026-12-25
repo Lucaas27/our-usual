@@ -1,5 +1,5 @@
 import { File } from "expo-file-system";
-import { AppState } from "react-native";
+import { Alert, AppState } from "react-native";
 import {
   call,
   deleteAccount,
@@ -8,6 +8,7 @@ import {
   send,
   signOut,
   whenAccountChanges,
+  whenAccountDeleted,
 } from "./account";
 import { db, fromLists } from "./db";
 import { forgetDraft } from "./draft";
@@ -70,6 +71,12 @@ let mayHaveRoom = false;
 let photosMustWait = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
+/** Whoever is signed in, unless they are still making the account and haven't accepted the rules. */
+function readyAccount() {
+  const account = readAccount();
+  return account?.profile.rules?.isNew ? undefined : account;
+}
+
 let isListening = false;
 
 /** Starts keeping the account and this phone the same, when the app starts or starts afresh. */
@@ -81,9 +88,9 @@ export function startSync() {
 function listen() {
   isListening = true;
   whenChanged(() => later(1));
-  let key = readAccount()?.key;
+  let key = readyAccount()?.key;
   whenAccountChanges(() => {
-    const now = readAccount()?.key;
+    const now = readyAccount()?.key;
     if (now !== key && now) void sync();
     key = now;
   });
@@ -93,14 +100,14 @@ function listen() {
 }
 
 function later(seconds: number) {
-  if (!readAccount()) return;
+  if (!readyAccount()) return;
   clearTimeout(timer);
   timer = setTimeout(() => void sync(), seconds * 1000);
 }
 
 /** Sends and fetches everything there is. Asking while it runs makes it go round once more. */
 export function sync() {
-  if (!readAccount()) return Promise.resolve();
+  if (!readyAccount()) return Promise.resolve();
   again = true;
   running ??= run().finally(() => {
     running = undefined;
@@ -490,10 +497,26 @@ export async function signOutAndClear() {
 /** Deletes the account and the diary, there and here, for good. Says whether it did. */
 export async function deleteEverything() {
   if (!(await deleteAccount())) return false;
-  const leaving = forgetAccount();
+  // The diary first: if that fails, the key is still here to ask with again.
   clearDiary();
-  await leaving;
+  await forgetAccount();
   return true;
+}
+
+// From another phone, or from this one when the answer was lost.
+whenAccountDeleted((personId) => {
+  // A diary that was never in that account isn't what its owner deleted.
+  if (accountHere()?.personId !== personId) return;
+  clearDiary();
+  Alert.alert("Your account was deleted", "Its diary has been erased from this phone too.");
+});
+
+/** Whether the diary here came from someone else's account, or from another one of theirs. */
+export function hasDiaryOfAnother(personId: string) {
+  const here = accountHere();
+  if (!here || here.personId === personId) return false;
+  const { visits, wants } = readRecords();
+  return visits.length + wants.length > 0;
 }
 
 function clearDiary() {
