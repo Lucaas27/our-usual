@@ -1,5 +1,11 @@
 # What's new in TasteDiary
 
+## 1.23.0 (2026-12-25)
+
+### New
+
+- Get notifications about invitations, comments and reactions
+
 ## 1.22.0 (2026-12-24)
 
 ### New
