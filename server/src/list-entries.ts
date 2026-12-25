@@ -214,11 +214,17 @@ export const photoKeyOf = (personId: string, visitId: string, photo: string) =>
 /**
  * Puts these visits and places to try in the lists they now name, and takes them out of the others.
  * It reads the diary as it was kept, so a change that came too late does nothing. A list that the
- * person isn't in is passed over, and so is one where they have as many as one person may.
+ * person isn't in is passed over, and so is one where they have as many as one person may. So is a
+ * public one, unless `inPublic`: the diary must still be saved for someone who said no to the rules.
  *
  * The row of something that was taken out always stays, because it is what keeps it out.
  */
-export function fileInLists(db: D1Database, personId: string, ids: Array<string>) {
+export function fileInLists(
+	db: D1Database,
+	personId: string,
+	ids: Array<string>,
+	inPublic: boolean,
+) {
 	const named = `SELECT diary.id AS entry_id, list.value AS list_id
 		FROM diary, json_each(diary.body, '$.lists') AS list
 		WHERE diary.person_id = ?1 AND diary.body IS NOT NULL
@@ -240,6 +246,8 @@ export function fileInLists(db: D1Database, personId: string, ids: Array<string>
 					WHERE NOT EXISTS (SELECT 1 FROM list_entries AS entry
 						WHERE entry.list_id = named.list_id AND entry.person_id = ?1
 							AND entry.entry_id = named.entry_id)
+						AND (?3 OR NOT EXISTS (SELECT 1 FROM lists
+							WHERE lists.id = named.list_id AND lists.audience = 'public'))
 				), had AS MATERIALIZED (
 					SELECT list_id, (SELECT count(*) FROM list_entries AS entry
 						WHERE entry.list_id = lists.list_id AND entry.person_id = ?1
@@ -253,6 +261,6 @@ export function fileInLists(db: D1Database, personId: string, ids: Array<string>
 					FROM fresh JOIN had ON had.list_id = fresh.list_id)
 				WHERE place <= ${mostInList} ON CONFLICT DO NOTHING`,
 			)
-			.bind(personId, JSON.stringify(ids)),
+			.bind(personId, JSON.stringify(ids), inPublic ? 1 : 0),
 	];
 }

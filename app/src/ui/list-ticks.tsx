@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Switch, View } from "react-native";
@@ -34,13 +35,22 @@ function useIsFull() {
   return (id: string) => (count.get(id) ?? 0) >= mostInList;
 }
 
+/** Says whether this person must accept the rules before they add to a list. */
+function useNeedsRules() {
+  const rules = useProfile()?.rules;
+  return (list: SharedList | undefined) => Boolean(rules) && list?.audience === "public";
+}
+
 /** Which lists are ticked in a form that saves later. `before` is what it was in already. */
 export function useListTicks(before: string[] = [], alsoTicked?: string) {
   const isFull = useIsFull();
-  const [ticked, setTicked] = useState(
-    alsoTicked && !isFull(alsoTicked) ? [...before, alsoTicked] : before,
-  );
+  const needsRules = useNeedsRules();
   const open = useOpenLists();
+  const [ticked, setTicked] = useState(
+    alsoTicked && !isFull(alsoTicked) && !needsRules(open.find(({ id }) => id === alsoTicked))
+      ? [...before, alsoTicked]
+      : before,
+  );
   const canSee = (id: string) => open.some((list) => list.id === id);
   return {
     ticked,
@@ -66,7 +76,7 @@ const fewLists = 5;
 export function ListTicks({
   of,
   ticked,
-  onTick,
+  onTick: onTicked,
   note,
 }: {
   of: keyof typeof whatOthersSee;
@@ -92,6 +102,15 @@ export function ListTicks({
   const [isChoosing, setIsChoosing] = useState(false);
   // What was ticked when this opened has its place already, and can be put back.
   const [had] = useState(ticked);
+  const router = useRouter();
+  const needsRules = useNeedsRules();
+  const onTick = (listId: string, isOn: boolean) => {
+    if (!isOn || !needsRules(lists.find(({ id }) => id === listId))) return onTicked(listId, isOn);
+    // The rules would open underneath the sheet.
+    setLead(ticked);
+    setIsChoosing(false);
+    router.push("/rules");
+  };
   const isFull = useIsFull();
   const full = lists.filter(({ id }) => isFull(id) && !had.includes(id)).map(({ id }) => id);
   const recent = byUse(lists, useEntries()).lists;

@@ -6,6 +6,7 @@ import { newSignInCode, readToken } from "./identity.ts";
 import type { Identity, Provider } from "./identity.ts";
 import { hashOf, newKey } from "./keys.ts";
 import { notTooOften } from "./not-too-often.ts";
+import { rulesVersion } from "./rules-page.ts";
 import { isJpeg, noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
@@ -52,6 +53,21 @@ accounts.patch("/me", signedIn, smallBody, async (c) => {
 	}
 	await c.env.DB.prepare("UPDATE people SET name = ? WHERE id = ?")
 		.bind(name, c.get("personId"))
+		.run();
+	return c.json(await profileOf(c.env.DB, c.get("personId")));
+});
+
+/** Someone accepts the rules, and says that they are 13 or over. They name the ones they saw. */
+accounts.post("/me/rules", signedIn, smallBody, async (c) => {
+	const { version } = await bodyOf(c);
+	if (version !== rulesVersion) {
+		return c.json({ error: "rules_changed" }, 409);
+	}
+	await c.env.DB.prepare(
+		`UPDATE people SET rules_version = ?2, rules_accepted_at = unixepoch()
+		WHERE id = ?1 AND rules_version IS NOT ?2`,
+	)
+		.bind(c.get("personId"), version)
 		.run();
 	return c.json(await profileOf(c.env.DB, c.get("personId")));
 });
@@ -167,8 +183,14 @@ async function photoOf(db: D1Database, personId: string) {
 }
 
 async function profileOf(db: D1Database, personId: string) {
-	const [people, signIns] = await db.batch<Record<string, string | null>>([
-		db.prepare("SELECT id, name, photo FROM people WHERE id = ?").bind(personId),
+	const [people, signIns] = await db.batch<Record<string, string | number | null>>([
+		db
+			.prepare(
+				`SELECT name, photo, rules_version IS ?2 AS accepted,
+					name IS NULL AND NOT EXISTS (SELECT 1 FROM diary WHERE person_id = ?1) AS isNew
+				FROM people WHERE id = ?1`,
+			)
+			.bind(personId, rulesVersion),
 		db
 			.prepare("SELECT provider FROM sign_ins WHERE person_id = ? ORDER BY provider")
 			.bind(personId),
@@ -178,8 +200,10 @@ async function profileOf(db: D1Database, personId: string) {
 		id: personId,
 		name: person?.name ?? null,
 		// Changes with the photo, so a phone knows when to fetch it again.
-		photo: person?.photo ? await hashOf(person.photo) : null,
+		photo: typeof person?.photo === "string" ? await hashOf(person.photo) : null,
 		signIns: signIns?.results.map(({ provider }) => provider) ?? [],
+		// The rules they still have to accept. A new account can't be used until they do.
+		rules: person?.accepted ? null : { version: rulesVersion, isNew: person?.isNew === 1 },
 	};
 }
 
@@ -219,7 +243,13 @@ async function identityFrom(c: Context<SignedIn>) {
 }
 
 /** What a phone may send. Anything could be in it until it is checked. */
-type Body = { provider?: unknown; token?: unknown; name?: unknown; appleCode?: unknown };
+type Body = {
+	provider?: unknown;
+	token?: unknown;
+	name?: unknown;
+	appleCode?: unknown;
+	version?: unknown;
+};
 
 async function bodyOf(c: Context<SignedIn>): Promise<Body> {
 	const body: unknown = await c.req.json().catch(() => undefined);

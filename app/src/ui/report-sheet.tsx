@@ -1,6 +1,7 @@
 import { randomUUID } from "expo-crypto";
 import { useState } from "react";
-import { Pressable, StyleSheet, Switch, View } from "react-native";
+import { Linking, Pressable, StyleSheet, Switch, View } from "react-native";
+import { rulesAddress } from "../rules";
 import { block, type Reason, reasons, report, type Reported } from "../safety";
 import { useTheme } from "../theme";
 import { Button } from "./button";
@@ -111,6 +112,15 @@ export function ReportSheet({
       <Text size={15} colour={colours.muted} style={{ lineHeight: 21 }}>
         We look at every report within a day. {name} isn’t told who sent it.
       </Text>
+      <Pressable
+        accessibilityRole="link"
+        onPress={() => void Linking.openURL(rulesAddress)}
+        style={styles.rules}
+      >
+        <Text size={15} weight={600} colour={colours.accent}>
+          Read the rules
+        </Text>
+      </Pressable>
       {problem ? (
         <Text accessibilityRole="alert" weight={600}>
           {problem}
@@ -124,6 +134,7 @@ const styles = StyleSheet.create({
   button: { borderRadius: 18 },
   reason: { minHeight: 50, flexDirection: "row", alignItems: "center", gap: 14 },
   circle: { width: 24, height: 24, borderRadius: 12 },
+  rules: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
   block: {
     flexDirection: "row",
     alignItems: "center",

@@ -5,6 +5,7 @@ import { Alert, Linking, Pressable, StyleSheet, Switch, View } from "react-nativ
 import { useProfile } from "../account";
 import { type Status, useStatus } from "../outbox";
 import { countOf, useTotals } from "../places";
+import { rulesAddress } from "../rules";
 import { readBlocked } from "../safety";
 import { serverAddress } from "../server";
 import { deleteEverything, isAllSaved, signOutAndClear } from "../sync";
@@ -112,6 +113,18 @@ export default function SettingsScreen() {
         <SettingsGroup>
           <Row label="Contact us" onPress={() => router.push("/contact")}>
             <ChevronRight size={18} color={colours.muted} />
+          </Row>
+          <Row
+            label="Rules"
+            onPress={() =>
+              profile?.rules ? router.push("/rules") : void Linking.openURL(rulesAddress)
+            }
+          >
+            {profile?.rules ? (
+              <ChevronRight size={18} color={colours.muted} />
+            ) : (
+              <ArrowUpRight size={18} color={colours.muted} />
+            )}
           </Row>
           <Row
             label="Privacy policy"

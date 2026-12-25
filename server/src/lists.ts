@@ -4,6 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { notTooMuch, notTooOften } from "./not-too-often.ts";
 import { hashOf, newKey } from "./keys.ts";
 import { tell } from "./notices.ts";
+import { mustAcceptRules, rulesFirst } from "./rules.ts";
 import { areApart } from "./safety.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
@@ -142,6 +143,13 @@ lists.put("/lists/:list", bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
 		return c.json({ error: "invalid_list" }, 400);
 	}
 	const personId = c.get("personId");
+	if (
+		list.audience === "public" &&
+		(await ownList(c, id))?.audience !== "public" &&
+		(await mustAcceptRules(c))
+	) {
+		return rulesFirst(c);
+	}
 	const [saved] = await c.env.DB.batch([
 		c.env.DB.prepare(
 			`INSERT INTO lists (id, owner_id, name, audience)
@@ -180,6 +188,9 @@ lists.put("/lists/:list/shown", bodyLimit({ maxSize: 1024 }), async (c) => {
 		typeof sent === "object" && sent !== null && "shown" in sent ? sent.shown : undefined;
 	if (typeof shown !== "boolean") {
 		return c.json({ error: "invalid_answer" }, 400);
+	}
+	if (shown && (await mustAcceptRules(c))) {
+		return rulesFirst(c);
 	}
 	const { meta } = await c.env.DB.prepare(
 		`UPDATE list_people SET shown = ?3 WHERE list_id = ?1 AND person_id = ?2
@@ -261,11 +272,17 @@ lists.put("/lists/:list/people/:person", async (c) => {
 
 /**
  * Whether the phone told this person that everyone would see them in the list. Older apps promise
- * the opposite, and ask them afterwards.
+ * the opposite, and ask them afterwards. So does anyone who hasn't accepted the rules.
  */
 async function agreedToShow(c: Context<SignedIn>) {
 	const sent: unknown = await c.req.json().catch(() => undefined);
-	return typeof sent === "object" && sent !== null && "shown" in sent && sent.shown === true;
+	return (
+		typeof sent === "object" &&
+		sent !== null &&
+		"shown" in sent &&
+		sent.shown === true &&
+		!(await mustAcceptRules(c))
+	);
 }
 
 /** Says yes to being asked. */

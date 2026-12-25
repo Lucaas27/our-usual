@@ -88,6 +88,10 @@ Everyone else finds public lists by town, in `app/src/app/public/`. The towns co
 
 Blocking, reporting and the softer words are in `server/src/safety.ts` and `server/src/mild-words.ts`. The app asks for them in `app/src/safety.ts`, and takes someone who was blocked out of the lists it keeps. Anything new that shows one person something of another's must use `areApart`, and `mild` too if everyone can read it.
 
+## The rules of use
+
+The rules are a page on the server, `/rules` (`server/src/rules-page.ts`). `/me` says which version someone still has to accept, and the app's `/rules` screen sends their yes to `/me/rules`. `server/src/rules.ts` refuses what they can't do in public before that, and the app then opens the screen. See [the decision](adr/2026-12-25-rules-come-before-public.md), and [old versions](old-versions.md) for those that can't ask.
+
 ## Deleting an account
 
 1. If the account opens with Apple, Apple asks the person to confirm. That gives the phone a code that works once, for five minutes.

@@ -10,6 +10,7 @@ import { notices } from "./notices.ts";
 import { places } from "./places.ts";
 import { privacyPage } from "./privacy-page.ts";
 import { publicLists } from "./public-lists.ts";
+import { rulesPage } from "./rules-page.ts";
 import { safety } from "./safety.ts";
 import { notTooOld } from "./too-old.ts";
 
@@ -36,6 +37,7 @@ app.route("/places", places);
 app.route("/diary", diary);
 app.route("/", joinPage);
 app.route("/", privacyPage);
+app.route("/", rulesPage);
 app.route("/", accounts);
 app.route("/", lists);
 app.route("/", listEntries);

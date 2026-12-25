@@ -17,6 +17,10 @@ People update when they like, so the server meets old versions for a long time. 
 
 Versions up to 1.23 don't say which they are and don't have the screen, so the server always answers them. They can't be retired this way.
 
+## Versions that can't show the rules
+
+People accept the rules of use before they do anything public, but versions from before that screen can't ask. A version that can says so in a `Can-Accept-Rules` header, and the server holds back only those (`mustAcceptRules` in `server/src/rules.ts`). So someone with an older version can still make a list public or comment there without having accepted. To close that gap, raise the oldest version to the first one with the screen. Versions up to 1.23 don't say which they are, so also take the check for the header out once nobody uses those.
+
 ## At launch
 
 `openUpdate` in `app/src/version.ts` opens TestFlight. Make it open the app's page in the App Store.

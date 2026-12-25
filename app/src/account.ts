@@ -12,6 +12,11 @@ export type Profile = {
   /** Changes when the photo does. */
   photo: string | null;
   signIns: Provider[];
+  /**
+   * The rules this person still has to accept, and whether they are making their account now. Null
+   * once they have, and missing from an answer kept by an older app.
+   */
+  rules?: { version: string; isNew: boolean } | null;
 };
 type Account = { key: string; profile: Profile };
 
@@ -85,6 +90,9 @@ export async function signIn(provider: Provider) {
 
 export const saveName = (name: string) => update("PATCH", "/me", { name });
 
+/** Accepts the rules, and says that this person is 13 or over. */
+export const acceptRules = (version: string) => update("POST", "/me/rules", { version });
+
 export async function savePhoto(original: string) {
   const small = await preparePhoto(original, 512);
   try {
@@ -124,14 +132,16 @@ export async function forgetAccount() {
   await left;
 }
 
-/** Picks up what changed on another phone. Without signal, what's here stays. */
+/** Picks up what changed on another phone, and says whether it could. Without signal, what's here stays. */
 export async function refreshAccount() {
-  if (!account) return;
+  if (!account) return false;
   try {
     await update("GET", "/me");
     await fetchPhoto();
+    return true;
   } catch (error) {
     if (!(error instanceof AccountProblem)) console.error(error);
+    return false;
   }
 }
 
@@ -201,6 +211,8 @@ const words: Record<string, string> = {
   no_list: "You can’t open this list. It was deleted or made private, or you’re no longer in it.",
   no_invitation: "This invitation doesn’t work any more. Ask for a new one.",
   no_entry: "This isn’t in the list any more.",
+  rules_first: "Accept the rules to do this in public, then try again.",
+  rules_changed: "The rules have just changed. Read them again, then accept them.",
   no_comment: "This comment isn’t there any more.",
 };
 
@@ -240,6 +252,8 @@ export async function send(method: string, path: string, body?: object) {
       signal: stop.signal,
       headers: {
         ...saysVersion(),
+        // Older versions don't say this, so the server lets them do without. See docs/old-versions.md.
+        "Can-Accept-Rules": "yes",
         ...(account && { Authorization: `Bearer ${account.key}` }),
         ...(body && { "Content-Type": bytes ? "image/jpeg" : "application/json" }),
       },
