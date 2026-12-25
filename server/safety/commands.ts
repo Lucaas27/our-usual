@@ -17,7 +17,7 @@ export type Tools = {
 
 type Command = {
 	/** What it needs after its name. */
-	about: "report";
+	about: "report" | "person";
 	/** Finds what it is about, and names it in the words of `says`. */
 	look: string;
 	/** What it will do, or why it can't. */
@@ -42,6 +42,13 @@ const reported = `SELECT reports.*, people.name,
 	(SELECT count(*) FROM list_comments WHERE id = reports.comment_id) AS comments,
 	(SELECT count(*) FROM list_entries WHERE ${itsPlaces}) AS lists
 	FROM reports JOIN people ON people.id = person_id WHERE reports.id = ?1`;
+
+const someone = `SELECT people.name, suspensions.for_good,
+	(SELECT count(*) FROM lists WHERE owner_id = people.id AND audience <> 'me') AS lists
+	FROM people LEFT JOIN suspensions ON suspensions.person_id = people.id WHERE people.id = ?1`;
+
+const whatStops = ({ name, lists }: Row) =>
+	`Nobody else sees what ${tidy(name)} shares, and they see nothing of others. ${lists === 1 ? "1 list" : `${lists} lists`} of theirs ${lists === 1 ? "closes" : "close"} to everyone else. They keep their diary, and the app tells them.`;
 
 const commands: Record<string, Command> = {
 	"delete-comment": {
@@ -84,6 +91,41 @@ const commands: Record<string, Command> = {
 				: { cannot: "That report is closed already." },
 		steps: [handle],
 	},
+	suspend: {
+		about: "person",
+		look: someone,
+		says: (found) =>
+			found.for_good === null
+				? { will: `Suspends ${tidy(found.name)}. ${whatStops(found)} To undo it, use lift.` }
+				: { cannot: `They are ${found.for_good ? "banned" : "suspended"} already.` },
+		steps: [
+			`INSERT INTO suspensions (person_id) SELECT id FROM people WHERE id = ?1
+			ON CONFLICT DO NOTHING`,
+		],
+	},
+	ban: {
+		about: "person",
+		look: someone,
+		says: (found) =>
+			found.for_good === 1
+				? { cannot: "They are banned already." }
+				: { will: `Bans ${tidy(found.name)}. ${whatStops(found)} To undo it, use lift.` },
+		steps: [
+			`INSERT INTO suspensions (person_id, for_good) SELECT id, 1 FROM people WHERE id = ?1
+			ON CONFLICT DO UPDATE SET for_good = 1`,
+		],
+	},
+	lift: {
+		about: "person",
+		look: someone,
+		says: ({ name, for_good }) =>
+			for_good === null
+				? { cannot: "They aren’t suspended." }
+				: {
+						will: `Lets ${tidy(name)} share again. What they shared before comes back as it is in their diary now.`,
+					},
+		steps: ["DELETE FROM suspensions WHERE person_id = ?1"],
+	},
 };
 
 const usage = `Say which server, then what to do: npm run safety live reports
@@ -91,7 +133,10 @@ const usage = `Say which server, then what to do: npm run safety live reports
   reports                   shows what is waiting
   delete-comment REPORT     deletes a comment that was reported
   take-out REPORT           takes a visit out of the lists where it is a problem
-  close REPORT              says that we looked, and leaves it as it is`;
+  close REPORT              says that we looked, and leaves it as it is
+  suspend PERSON            stops someone from sharing, until you lift it
+  ban PERSON                the same, for good
+  lift PERSON               undoes either`;
 
 /** Does what was asked, and says whether it did. */
 export async function run(
@@ -133,12 +178,15 @@ export async function run(
 }
 
 const waiting = `SELECT reports.*, people.name, datetime(reports.created_at, 'unixepoch') AS sent,
-	(SELECT count(*) FROM reports AS other WHERE other.person_id = reports.person_id) AS about_them
+	(SELECT count(*) FROM reports AS other WHERE other.person_id = reports.person_id) AS about_them,
+	(SELECT iif(for_good, ', banned', ', suspended') FROM suspensions
+		WHERE person_id = reports.person_id) AS stopped
 	FROM reports JOIN people ON people.id = person_id
 	WHERE handled_at IS NULL ORDER BY reports.created_at, reports.id`;
 
 function describe(row: Row) {
-	const { id, reason, person_id, entry_id, comment_id, name, words, sent, about_them } = row;
+	const { id, reason, person_id, entry_id, comment_id, name, words, sent, about_them, stopped } =
+		row;
 	const [what, action] =
 		comment_id !== null
 			? ["A comment", "delete-comment"]
@@ -147,7 +195,7 @@ function describe(row: Row) {
 				: ["A person", undefined];
 	return [
 		`${what}, reported as ${tidy(reason)} on ${sent} UTC`,
-		`  From:   ${tidy(name)}, person ${person_id}`,
+		`  From:   ${tidy(name)}, person ${person_id}${stopped ?? ""}`,
 		`  Said:   ${words === null ? "nothing they shared" : `“${tidy(words)}”`}`,
 		...(comment_id === null && entry_id !== null
 			? [`  Photos: people/${person_id}/visits/${entry_id}/ in the photos bucket`]

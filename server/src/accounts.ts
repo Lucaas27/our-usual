@@ -172,7 +172,10 @@ async function profileOf(db: D1Database, personId: string) {
 	const [people, signIns] = await db.batch<Record<string, string | null>>([
 		db
 			.prepare(
-				`SELECT id, name, photo, ${whyPhotosWait("people.id")} AS wait FROM people WHERE id = ?`,
+				`SELECT id, name, photo, ${whyPhotosWait("people.id")} AS wait,
+					(SELECT iif(for_good, 'banned', 'suspended') FROM suspensions
+						WHERE person_id = people.id) AS suspended
+				FROM people WHERE id = ?`,
 			)
 			.bind(personId),
 		db
@@ -187,6 +190,8 @@ async function profileOf(db: D1Database, personId: string) {
 		photo: person?.photo ? await hashOf(person.photo) : null,
 		// Why it doesn't show in public lists yet.
 		photoWaits: person?.photo && person.wait ? readRows(person.wait) : null,
+		// Whether we stopped them from sharing, and if it is for good.
+		suspended: person?.suspended ?? null,
 		signIns: signIns?.results.map(({ provider }) => provider) ?? [],
 	};
 }

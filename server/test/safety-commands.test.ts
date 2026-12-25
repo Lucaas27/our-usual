@@ -144,3 +144,23 @@ it("closes a report and leaves what it is about", async () => {
 	expect(await openReports()).toBe(0);
 	expect((await type(`test close ${id}`)).text).toBe("That report is closed already.");
 });
+
+it("suspends, bans and lifts, and never makes a ban lighter by mistake", async () => {
+	const { alex, sam, us } = await shared();
+	const how = async () =>
+		(await (await sam.call("GET", "/me")).json<{ suspended: string | null }>()).suspended;
+	const suspended = await type(`live suspend ${sam.id}`);
+	expect(suspended.text).toContain("Suspends Sam.");
+	expect(suspended.text).toContain("2 lists of theirs close");
+	expect(await how()).toBe("suspended");
+	expect(await alex.status("GET", `/lists/${us}/entries`)).toBe(404);
+	expect((await type(`live suspend ${sam.id}`)).text).toBe("They are suspended already.");
+	expect((await type(`live ban ${sam.id}`)).isDone).toBe(true);
+	expect(await how()).toBe("banned");
+	expect((await type(`live suspend ${sam.id}`)).text).toBe("They are banned already.");
+	expect((await type(`live lift ${sam.id}`)).isDone).toBe(true);
+	expect(await how()).toBeNull();
+	expect(await inside(alex, us)).toHaveLength(1);
+	expect((await type(`live lift ${sam.id}`)).text).toBe("They aren’t suspended.");
+	expect((await type("live ban nobody")).text).toBe("There is no such person on the live server.");
+});

@@ -2,13 +2,22 @@ import { Hono } from "hono";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
-// Blocking, and what a report hides. Everything that shows one person something of another's must use
+// Blocking, suspending, and what a report hides. Everything that shows one person something of another's must use
 // the rules here, in lists for chosen people and in public ones alike. Reporting is in `reports.ts`.
 
-/** Whether one of these two has blocked the other. */
-export const areApart = (one: string, other: string) => `EXISTS (SELECT 1 FROM blocks
-	WHERE (blocks.person_id = ${one} AND blocks.blocked_id = ${other})
-		OR (blocks.person_id = ${other} AND blocks.blocked_id = ${one}))`;
+/** Whether we suspended the person in `who`, or either of the two. */
+export const isSuspended = (...who: Array<string>) =>
+	`EXISTS (SELECT 1 FROM suspensions WHERE suspensions.person_id IN (${who.join(", ")}))`;
+
+/**
+ * Whether one of these two has blocked the other, or we suspended one of them. Someone suspended is
+ * apart from everybody, both ways, so that nobody is read by a person they can no longer see.
+ */
+export const areApart = (one: string, other: string) => `(${one} <> ${other} AND (
+	EXISTS (SELECT 1 FROM blocks
+		WHERE (blocks.person_id = ${one} AND blocks.blocked_id = ${other})
+			OR (blocks.person_id = ${other} AND blocks.blocked_id = ${one}))
+	OR ${isSuspended(one, other)}))`;
 
 /** Whether the visit in `entry` is one that person ?1 would rather not see, or may not. */
 export const isKeptAway = `(${areApart("?1", "entry.person_id")} OR EXISTS (SELECT 1 FROM reports

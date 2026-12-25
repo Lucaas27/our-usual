@@ -20,8 +20,22 @@ It shows what each comment, shared note or name said when it was reported, and t
 | `npm run safety live take-out REPORT` | Takes the visit out of the list it was reported in, and out of any other that is public. What was said about it there is deleted. It stays in its author's own diary, but neither its author nor the list's owner can put it back in those lists. |
 | `npm run safety live close REPORT` | Says that we looked, and changes nothing else. |
 
-Each also closes every other report of the same thing.
+Each of these also closes every other report of the same thing.
 
 Once two different people have reported a visit, its photos are hidden from everyone who isn't in the list. The same goes for someone's own photo once two people have reported them. They show again when the reports are closed. See [the decision](adr/2026-12-25-some-photos-wait.md).
 
 Never edit someone's diary, and read only what the report is about.
+
+## Stop someone
+
+The list of reports names the person each is about, and how many there have been. These take that person's ID, and leave the reports waiting, so close those too.
+
+| Command | What it does |
+|---|---|
+| `npm run safety live suspend PERSON` | Stops someone from sharing, until you lift it. |
+| `npm run safety live ban PERSON` | The same, meant for good. The app tells them so. |
+| `npm run safety live lift PERSON` | Undoes either. |
+
+Nobody else sees anything they shared, and their lists close to everyone else in them. They see nothing of others either. Their diary still works, and they can take it with them or delete their account. The app tells them the next time it opens. When it is lifted, everything comes back as it is in their diary by then, so look at what they changed if that matters.
+
+Someone suspended can delete their account and start again. See [the decision](adr/2026-12-25-someone-suspended-keeps-their-diary.md).

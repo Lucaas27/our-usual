@@ -12,6 +12,8 @@ export type Profile = {
   /** Changes when the photo does. */
   photo: string | null;
   signIns: Provider[];
+  /** We stopped this person from sharing, for now or for good. Their diary still works. */
+  suspended?: "suspended" | "banned" | null;
   /** Why the photo doesn't show in public lists yet. */
   photoWaits?: PhotosWait | null;
 };
@@ -194,6 +196,7 @@ const words: Record<string, string> = {
   already_has_one: "Your account already has one of those connected.",
   not_verified: "That sign-in couldn’t be checked. Please try again.",
   too_many_tries: "That was a lot of tries. Wait a minute, then try again.",
+  suspended: "Your account can’t share at the moment. Your profile says why.",
   too_many_reports:
     "You’ve sent a lot of reports today. Try again tomorrow, or write to us from Settings.",
   too_large: "That photo is too large. Try another.",
@@ -230,6 +233,8 @@ export async function call(method: string, path: string, body?: object): Promise
     }
     throw new AccountProblem("You’ve been signed out. Sign in again to carry on.");
   }
+  // So that their profile says so too.
+  if (error === "suspended") void refreshAccount();
   throw new AccountProblem(
     words[error ?? ""] ?? "Something went wrong on our side. Please try again in a little while.",
     error,
