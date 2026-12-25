@@ -1,3 +1,4 @@
+import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { expect, vi } from "vite-plus/test";
 import app from "../src/index.ts";
@@ -22,8 +23,9 @@ export const mail = vi.fn<(message: object) => Promise<EmailSendResult>>();
 export const testEnv = { ...env, EMAIL: { send: mail } };
 
 let calls = 0;
-export const request = (method: string, path: string, key?: string, body?: unknown) =>
-	app.request(
+export async function request(method: string, path: string, key?: string, body?: unknown) {
+	const context = createExecutionContext();
+	const response = await app.request(
 		path,
 		{
 			method,
@@ -34,7 +36,12 @@ export const request = (method: string, path: string, key?: string, body?: unkno
 			body: ArrayBuffer.isView(body) ? body : body === undefined ? undefined : JSON.stringify(body),
 		},
 		testEnv,
+		context,
 	);
+	// Notifications go out after the answer.
+	await waitOnExecutionContext(context);
+	return response;
+}
 
 /** Someone who is already signed in. */
 export async function person(name: string) {

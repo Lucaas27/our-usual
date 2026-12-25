@@ -1,8 +1,11 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { hashOf } from "./keys.ts";
 import { inList } from "./list-entries.ts";
 import { mayOpen } from "./lists.ts";
-import { shownVisits } from "./public-lists.ts";
+import { problemOf, tell, wants } from "./notices.ts";
+import { isHeard, shownVisits } from "./public-lists.ts";
+import { areApart } from "./safety.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
@@ -53,6 +56,9 @@ listTalk.put(`${entryPath}/comments/:comment`, bodyLimit({ maxSize: 8 * 1024 }),
 		.bind(...bound, comment, words)
 		.run();
 	if (meta.changes) {
+		c.executionCtx.waitUntil(
+			tellAboutComment(c.env, { list, person, entry, comment }, c.get("personId")),
+		);
 		return c.body(null, 204);
 	}
 	// The first try may have arrived without the phone hearing back.
@@ -92,13 +98,30 @@ listTalk.put(`${entryPath}/reactions/:reaction`, async (c) => {
 		return c.json({ error: "invalid_reaction" }, 400);
 	}
 	const bound = [c.get("personId"), list, person, entry];
-	const [found] = await c.env.DB.batch([
+	const [found, added] = await c.env.DB.batch([
 		c.env.DB.prepare(entryToTalkAbout).bind(...bound),
 		c.env.DB.prepare(
 			`INSERT INTO list_reactions (list_id, person_id, entry_id, author_id, public, reaction)
 			SELECT found.*, ?5 FROM (${entryToTalkAbout}) AS found WHERE true ON CONFLICT DO NOTHING`,
 		).bind(...bound, reaction),
 	]);
+	const me = c.get("personId");
+	if (added?.meta.changes && person !== me) {
+		// Whoever's visit it is always sees reactions to it, unless one of them blocked the other, and
+		// then this person couldn't have reacted.
+		c.executionCtx.waitUntil(
+			tell(c.env, {
+				kind: "reactions",
+				list,
+				from: me,
+				to: person,
+				did: "reacted to your visit",
+				// One person's reactions to one visit are one piece of news.
+				replaces: (await hashOf(`${list} ${person} ${entry} ${me}`)).slice(0, 64),
+				opens: { person, entry },
+			}),
+		);
+	}
 	return found?.results.length ? c.body(null, 204) : c.json({ error: "no_entry" }, 404);
 });
 
@@ -129,6 +152,58 @@ listTalk.put("/lists/:list/seen", bodyLimit({ maxSize: 1024 }), async (c) => {
 		.run();
 	return meta.changes ? c.body(null, 204) : c.json({ error: "no_list" }, 404);
 });
+
+/** The most people who hear about one comment, besides whoever's visit it is. */
+const mostTold = 20;
+
+/**
+ * Whether person ?1 can see comment ?5, by ?6, on the visit ?4 of ?3 in list ?2. The column says
+ * whether they are in the list, because everyone else opens it from the public ones.
+ */
+const canHear = `SELECT 1 AS inside ${inList} AND entry.person_id = ?3 AND entry.entry_id = ?4
+		AND ${isIn} AND NOT ${areApart("?1", "?6")}
+	UNION ALL SELECT 0 ${shownVisits} AND lists.id = ?2 AND entry.person_id = ?3 AND entry.entry_id = ?4
+		AND NOT ${isIn} AND EXISTS (SELECT 1 FROM list_comments AS talk WHERE talk.id = ?5 AND ${isHeard})`;
+
+type Comment = { list: string; person: string; entry: string; comment: string };
+
+/** Tells whoever's visit it is, and those who said something about it before. */
+async function tellAboutComment(
+	env: Cloudflare.Env,
+	{ list, person, entry, comment }: Comment,
+	from: string,
+) {
+	try {
+		const { results } = await env.DB.prepare(
+			`SELECT id FROM (SELECT ?2 AS id, 1 AS isTheirs, 0 AS latest
+				UNION ALL SELECT author_id, 0, max(created_at) FROM list_comments
+				WHERE list_id = ?1 AND person_id = ?2 AND entry_id = ?3 AND author_id <> ?2 GROUP BY author_id)
+			WHERE id <> ?4 AND ${wants("comments", "id")}
+			ORDER BY isTheirs DESC, latest DESC LIMIT ${mostTold + 1}`,
+		)
+			.bind(list, person, entry, from)
+			.all<{ id: string }>();
+		await Promise.all(
+			results.map(async ({ id }) => {
+				const heard = await env.DB.prepare(canHear)
+					.bind(id, list, person, entry, comment, from)
+					.first<{ inside: number }>();
+				if (heard) {
+					await tell(env, {
+						kind: "comments",
+						list,
+						from,
+						to: id,
+						did: id === person ? "commented on your visit" : "commented after you",
+						opens: { person, entry, isPublic: heard.inside === 0 },
+					});
+				}
+			}),
+		);
+	} catch (error) {
+		console.error(problemOf(error));
+	}
+}
 
 function wordsFrom(sent: unknown) {
 	const words = typeof sent === "object" && sent !== null && "words" in sent ? sent.words : "";

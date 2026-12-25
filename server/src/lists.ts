@@ -3,6 +3,7 @@ import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { notTooMuch, notTooOften } from "./not-too-often.ts";
 import { hashOf, newKey } from "./keys.ts";
+import { tell } from "./notices.ts";
 import { areApart } from "./safety.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
@@ -210,12 +211,23 @@ lists.put("/lists/:list/people/:person", async (c) => {
 	if (list.audience === "me") {
 		return c.json({ error: "list_private" }, 409);
 	}
-	await c.env.DB.prepare(
+	const { meta } = await c.env.DB.prepare(
 		`INSERT INTO list_people (list_id, person_id) SELECT id, ?2 FROM lists
 		WHERE id = ?1 AND ${hasRoom} ON CONFLICT DO NOTHING`,
 	)
 		.bind(id, other)
 		.run();
+	if (meta.changes) {
+		c.executionCtx.waitUntil(
+			tell(c.env, {
+				kind: "invitations",
+				list: id,
+				from: c.get("personId"),
+				to: other,
+				did: "invited you to this list",
+			}),
+		);
+	}
 	return (await isIn(c.env.DB, id, other)) ? c.body(null, 204) : isFull(c);
 });
 

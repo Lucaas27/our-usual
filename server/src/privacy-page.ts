@@ -55,7 +55,7 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 <body>
 <main>
 <h1>Privacy in TasteDiary</h1>
-<p class="date">Last changed on 24 December 2026</p>
+<p class="date">Last changed on 25 December 2026</p>
 
 <div class="short">
 <ul>
@@ -78,6 +78,7 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 <li><strong>Your profile.</strong> The name you choose, and a photo if you add one.</li>
 <li><strong>Your diary.</strong> Places, dates, scores, dishes, prices, notes, photos, who you were with, and places you want to try.</li>
 <li><strong>Your lists.</strong> Who is in them, invitations, comments and reactions.</li>
+<li><strong>Notifications.</strong> If you switch them on, a code from Apple that lets us reach your phone. We delete it when you switch them all off or sign out.</li>
 <li><strong>Safety.</strong> Who you’ve blocked, and what you report. A report keeps a copy of the words you reported.</li>
 </ul>
 <p>We use these to save your diary, show it on your phones, share what you choose to share, and keep people safe. We don’t use them for anything else. No computer makes decisions about you.</p>
@@ -105,7 +106,7 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 <ul>
 <li><strong>Cloudflare</strong> runs our server and stores accounts, diaries and photos, in western Europe. It also passes on the messages you send us. It works around the world, so some information may be handled outside the UK, under contract terms that UK law accepts for this. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a>.</li>
 <li><strong>OpenFreeMap</strong> sends the map to your phone. It can see your internet address and which area of the map you look at, but not who you are. See <a href="https://openfreemap.org/privacy/">OpenFreeMap’s privacy policy</a>.</li>
-<li><strong>Apple and Google</strong> handle signing in, if you use them, under their own privacy policies. Apple also runs the inbox that receives them.</li>
+<li><strong>Apple and Google</strong> handle signing in, if you use them, under their own privacy policies. Apple also runs the inbox that receives your messages to us, and delivers notifications if you switch them on. Those name a person and a list, not what was said.</li>
 </ul>
 <p>We share your information with nobody else, unless the law requires it.</p>
 

@@ -87,6 +87,15 @@ Blocking, reporting and the softer words are in `server/src/safety.ts` and `serv
 3. The server deletes their photos, then their row in `people`. Everything else about them goes with that row.
 4. The phone deletes its diary. Any other phone is signed out, and keeps what it has.
 
+## Notifications
+
+The phone sends Apple's address for it, and which kinds it wants, to `/me/device` (`server/src/notices.ts`). The address belongs to the phone's sign-in, so signing out removes it. After an invitation, comment or reaction is saved, the server hands Apple a short notice for each phone that wants it. It names the person and the list, never what was said.
+
+- Someone hears about a comment on their own visit, or on one they commented on before. The rules in "Lists" decide whether they may see it, and only then are they told.
+- Sending happens after the answer to the phone, and a problem there never undoes what was saved. Nothing is tried again.
+- When Apple says that a phone is gone, its address is deleted.
+- The test server uses Apple's test service, which reaches only development builds. The live one reaches only TestFlight and App Store builds.
+
 ## Writing to us
 
 The form in Settings sends to `/contact` (`server/src/contact.ts`), which emails it to us and keeps nothing. New reports send an email too, without what was said. `server/src/mail.ts` sends both, through Cloudflare. It is free, because it only writes to our own inbox, which was confirmed by hand. Writing to anyone else needs Cloudflare's paid plan. Emails from the test server come from "TasteDiary test".
@@ -99,7 +108,7 @@ The form in Settings sends to `/contact` (`server/src/contact.ts`), which emails
 |---|---|
 | `APPLE_PRIVATE_KEY` | The Sign in with Apple key, used only in `server/src/apple.ts` |
 | `CONTACT_INBOX` | The inbox for messages and reports. It is somebody's own address, so it is never in the code. |
-| `APNS_PRIVATE_KEY` | The key for sending notifications. Nothing uses it yet. |
+| `APNS_PRIVATE_KEY` | The key for sending notifications, used only in `server/src/apns.ts` |
 
 Set each by hand on both `tastediary-staging` and `tastediary` with `npx cf workers secrets bulk-edit --worker NAME --file FILE`, and delete the file afterwards.
 
@@ -135,4 +144,5 @@ They are far above what anyone does by hand, and stop one person from filling th
 | Comments on a visit in a list | 200, of which the last 50 are for people in the list, and 20 from anyone else |
 | Lists of one person in a search around a town | 3, those with the most places |
 | Reports | 50 a day for each person |
+| Notifications to one person about another | 5 a minute of each kind |
 | Messages from Contact us | 3 a minute from one internet address, and 20 in all |
