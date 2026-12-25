@@ -3,7 +3,7 @@ import * as SecureStore from "expo-secure-store";
 import { useSyncExternalStore } from "react";
 import { deletePhoto, preparePhoto } from "./photos";
 import { serverAddress } from "./server";
-import { askAppleToLeave, askFor, type Provider } from "./sign-in";
+import { askFor, type Provider } from "./sign-in";
 import { noticeTooOld, saysVersion } from "./version";
 
 export type Profile = {
@@ -76,8 +76,8 @@ export function useProfile() {
 export async function signIn(provider: Provider) {
   const proof = await askFor(provider, await newCode());
   if (!proof) return undefined;
-  const { name, ...sent } = proof;
-  const next = (await call("POST", "/sign-in", sent)) as Account;
+  const { name, token } = proof;
+  const next = (await call("POST", "/sign-in", { provider, token })) as Account;
   await keep(next);
   await fetchPhoto();
   return { isNew: next.profile.name === null, name };
@@ -110,12 +110,35 @@ export async function signOut() {
 
 /** Deletes the account on the server. Says whether it did: someone can still change their mind. */
 export async function deleteAccount() {
-  const isWithApple = account?.profile.signIns.includes("apple");
-  const answer = isWithApple ? await askAppleToLeave() : {};
-  if (!answer) return false;
-  await call("POST", "/me/delete", answer);
+  const provider = confirmsWith(account?.profile);
+  const code = await newCode();
+  let proof;
+  try {
+    proof = await askFor(provider, code);
+  } catch (error) {
+    console.error(error);
+    throw new AccountProblem(
+      `${provider === "apple" ? "Apple" : "Google"} couldn’t confirm it’s you. Please try again. If it keeps happening, write to us from Contact us in Settings.`,
+    );
+  }
+  if (!proof) return false;
+  const { token, appleCode } = proof;
+  await call("POST", "/me/delete", { provider, token, appleCode });
   return true;
 }
+
+/** Who confirms that it's really them. Apple also needs asking to take the app off an account. */
+export const confirmsWith = (profile?: Profile): Provider =>
+  profile?.signIns.includes("apple") ? "apple" : "google";
+
+/** How many other phones are signed in to this account. */
+export async function countOtherPhones() {
+  const { others } = (await call("GET", "/me/phones")) as { others: number };
+  return others;
+}
+
+/** Each of them keeps the diary that is on it, as when the server signs this one out. */
+export const signOutOtherPhones = () => call("POST", "/sign-out/others");
 
 /** Leaves nothing of the account on this phone. Nobody is signed in from the moment it's called. */
 export async function forgetAccount() {
@@ -189,6 +212,8 @@ const words: Record<string, string> = {
   too_old: "This version is too old. Update TasteDiary, then try again.",
   already_has_one: "Your account already has one of those connected.",
   not_verified: "That sign-in couldn’t be checked. Please try again.",
+  not_yours:
+    "That isn’t the one this account uses to sign in. Choose the same one, then try again.",
   too_many_tries: "That was a lot of tries. Wait a minute, then try again.",
   too_large: "That photo is too large. Try another.",
   not_a_photo: "That photo couldn’t be read. Try another.",
@@ -240,6 +265,8 @@ export async function send(method: string, path: string, body?: object) {
       signal: stop.signal,
       headers: {
         ...saysVersion(),
+        // From then on, the server insists on it before it deletes the account.
+        "Can-Prove": "yes",
         ...(account && { Authorization: `Bearer ${account.key}` }),
         ...(body && { "Content-Type": bytes ? "image/jpeg" : "application/json" }),
       },

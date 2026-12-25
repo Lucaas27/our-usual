@@ -229,14 +229,47 @@ async function openDeleting() {
   expect(screen.getByText(/erases your 1 visit and 0 photos/)).toBeOnTheScreen();
 }
 
+it("says how many other phones are signed in, and signs them out after a yes", async () => {
+  let others = 2;
+  answers["GET /me/phones"] = () => Response.json({ others });
+  answers["POST /sign-out/others"] = () => {
+    others = 0;
+    return new Response(null, { status: 204 });
+  };
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+  await signInWithApple();
+  await openSettings();
+  await act(async () => saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 8 }));
+  expect(await screen.findByText("2")).toBeOnTheScreen();
+  await press(/Sign out other phones/);
+  expect(alert.mock.lastCall?.[1]).toMatch(/^2 other phones are signed in\./);
+  expect(asked.some(({ path }) => path === "/sign-out/others")).toBe(false);
+  await act(async () => alert.mock.lastCall?.[2]?.[1]?.onPress?.());
+  expect(await screen.findByText("Only this one")).toBeOnTheScreen();
+  expect(asked.find(({ path }) => path === "/sign-out/others")?.key).toBe("Bearer secret-key");
+  // This phone stays as it was.
+  expect(readAccount()).toBeDefined();
+  expect(db.getAllSync("SELECT id FROM visits")).toHaveLength(1);
+});
+
+it("leaves out the other phones when the server can't say", async () => {
+  await signInWithApple();
+  await openSettings();
+  await waitFor(() => expect(asked.some(({ path }) => path === "/me/phones")).toBe(true));
+  expect(screen.queryByText(/other phones/)).toBeNull();
+  expect(screen.queryByText("Phones signed in")).toBeNull();
+});
+
 it("deletes the account and the diary once Apple has confirmed it", async () => {
   await openDeleting();
   answers["POST /me/delete"] = () => new Response(null, { status: 204 });
-  jest.mocked(Apple.signInAsync).mockResolvedValue({ authorizationCode: "fresh" } as never);
+  jest
+    .mocked(Apple.signInAsync)
+    .mockResolvedValue({ identityToken: "again", authorizationCode: "fresh" } as never);
   await press("Delete everything");
   await waitFor(() => expect(readAccount()).toBeUndefined());
   expect(asked.find(({ path }) => path === "/me/delete")).toMatchObject({
-    body: { appleCode: "fresh" },
+    body: { provider: "apple", token: "again", appleCode: "fresh" },
     key: "Bearer secret-key",
   });
   for (const table of ["visits", "places", "unsent", "account_here"]) {
@@ -264,13 +297,39 @@ it("deletes nothing when someone changes their mind, or there's no signal", asyn
   expect(db.getAllSync("SELECT note FROM visits")).toEqual([{ note: "Mine" }]);
 });
 
-it("still deletes the account when Apple itself has a problem", async () => {
+it("deletes nothing until someone has proved who they are, and says where to turn", async () => {
   jest.spyOn(console, "error").mockImplementation(() => undefined);
   await openDeleting();
-  answers["POST /me/delete"] = () => new Response(null, { status: 204 });
   jest.mocked(Apple.signInAsync).mockRejectedValueOnce(new Error("Apple is down"));
   await press("Delete everything");
+  expect(await screen.findByText(/^Apple couldn’t confirm it’s you.*Contact us/)).toBeOnTheScreen();
+  expect(asked.some(({ path }) => path === "/me/delete")).toBe(false);
+
+  answers["POST /me/delete"] = () => Response.json({ error: "not_yours" }, { status: 403 });
+  await press("Delete everything");
+  expect(await screen.findByText(/isn’t the one this account uses/)).toBeOnTheScreen();
+  expect(readAccount()).toBeDefined();
+  expect(db.getAllSync("SELECT note FROM visits")).toEqual([{ note: "Mine" }]);
+});
+
+it("asks Google to confirm for an account that opens with Google", async () => {
+  profile.signIns = ["google"];
+  jest.mocked(AuthRequest).mockImplementation(
+    () =>
+      ({
+        promptAsync: async () => ({ type: "success", params: { code: "google-code" } }),
+      }) as never,
+  );
+  jest.mocked(exchangeCodeAsync).mockResolvedValue({ idToken: "google-token" } as never);
+  await openDeleting();
+  expect(screen.getByText(/Google will ask you to confirm\./)).toBeOnTheScreen();
+  answers["POST /me/delete"] = () => new Response(null, { status: 204 });
+  await press("Delete everything");
   await waitFor(() => expect(readAccount()).toBeUndefined());
+  expect(asked.find(({ path }) => path === "/me/delete")?.body).toEqual({
+    provider: "google",
+    token: "google-token",
+  });
 });
 
 it("signs the phone out when the server no longer knows its key", async () => {
