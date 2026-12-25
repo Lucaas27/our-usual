@@ -273,7 +273,8 @@ it("slows down one person who changes too much, but not their reading or anyone 
 	const [alex, sam] = [await person("Alex"), await person("Sam")];
 	const list = await alex.make();
 	const path = `/lists/${list}/people/${alex.id}/entries/none/reactions/yum`;
-	const answers = await Promise.all(Array.from({ length: 70 }, () => alex.status("PUT", path)));
+	// More than two minutes' worth, in case a new minute begins halfway and the count starts again.
+	const answers = await Promise.all(Array.from({ length: 125 }, () => alex.status("PUT", path)));
 	expect(answers).toContain(404);
 	expect(answers).toContain(429);
 	expect((await alex.read()).lists).toHaveLength(1);

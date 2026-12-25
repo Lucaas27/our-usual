@@ -57,10 +57,12 @@ it("ignores a version that isn't one", async () => {
 
 it("lets one address write only a few times a minute", async () => {
 	const statuses: Array<number> = [];
-	for (let n = 0; n < 4; n += 1) {
+	// The count starts again with each minute. Seven in a row go over it even if one begins halfway.
+	for (let n = 0; n < 7; n += 1) {
 		statuses.push((await write(good, "busy")).status);
 	}
-	expect(statuses).toEqual([204, 204, 204, 429]);
+	expect(statuses.slice(0, 3)).toEqual([204, 204, 204]);
+	expect(statuses).toContain(429);
 });
 
 it("says when it wasn't sent, and logs nothing about whoever wrote", async () => {
