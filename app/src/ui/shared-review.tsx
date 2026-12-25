@@ -101,7 +101,7 @@ export function SharedReview({
   const takeOut = () =>
     Alert.alert(
       "Take this out of the list?",
-      `It stays in ${name}’s diary, but nobody will see it here. Its comments go too.`,
+      `It stays in ${name}’s diary, but nobody will see it here again. Its comments go too. This can’t be undone.`,
       [
         { text: "Keep it", style: "cancel" },
         {

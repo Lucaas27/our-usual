@@ -9,6 +9,8 @@ export type List = {
 	name: string;
 	audience: string;
 	ownerId: string;
+	/** Links that nobody has used, for its owner only. */
+	links: number;
 	/** What others added since this person last looked. */
 	news: number;
 	people: Array<{ id: string; name: string | null; photo: string | null; joined: boolean }>;
