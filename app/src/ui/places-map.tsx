@@ -17,6 +17,7 @@ import type { Position } from "../squares";
 import type { UkPlace } from "../uk-places";
 import { BaseMap } from "./base-map";
 import { KindMark } from "./kind-mark";
+import { moveTime } from "./motion";
 import { Photo } from "./photo";
 import { ScoreCup } from "./score-cup";
 import { Text } from "./text";
@@ -59,8 +60,8 @@ const centreOf = ({ longitude, latitude }: Position): [number, number] => [longi
 export function showAll(camera: CameraRef | null, places: Pinned[], padding: Padding) {
   const view = viewOf(places, padding);
   if (!view) return;
-  if (view.bounds) camera?.fitBounds(view.bounds, { padding: view.padding, duration: 600 });
-  else camera?.easeTo({ center: view.center, zoom: view.zoom, duration: 600 });
+  if (view.bounds) camera?.fitBounds(view.bounds, { padding: view.padding, duration: moveTime() });
+  else camera?.easeTo({ center: view.center, zoom: view.zoom, duration: moveTime() });
 }
 
 const icons = {
@@ -214,9 +215,11 @@ export function PlacesMap({
               accessibilityRole="button"
               accessibilityState={{ selected: isChosen(place) }}
               accessibilityLabel={`${place.name}, ${been ? `${place.score} out of 10` : "want to try"}`}
-              style={styles.pin}
+              style={styles.touch}
             >
-              <Pin place={place} isChosen={isChosen(place)} />
+              <View style={styles.pin}>
+                <Pin place={place} isChosen={isChosen(place)} />
+              </View>
             </View>
           </Marker>
         );
@@ -275,6 +278,8 @@ function Pin({ place, isChosen }: { place: Pinned; isChosen: boolean }) {
 }
 
 const styles = StyleSheet.create({
+  // A pin is smaller than a finger needs.
+  touch: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   pin: { borderRadius: 35, boxShadow: "0 3px 12px rgba(8, 11, 20, 0.4)" },
   found: {
     width: 44,

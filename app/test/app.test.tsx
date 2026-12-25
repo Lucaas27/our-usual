@@ -117,6 +117,20 @@ it("scores by sliding along the numbers, whole ones first and then tenths", asyn
   ]);
 });
 
+it("scores with a tap beside the numbers, by the nearest one", async () => {
+  saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6 });
+  const [{ id }] = db.getAllSync("SELECT id FROM places") as [{ id: string }];
+  await open(`/log?placeId=${id}`);
+  const { width } = Dimensions.get("window");
+  const tapAt = (pageX: number) =>
+    fireEvent.press(screen.getByTestId("score-row"), { nativeEvent: { pageX } });
+  await tapAt(2);
+  expect(screen.getByRole("button", { name: "1" })).toBeSelected();
+  // The whole number is 1, so the same row now stands for its tenths.
+  await tapAt(width - 2);
+  expect(screen.getByRole("button", { name: "1.9" })).toBeSelected();
+});
+
 it("saves nothing while there is no score", async () => {
   saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6 });
   const [{ id }] = db.getAllSync("SELECT id FROM places") as [{ id: string }];

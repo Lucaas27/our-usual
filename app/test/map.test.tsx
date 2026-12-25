@@ -1,7 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import * as Location from "expo-location";
 import { renderRouter } from "expo-router/testing-library";
-import { AppState, Linking } from "react-native";
+import { AccessibilityInfo, AppState, Linking } from "react-native";
 import { db } from "../src/db";
 import { type PlaceRow, squareAt } from "../src/squares";
 import { type PlaceInfo, reloadPlaces, saveVisit, saveWant } from "../src/places";
@@ -160,6 +160,30 @@ it("opens on where you are when location is allowed, and goes back there when yo
   );
   await fireEvent.press(button);
   expect(easeTo).toHaveBeenCalledTimes(2);
+});
+
+it("moves at once for someone with Reduce Motion on", async () => {
+  allowLocation();
+  await openMap();
+  const reduce = (isOn: boolean) =>
+    act(() => {
+      for (const [name, listener] of jest.mocked(AccessibilityInfo.addEventListener).mock.calls) {
+        if (name === "reduceMotionChanged") (listener as (isOn: boolean) => void)(isOn);
+      }
+    });
+  await fireEvent.press(await screen.findByRole("button", { name: "Go to my location" }));
+  expect(easeTo).toHaveBeenLastCalledWith(expect.objectContaining({ duration: 600 }));
+  await reduce(true);
+  await fireEvent.press(screen.getByRole("button", { name: "Go to my location" }));
+  expect(easeTo).toHaveBeenLastCalledWith(expect.objectContaining({ duration: 0 }));
+  await reduce(false);
+});
+
+it("gives a pin a touch area of 44 points", async () => {
+  saveVisit({ place: place("Good"), score: 9 });
+  saveVisit({ place: place("Fine", -2.25), score: 6 });
+  await openMap();
+  expect(pin("Fine, 6 out of 10")).toHaveStyle({ minWidth: 44, minHeight: 44 });
 });
 
 it("stays put as it opens once you've moved the map or tapped a pin", async () => {

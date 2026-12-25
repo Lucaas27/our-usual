@@ -16,6 +16,7 @@ import { KindFilter } from "./kind-filter";
 import { KindMark } from "./kind-mark";
 import { MapSearch } from "./map-search";
 import { MapSummary } from "./map-summary";
+import { moveTime } from "./motion";
 import { hasPosition, isWithin, type Pinned, PlacesMap, showAll } from "./places-map";
 import { RimWithSeat, SideFact, StatusBarOverPicture } from "./rim";
 import { ScoreCup } from "./score-cup";
@@ -64,7 +65,7 @@ export function DiaryMap() {
     setIsInUse(true);
     const isNear = bounds && isWithin({ position: { longitude, latitude } }, bounds);
     // Sliding across the country would only load maps that nobody looks at.
-    const duration = isNear ? 600 : 0;
+    const duration = isNear ? moveTime() : 0;
     camera.current?.easeTo({ center: [longitude, latitude], zoom, duration });
   };
   const middle = bounds

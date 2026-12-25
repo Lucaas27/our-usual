@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from "react";
-import { Pressable, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector, type NativeGesture, usePanGesture } from "react-native-gesture-handler";
 import { useTheme } from "../theme";
 import { Rim, saucer } from "./rim";
@@ -48,8 +48,7 @@ export function ScoreHero({
     if (whole === undefined && value < 10) setWhole(value);
   };
 
-  const nearest = ({ absoluteX }: { absoluteX: number }) =>
-    values[Math.min(9, Math.max(0, Math.round((absoluteX - margin) / step)))]!;
+  const nearest = (x: number) => values[Math.min(9, Math.max(0, Math.round((x - margin) / step)))]!;
   // The numbers follow a curve, so a slide along them also goes up and down. Whichever comes first
   // decides: 6 points across is a score, and 12 up or down scrolls the form.
   const slide = usePanGesture({
@@ -59,8 +58,8 @@ export function ScoreHero({
     failOffsetY: [-12, 12],
     maxPointers: 1,
     block: scroll,
-    onUpdate: (event) => onScore(nearest(event)),
-    onDeactivate: (event) => choose(nearest(event)),
+    onUpdate: ({ absoluteX }) => onScore(nearest(absoluteX)),
+    onDeactivate: ({ absoluteX }) => choose(nearest(absoluteX)),
   });
 
   return (
@@ -70,6 +69,13 @@ export function ScoreHero({
       </Rim>
       <GestureDetector gesture={slide}>
         <View style={{ position: "absolute", top: height, left: 0, right: 0, bottom: 0 }}>
+          {/* Ten numbers can't each be as wide as a finger, so a tap beside them picks the nearest. */}
+          <Pressable
+            testID="score-row"
+            accessible={false}
+            onPress={({ nativeEvent }) => choose(nearest(nativeEvent.pageX))}
+            style={StyleSheet.absoluteFill}
+          />
           {values.map((value, index) => {
             if (index === chosen) return null;
             // Next to the cup, the others make room for it.

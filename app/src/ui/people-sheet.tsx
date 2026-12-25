@@ -52,7 +52,7 @@ export function PeopleSheet({
         placeholderTextColor={colours.muted}
         selectionColor={colours.accent}
         keyboardAppearance={isDark ? "dark" : "light"}
-        maxFontSizeMultiplier={1.6}
+        maxFontSizeMultiplier={2}
         value={text}
         onChangeText={setText}
         // Quick typing can reach here before the last letter reaches `text`.
