@@ -13,9 +13,11 @@ import {
   type Member,
   newListId,
   peopleYouKnow,
+  refreshLists,
   saveList,
   type SharedList,
   showMine,
+  stopLinks,
   takeOut,
   useLists,
 } from "../../lists";
@@ -71,7 +73,8 @@ function ShareList({ id }: { id: string }) {
       <Text accessibilityLiveRegion="polite" colour={colours.muted} style={styles.words}>
         {asking
           ? "Getting this list…"
-          : (problem ?? "This list isn’t there any more, or you’re no longer in it.")}
+          : (problem ??
+            "You can’t open this list. It was deleted or made private, or you’re no longer in it.")}
       </Text>
       {!asking && problem ? <TextButton label="Try again" onPress={refresh} /> : null}
     </Page>
@@ -195,10 +198,17 @@ function OwnList({ list: given, onLeaving }: { list?: SharedList } & Leaving) {
   const askToSave = () =>
     goesPublic
       ? askToGoPublic(save)
-      : list && list.audience !== "me" && audience === "me" && others.length > 0
+      : list && list.audience !== "me" && audience === "me" && (others.length > 0 || list.links)
         ? confirm(
             "Keep this list to yourself?",
-            "Nobody else can open it from now on, and invitations stop working. Everyone stays in the list, so they can open it again if you change this back. To take someone out for good, remove them instead.",
+            [
+              "Nobody else can open it from now on.",
+              others.length > 0 &&
+                "You’ll see only what you put in it. Everyone stays in the list, and what they put in it comes back if you share it again. To take someone out for good, remove them instead.",
+              "Any unused links stop working for good.",
+            ]
+              .filter(Boolean)
+              .join(" "),
             "Only me",
             save,
           )
@@ -270,6 +280,7 @@ function OwnList({ list: given, onLeaving }: { list?: SharedList } & Leaving) {
         <People
           listId={id}
           others={others}
+          links={list?.links ?? 0}
           isOpen={list !== undefined && list.audience !== "me"}
           busy={busy}
           run={run}
@@ -289,6 +300,7 @@ function OwnList({ list: given, onLeaving }: { list?: SharedList } & Leaving) {
 function People({
   listId,
   others,
+  links,
   isOpen,
   busy,
   run,
@@ -296,6 +308,8 @@ function People({
 }: {
   listId: string;
   others: Member[];
+  /** How many nobody has used. */
+  links: number;
   /** False until the list is saved as one that others can open. */
   isOpen: boolean;
   busy: boolean;
@@ -311,8 +325,8 @@ function People({
     confirm(
       joined ? `Remove ${name}?` : `Take back the invitation to ${name}?`,
       joined
-        ? `They can’t open this list any more. Their visits and comments leave it, along with what others said about those visits. The visits stay in their diary.`
-        : "They can’t join unless you ask them again.",
+        ? "They can’t open this list any more. Their visits and comments leave it, along with what others said about those visits. The visits stay in their diary. Any unused links to this list stop working too."
+        : "They can’t join unless you ask them again. Any unused links to this list stop working too.",
       joined ? "Remove" : "Take back",
       () => run(() => takeOut(listId, id)),
     );
@@ -320,7 +334,16 @@ function People({
     invite(async (listName) => {
       const link = await makeLink(listId);
       await Share.share({ message: `Join my list “${listName}” in TasteDiary: ${link}` });
+      // For the number of unused links. The link is sent by now, so nothing may look as if it wasn't.
+      await refreshLists().catch(() => undefined);
     });
+  const askToStopLinks = () =>
+    confirm(
+      "Stop unused links?",
+      "Nobody can join with them any more. Everyone who is in the list stays in it, and you can make new links.",
+      "Stop links",
+      () => run(() => stopLinks(listId)),
+    );
 
   return (
     <>
@@ -374,6 +397,14 @@ function People({
             </Text>
           </View>
         )}
+        {links > 0 ? (
+          <View>
+            <Text size={15} colour={colours.muted} style={{ lineHeight: 22 }}>
+              {countOf(links, "link hasn’t", "links haven’t")} been used yet.
+            </Text>
+            <Danger label="Stop unused links" busy={busy} onPress={askToStopLinks} />
+          </View>
+        ) : null}
       </View>
       {known.length > 0 && !isFull ? (
         <View style={{ gap: 14 }}>

@@ -87,6 +87,22 @@ it("sends only the kinds a phone wants, and none after signing out", async () =>
 	expect(sent).toHaveLength(1);
 });
 
+it("sends nothing from a list that someone can't open while it is private", async () => {
+	const [alex, sam] = [await person("Alex"), await withPhone("Sam")];
+	const list = await alex.make();
+	await join(sam, await alex.link(list));
+	const visit = await visitIn(list, sam);
+	const change = (audience: string) =>
+		alex.status("PUT", `/lists/${list}`, { name: "Us", audience });
+	await change("me");
+	await alex.status("PUT", `${visit}/reactions/yum`);
+	await say(alex, visit);
+	expect(sent).toEqual([]);
+	await change("people");
+	expect(await alex.status("PUT", `${visit}/reactions/yum`)).toBe(204);
+	expect(heard()).toEqual([[sam.token, "Alex reacted to your visit"]]);
+});
+
 it("tells someone once that they were invited", async () => {
 	const [alex, sam] = [await person("Alex"), await withPhone("Sam")];
 	await join(sam, await alex.link(await alex.make()));

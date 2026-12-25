@@ -28,6 +28,8 @@ export type SharedList = {
   ownerId: string;
   /** How much the others added since this person last looked. */
   news: number;
+  /** Links to a list of their own that nobody has used. Missing from an answer kept by an older app. */
+  links?: number;
   people: Member[];
   /**
    * In a public list that is someone else's: whether everyone may see what this person put in it.
@@ -129,6 +131,14 @@ export async function refreshLists() {
   for (const { id } of readLists().lists) {
     if (!answer.lists.some((list) => list.id === id)) forget(contentPath(id));
   }
+  // The server no longer gives its owner what the others put in one that is now "Only me".
+  for (const { id, audience, ownerId } of answer.lists) {
+    const content = audience === "me" ? readListContent(id) : undefined;
+    const entries = content?.entries.filter(({ personId }) => personId === ownerId);
+    if (content && entries && entries.length < content.entries.length) {
+      keep(contentPath(id), { ...content, entries } satisfies ListContent);
+    }
+  }
   keep("/lists", answer);
 }
 
@@ -182,6 +192,12 @@ export async function makeLink(listId: string) {
   const { code } = (await ask("POST", `/lists/${listId}/links`)) as { code: string };
   // After a #, so that apps that fetch a link to show a preview never send us the code.
   return `${serverAddress}/join#${code}`;
+}
+
+/** Stops every link to the list that nobody has used. */
+export async function stopLinks(listId: string) {
+  await ask("DELETE", `/lists/${listId}/links`);
+  await refreshLists();
 }
 
 /** People from the other lists this person can open, who can be asked without a link. */

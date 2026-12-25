@@ -32,6 +32,12 @@ export const mayOpen = `(lists.owner_id = ?1 OR (lists.audience <> 'me' AND EXIS
 	SELECT 1 FROM list_people AS me
 	WHERE me.list_id = lists.id AND me.person_id = ?1 AND me.joined_at IS NOT NULL)))`;
 
+/**
+ * Whether what the person in `who` put in the list in `lists` waits until it is shared again. While
+ * a list is "Only me", nobody sees anything of anyone else's in it, and that includes its owner.
+ */
+export const isPaused = (who: string) => `(lists.audience = 'me' AND ${who} <> lists.owner_id)`;
+
 /** Whether the list in `lists` has room. Those who were asked count too. */
 const hasRoom = `(SELECT count(*) FROM list_people WHERE list_id = lists.id) < ${mostPeople}`;
 
@@ -50,7 +56,7 @@ const newIn = (
 	more = "",
 ) => `(SELECT count(*) FROM ${table} AS added
 	WHERE added.list_id = lists.id AND added.${who} <> ?1 AND NOT ${areApart("?1", `added.${who}`)} ${more}
-		AND added.${at} > coalesce(me.seen_at, me.joined_at))`;
+		AND NOT ${isPaused("added.person_id")} AND added.${at} > coalesce(me.seen_at, me.joined_at))`;
 
 /**
  * How much others have added to the list in `lists` since person ?1 last looked. Each kind is counted
@@ -60,6 +66,10 @@ const news = `coalesce((SELECT ${newIn("list_entries", "person_id", "added_at", 
 		+ ${newIn("list_comments", "author_id", "created_at")}
 		+ ${newIn("list_reactions", "author_id", "created_at")}
 	FROM list_people AS me WHERE me.list_id = lists.id AND me.person_id = ?1), 0)`;
+
+/** How many links to the list in `lists` nobody has used. Only its owner, person ?1, hears of them. */
+const unusedLinks = `iif(owner_id = ?1, (SELECT count(*) FROM list_links
+	WHERE list_id = lists.id AND expires_at > unixepoch()), 0)`;
 
 export const lists = new Hono<SignedIn>();
 lists.use(noStore);
@@ -71,7 +81,7 @@ lists.get("/lists", async (c) => {
 	const personId = c.get("personId");
 	const [open, people, asked] = await c.env.DB.batch<Record<string, string | number | null>>([
 		c.env.DB.prepare(
-			`SELECT id, name, audience, owner_id, ${news} AS news, (SELECT shown FROM list_people
+			`SELECT id, name, audience, owner_id, ${unusedLinks} AS links, ${news} AS news, (SELECT shown FROM list_people
 				WHERE list_id = lists.id AND person_id = ?1) AS shown FROM lists
 			WHERE lists.id IN ${mine} AND ${mayOpen}
 			ORDER BY owner_id <> ?1, created_at, id`,
@@ -99,16 +109,19 @@ lists.get("/lists", async (c) => {
 		})),
 	);
 	return c.json({
-		lists: (open?.results ?? []).map(({ id, name, audience, owner_id, news: added, shown }) => ({
-			id,
-			name,
-			audience,
-			ownerId: owner_id,
-			news: added,
-			// Whether this person lets everyone see their visits here. Null until they answer.
-			shown: shown === null ? null : shown === 1,
-			people: inLists.filter(({ listId }) => listId === id).map(({ listId: _, ...who }) => who),
-		})),
+		lists: (open?.results ?? []).map(
+			({ id, name, audience, owner_id, links, news: added, shown }) => ({
+				id,
+				name,
+				audience,
+				ownerId: owner_id,
+				links,
+				news: added,
+				// Whether this person lets everyone see their visits here. Null until they answer.
+				shown: shown === null ? null : shown === 1,
+				people: inLists.filter(({ listId }) => listId === id).map(({ listId: _, ...who }) => who),
+			}),
+		),
 		invitations: (asked?.results ?? []).map(({ id, name, audience, owner }) => ({
 			id,
 			name,
@@ -146,6 +159,11 @@ lists.put("/lists/:list", bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
 		c.env.DB.prepare(
 			`UPDATE list_people SET shown = NULL WHERE list_id = ?1 AND EXISTS (
 				SELECT 1 FROM lists WHERE id = ?1 AND owner_id = ?2 AND audience <> 'public')`,
+		).bind(id, personId),
+		// For good, so that sharing the list again doesn't bring an old link back to life.
+		c.env.DB.prepare(
+			`DELETE FROM list_links WHERE list_id = ?1 AND EXISTS (
+				SELECT 1 FROM lists WHERE id = ?1 AND owner_id = ?2 AND audience = 'me')`,
 		).bind(id, personId),
 	]);
 	if (saved?.meta.changes) {
@@ -198,6 +216,16 @@ lists.post("/lists/:list/links", async (c) => {
 		).bind(await hashOf(code), c.req.param("list"), linkLasts),
 	]);
 	return made?.meta.changes ? c.json({ code }) : c.json({ error: "too_many_links" }, 409);
+});
+
+/** The owner stops every link that nobody has used. */
+lists.delete("/lists/:list/links", async (c) => {
+	const id = c.req.param("list");
+	if (!(await ownList(c, id))) {
+		return noList(c);
+	}
+	await c.env.DB.prepare("DELETE FROM list_links WHERE list_id = ?").bind(id).run();
+	return c.body(null, 204);
 });
 
 /** Asks someone the owner already shares a list with. Nobody else can be found this way. */
@@ -270,13 +298,17 @@ lists.delete("/lists/:list/people/:person", async (c) => {
 	if (!isOwner && other !== personId) {
 		return noList(c);
 	}
-	const [left] = await c.env.DB.batch([
+	const [, left] = await c.env.DB.batch([
+		// Someone who was removed may still have an unused link, or know who does.
+		c.env.DB.prepare(
+			`DELETE FROM list_links WHERE list_id = ?1 AND ?3 AND EXISTS (
+				SELECT 1 FROM list_people WHERE list_id = ?1 AND person_id = ?2)`,
+		).bind(id, other, isOwner ? 1 : 0),
 		c.env.DB.prepare("DELETE FROM list_people WHERE list_id = ? AND person_id = ?").bind(id, other),
-		// So that joining again later doesn't share it all by surprise.
-		c.env.DB.prepare("DELETE FROM list_entries WHERE list_id = ? AND person_id = ?").bind(
-			id,
-			other,
-		),
+		// So that joining again later doesn't share it all by surprise. What was taken out stays out.
+		c.env.DB.prepare(
+			"DELETE FROM list_entries WHERE list_id = ? AND person_id = ? AND taken_out = 0",
+		).bind(id, other),
 		c.env.DB.prepare("DELETE FROM list_comments WHERE list_id = ? AND author_id = ?").bind(
 			id,
 			other,

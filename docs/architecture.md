@@ -69,19 +69,20 @@ The server keeps lists and who is in them. The app shows them to people with an 
 
 1. The owner makes a list, and chooses whether only they, the people in it, or anyone can open it.
 2. They send someone a link. It lets one person in, once, within 14 days. It opens without signing in to show who is asking, but joining needs an account.
+   - The owner can stop the links that nobody has used. Making the list "Only me", or removing someone, stops them too.
    - The link opens a plain web page, `server/src/join-page.ts`, which hands the code to the app's `/join` screen. The code comes after a `#`, so opening the page never sends it to the server.
 3. Someone who already shares a list can be asked into another without a link, and says yes or no.
 
 4. Each visit or place to try names the lists it is in, inside its own row. The app offers them as ticks in `app/src/ui/list-ticks.tsx`. When the server keeps a change, it files it in those lists, if the person is in them.
 5. The others get only the place, day, score, dishes, photos and whether the person would go back. `forOthers` in `server/src/list-entries.ts` names what is shared, so anything new stays private.
-6. When someone leaves, their visits leave the list with them. The owner can also take out a single visit.
+6. When someone leaves, their visits leave the list with them. The owner can also take out a single visit, and then it stays out for good.
 
 7. Comments and reactions belong to one visit in one list. They go when the visit leaves the list, or when whoever wrote them does.
 8. The server counts what others added since someone last looked. The phone sends back the time it got with the list, so nothing added in between is missed.
 
 9. The phone keeps the server's last answers in its `answers` table, so lists can be read without signal. `app/src/lists.ts` is the only file that asks. Another account on the same phone starts with none.
 
-`mayOpen` in `server/src/lists.ts` is the one rule for who can open a list.
+`mayOpen` in `server/src/lists.ts` is the one rule for who can open a list. Beside it, `isPaused` leaves out what the others put in a list while it is "Only me". `inList` in `server/src/list-entries.ts` uses both.
 
 Everyone else finds public lists by town, in `app/src/app/public/`. The towns come with the app, in `app/src/towns.json`. The server's part is `server/src/public-lists.ts`, where `isShown` is the one rule for what they see: the owner's visits, those of anyone who agreed, and what was said about them while the list was public. They can comment and react too, through the same addresses as the people in the list (`server/src/list-talk.ts`). The phone never keeps these lists, so one that is made private is gone at once.
 
@@ -130,6 +131,7 @@ Each is called `CLOUDFLARE_API_TOKEN`, and lives in its own environment on GitHu
 | `test` | Pull requests from this repository, not from copies of it | Change the test server, and run database steps |
 | `live` | `main` only | Change both servers, and run database steps |
 | `places` | `main` only | Read and write the `places` bucket |
+| `backups` | `main` only | Read and change the databases, and read and write the `tastediary-backups` bucket |
 
 Cloudflare can limit a key to one server or one bucket, but not to one database. See `docs/adr/2026-12-25-each-deploy-has-its-own-key.md`.
 
@@ -171,11 +173,18 @@ npx cf workers deployments create --worker tastediary --strategy percentage --ve
 
 The next merge deploys `main` again, so undo the bad change there too.
 
+## Backups
+
+`.github/workflows/backup.yml` copies the live database every night to the `tastediary-backups` bucket, after checking that the copy loads. For 28 days nothing in that bucket can be changed or deleted, not even by the key that writes it. After 29 it is deleted, because the privacy policy says 30. Only someone who can change the bucket's own rules could get round that.
+
+Photos have no second copy. Losing the whole Cloudflare account would lose the copies too. See [when things go wrong](runbook.md) for how to bring data back.
+
 ## When something fails
 
 | What | How Lucas hears of it |
 |---|---|
 | The live server, its database or its files don't answer | GitHub asks `/health` about every ten minutes, though it can run late, and opens an issue for Lucas. The issue closes itself when the server answers again. See `.github/workflows/live-server.yml`. |
+| The nightly copy of the database | GitHub opens an issue, which closes itself after the next good copy. |
 | The server answers, but with errors | Cloudflare counts the error lines our own code logs, and emails when there are 5 in 15 minutes. This is a monitor in Cloudflare's dashboard, under Observability, Alerts. |
 
 Neither keeps anything new about people. GitHub only sees whether `/health` answers. `/health` also says which version is running.
