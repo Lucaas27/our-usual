@@ -11,6 +11,8 @@ export default defineConfig(({ mode }) => {
 			name: isTest ? "tastediary-staging" : "tastediary",
 			compatibilityDate: "2026-12-17",
 			entrypoint,
+			// Only the newest version answers. Older ones are kept for going back, without an address.
+			previewUrls: false,
 			observability: {
 				enabled: true,
 				// A places address names the 3 km square someone is in, and we never store that. Request
