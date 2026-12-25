@@ -5,7 +5,9 @@ import { disconnectApple } from "./apple.ts";
 import { newSignInCode, readToken } from "./identity.ts";
 import type { Identity, Provider } from "./identity.ts";
 import { hashOf, newKey } from "./keys.ts";
+import { readRows } from "./list-entries.ts";
 import { notTooOften } from "./not-too-often.ts";
+import { whyPhotosWait } from "./safety.ts";
 import { isJpeg, noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
@@ -168,7 +170,11 @@ async function photoOf(db: D1Database, personId: string) {
 
 async function profileOf(db: D1Database, personId: string) {
 	const [people, signIns] = await db.batch<Record<string, string | null>>([
-		db.prepare("SELECT id, name, photo FROM people WHERE id = ?").bind(personId),
+		db
+			.prepare(
+				`SELECT id, name, photo, ${whyPhotosWait("people.id")} AS wait FROM people WHERE id = ?`,
+			)
+			.bind(personId),
 		db
 			.prepare("SELECT provider FROM sign_ins WHERE person_id = ? ORDER BY provider")
 			.bind(personId),
@@ -179,6 +185,8 @@ async function profileOf(db: D1Database, personId: string) {
 		name: person?.name ?? null,
 		// Changes with the photo, so a phone knows when to fetch it again.
 		photo: person?.photo ? await hashOf(person.photo) : null,
+		// Why it doesn't show in public lists yet.
+		photoWaits: person?.photo && person.wait ? readRows(person.wait) : null,
 		signIns: signIns?.results.map(({ provider }) => provider) ?? [],
 	};
 }

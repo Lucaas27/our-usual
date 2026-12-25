@@ -3,7 +3,7 @@ import { mostInList } from "./account-limits.ts";
 import { hashOf } from "./keys.ts";
 import { isPaused, mayOpen } from "./lists.ts";
 import { mild } from "./mild-words.ts";
-import { areApart, isKeptAway, isReported } from "./safety.ts";
+import { areApart, isKeptAway, isReported, isWaiting, whyPhotosWait } from "./safety.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
@@ -33,6 +33,7 @@ type Row = {
 	body: string;
 	comments: string;
 	reactions: string;
+	wait: string | null;
 	now: number;
 	audience: string;
 };
@@ -76,13 +77,17 @@ listEntries.get("/lists/:list/entries", async (c) => {
 		).bind(...bound),
 		c.env.DB.prepare(
 			`SELECT diary.person_id, diary.id, diary.kind, entry.added_at, diary.body,
+				iif(entry.person_id = ?1 AND lists.audience = 'public'
+					AND (lists.owner_id = ?1 OR author.shown = 1),
+					${whyPhotosWait("entry.person_id", "entry.entry_id")}, NULL) AS wait,
 				${saidAbout()} ${inList}
 				AND (entry.person_id, entry.entry_id) > (?3, ?4)
 			ORDER BY entry.person_id, entry.entry_id LIMIT ${page}`,
 		).bind(...bound, afterPerson, afterId),
 		// Their photos can be seen only for as long as the list is public.
 		c.env.DB.prepare(
-			`SELECT people.id, people.name, iif(lists.audience = 'public', people.photo, NULL) AS photo
+			`SELECT people.id, people.name, iif(lists.audience = 'public' AND NOT ${isWaiting("people.id")},
+				people.photo, NULL) AS photo
 			FROM lists JOIN people ON people.id IN (
 				SELECT author_id FROM ${allTalk} AS talk
 				WHERE talk.list_id = lists.id AND NOT ${isPaused("talk.person_id")})
@@ -98,12 +103,14 @@ listEntries.get("/lists/:list/entries", async (c) => {
 	const rows = entries?.results ?? [];
 	const isPublic = list?.results[0]?.audience === "public";
 	return c.json({
-		entries: rows.map(({ person_id, id, kind, added_at, body, ...talk }) => ({
+		entries: rows.map(({ person_id, id, kind, added_at, body, wait, ...talk }) => ({
 			personId: person_id,
 			id,
 			kind,
 			addedAt: added_at,
 			body: forOthers(body, isPublic),
+			// For its author only: why people outside the list don't see its photos yet.
+			photosWait: wait ? readRows(wait) : undefined,
 			comments: isPublic ? mildComments(talk.comments) : readRows(talk.comments),
 			reactions: readRows(talk.reactions),
 		})),

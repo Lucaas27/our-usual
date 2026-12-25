@@ -79,7 +79,7 @@ const commands: Record<string, Command> = {
 		says: ({ handled_at, name }) =>
 			handled_at === null
 				? {
-						will: `Closes every report of this, and changes nothing else of ${tidy(name)}’s.`,
+						will: `Closes every report of this, and changes nothing else of ${tidy(name)}’s. Photos that were hidden because of them show again.`,
 					}
 				: { cannot: "That report is closed already." },
 		steps: [handle],

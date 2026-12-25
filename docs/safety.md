@@ -22,4 +22,6 @@ It shows what each comment, shared note or name said when it was reported, and t
 
 Each also closes every other report of the same thing.
 
+Once two different people have reported a visit, its photos are hidden from everyone who isn't in the list. The same goes for someone's own photo once two people have reported them. They show again when the reports are closed. See [the decision](adr/2026-12-25-some-photos-wait.md).
+
 Never edit someone's diary, and read only what the report is about.

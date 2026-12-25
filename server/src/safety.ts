@@ -19,6 +19,28 @@ export const isKeptAway = `(${areApart("?1", "entry.person_id")} OR EXISTS (SELE
 export const isReported = `EXISTS (SELECT 1 FROM reports
 	WHERE reports.reporter_id = ?1 AND reports.comment_id = talk.id)`;
 
+/** How long a new account's photos stay out of public lists. */
+const newFor = 3 * 24 * 60 * 60;
+/** This many people have to report something before it hides from others too. */
+const enoughReports = 2;
+
+/**
+ * Why the photos of `who`'s visit `entry`, or else the photo of `who`, wait before everyone may see
+ * them in public lists: two people reported it and we haven't looked, or the account is new. Null
+ * when they don't. The people in a list see them all the same.
+ */
+export const whyPhotosWait = (who: string, entry = "NULL") => `(CASE
+	WHEN (SELECT count(DISTINCT coalesce(reporter_id, id)) FROM reports WHERE handled_at IS NULL
+		AND reports.person_id = ${who} AND reports.entry_id IS ${entry} AND comment_id IS NULL)
+		>= ${enoughReports} THEN json_object('why', 'reported')
+	ELSE (SELECT json_object('why', 'new', 'until', newcomer.created_at + ${newFor})
+		FROM people AS newcomer
+		WHERE newcomer.id = ${who} AND newcomer.created_at > unixepoch() - ${newFor}) END)`;
+
+/** Whether they wait for person ?1. Everyone sees their own. */
+export const isWaiting = (who: string, entry?: string) =>
+	`(${who} <> ?1 AND ${whyPhotosWait(who, entry)} IS NOT NULL)`;
+
 export const safety = new Hono<SignedIn>();
 safety.use(noStore);
 safety.use("/blocks/*", signedIn);

@@ -12,7 +12,11 @@ export type Profile = {
   /** Changes when the photo does. */
   photo: string | null;
   signIns: Provider[];
+  /** Why the photo doesn't show in public lists yet. */
+  photoWaits?: PhotosWait | null;
 };
+/** Until when, in whole seconds since 1970, or until we have looked at a report. */
+export type PhotosWait = { why: "new"; until: number } | { why: "reported" };
 type Account = { key: string; profile: Profile };
 
 /** Why something about the account didn't work, in words for the person. */

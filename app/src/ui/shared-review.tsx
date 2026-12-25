@@ -19,6 +19,7 @@ import { Dots } from "./dots";
 import { MemberFace } from "./member-face";
 import { PersonLink } from "./person-link";
 import { ReportSheet } from "./report-sheet";
+import { waitFrom } from "./photos-wait";
 import { ScoreCup } from "./score-cup";
 import { myScoreLabel, otherScoreLabel } from "./score-pair";
 import { PhotoViewer } from "./photo-viewer";
@@ -75,6 +76,7 @@ export function SharedReview({
         .filter(Boolean)
         .join(", ")
     : `${isMine ? "Want" : "Wants"} to try it`;
+  const wait = waitFrom(entry.photosWait);
   const comments = entry.comments.length;
   const scoreLabel = !visit
     ? undefined
@@ -164,6 +166,13 @@ export function SharedReview({
               />
             ))}
           </View>
+        ) : null}
+        {isMine && visit && visit.photos.length > 0 && wait ? (
+          <Text size={15} colour={colours.muted}>
+            {wait.why === "new"
+              ? `Your account is new, so only people in this list see these photos until ${wait.day}.`
+              : "This visit was reported, so only people in this list see its photos until we’ve looked at it."}
+          </Text>
         ) : null}
         {opened && visit ? (
           <PhotoViewer

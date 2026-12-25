@@ -45,12 +45,14 @@ export async function request(method: string, path: string, key?: string, body?:
 	return response;
 }
 
-/** Someone who is already signed in. */
-export async function person(name: string) {
+/** Someone who is already signed in. Their account is a week old, so that their photos show. */
+export async function person(name: string, { isNew = false } = {}) {
 	const id = crypto.randomUUID();
 	const key = newKey();
 	await env.DB.batch([
-		env.DB.prepare("INSERT INTO people (id, name) VALUES (?, ?)").bind(id, name),
+		env.DB.prepare(
+			"INSERT INTO people (id, name, created_at) VALUES (?, ?, unixepoch() - ? * 86400)",
+		).bind(id, name, isNew ? 0 : 7),
 		env.DB.prepare("INSERT INTO sessions (key_hash, person_id) VALUES (?, ?)").bind(
 			await hashOf(key),
 			id,
