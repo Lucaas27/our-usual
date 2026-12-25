@@ -3,6 +3,7 @@ import { Paths } from "expo-file-system";
 import { openDatabaseSync } from "expo-sqlite";
 import { kinds, type Kind, type PlaceInfo } from "./places";
 import { squaresAround, type PlaceRow, type Position, type SquareFile } from "./squares";
+import { noticeTooOld, saysVersion } from "./version";
 
 // The UK's food and drink places, copied to the phone a few map squares at a time and
 // searched here, so it works on poor signal and nobody's searches reach the server.
@@ -48,11 +49,13 @@ class NoSignal extends Error {}
 
 /** Throws unless the answer is JSON from our server. A café's Wi-Fi sign-in page isn't. */
 async function download(path: string): Promise<unknown> {
-  const response = await fetch(`${server}/${path}`, { signal: AbortSignal.timeout(20_000) }).catch(
-    () => {
-      throw new NoSignal();
-    },
-  );
+  const response = await fetch(`${server}/${path}`, {
+    signal: AbortSignal.timeout(20_000),
+    headers: saysVersion(),
+  }).catch(() => {
+    throw new NoSignal();
+  });
+  noticeTooOld(response);
   if (!response.ok) throw new Error(`The server answered ${response.status}`);
   return response.json();
 }

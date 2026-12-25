@@ -99,6 +99,7 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 <ul>
 <li><strong>Location.</strong> If you allow it, the app uses your location to show places near you. To do that it asks our server for an area about 3 km across, never your exact position. We keep no record of which one.</li>
 <li><strong>Photos and camera.</strong> The app gets only the photos you choose or take. It removes hidden details, such as where a photo was taken, before saving it. Photos of menus are read on your phone and never sent.</li>
+<li><strong>App version.</strong> The app tells our server which version it is, so that it can say when it’s too old to work. We keep no record of it.</li>
 </ul>
 <p>You can change both at any time in your iPhone’s settings.</p>
 

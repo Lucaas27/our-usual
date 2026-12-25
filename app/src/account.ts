@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { deletePhoto, preparePhoto } from "./photos";
 import { serverAddress } from "./server";
 import { askAppleToLeave, askFor, type Provider } from "./sign-in";
+import { noticeTooOld, saysVersion } from "./version";
 
 export type Profile = {
   id: string;
@@ -185,6 +186,7 @@ async function newCode() {
 }
 
 const words: Record<string, string> = {
+  too_old: "This version is too old. Update TasteDiary, then try again.",
   already_has_one: "Your account already has one of those connected.",
   not_verified: "That sign-in couldn’t be checked. Please try again.",
   too_many_tries: "That was a lot of tries. Wait a minute, then try again.",
@@ -233,15 +235,18 @@ export async function send(method: string, path: string, body?: object) {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), bytes ? 90_000 : 20_000);
   try {
-    return await fetch(`${serverAddress}${path}`, {
+    const response = await fetch(`${serverAddress}${path}`, {
       method,
       signal: stop.signal,
       headers: {
+        ...saysVersion(),
         ...(account && { Authorization: `Bearer ${account.key}` }),
         ...(body && { "Content-Type": bytes ? "image/jpeg" : "application/json" }),
       },
       ...(body && { body: bytes ? (body as Uint8Array<ArrayBuffer>) : JSON.stringify(body) }),
     });
+    noticeTooOld(response);
+    return response;
   } finally {
     clearTimeout(timer);
   }
