@@ -130,19 +130,23 @@ it("takes away what someone said when they leave or delete their account", async
 });
 
 const news = async (who: Person) => (await who.read()).lists[0]?.news;
-/** As if everything so far happened a while ago. */
-const wait = () =>
-	env.DB.batch(
+/** As if everything so far happened a while ago, all in the same second. */
+const wait = () => {
+	const then = Math.floor(Date.now() / 1000) - 100;
+	return env.DB.batch(
 		[
-			"UPDATE list_people SET joined_at = joined_at - 100, seen_at = seen_at - 100",
-			"UPDATE list_entries SET added_at = added_at - 100",
-			"UPDATE list_comments SET created_at = created_at - 100",
-			"UPDATE list_reactions SET created_at = created_at - 100",
-		].map((step) => env.DB.prepare(step)),
+			"UPDATE list_people SET joined_at = ?1, seen_at = iif(seen_at IS NULL, NULL, ?1)",
+			"UPDATE list_entries SET added_at = ?1",
+			"UPDATE list_comments SET created_at = ?1",
+			"UPDATE list_reactions SET created_at = ?1",
+		].map((step) => env.DB.prepare(step).bind(then)),
 	);
+};
 
 it("counts what others added since someone last looked", async () => {
 	const { alex, sam, eve, list, entry, say, read } = await shared();
+	// As when the clock ticks between joining and the first visit.
+	await env.DB.prepare("UPDATE list_entries SET added_at = added_at + 1").run();
 	await wait();
 	await send(alex, visit("b", [list]));
 	await say(alex, "Try it");
