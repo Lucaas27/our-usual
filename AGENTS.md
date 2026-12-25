@@ -56,6 +56,7 @@ Write every commit as `type(scope): summary`. A check on each pull request enfor
 ## Pull Requests
 
 - Never push to `main`. Only a release does, to add its notes. Put each piece of work on its own branch and open a pull request. Merge it once its checks pass and you are confident in it; otherwise leave it for Lucas and say why. Merging deploys the server.
+- Dependabot's small security fixes merge by themselves. The ones assigned to Lucas need a person: see `docs/adr/2026-12-25-small-security-fixes-merge-themselves.md`.
 - Keep each pull request to one change. Start the description with what changed and how to try it, in a few short lines.
 - When a screen changes, show simulator screenshots in dark and light in the description. `gh` can't upload images, so push them to the `screenshots` branch, which is never merged, in a folder named after the work branch. Embed them with their `raw.githubusercontent.com` URLs.
 - The repo is public. Screenshots must show only made-up data.

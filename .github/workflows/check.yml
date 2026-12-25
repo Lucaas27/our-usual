@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Started by security-updates.yml after it merges a fix.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -89,8 +91,11 @@ jobs:
   # Puts a pull request that changes the server on the test server, to try before merging. There is
   # one test server, so the latest pull request wins. A merge puts main back on it.
   deploy-test:
-    # GitHub gives no keys to pull requests from other people's copies of the repository.
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    # GitHub gives no keys to Dependabot, or to pull requests from other people's copies of the repository.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
     needs: [app, server]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -136,7 +141,7 @@ jobs:
         run: curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 https://tastediary-staging.lucasggomees.workers.dev/health
 
   deploy-server:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: [app, server]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -178,3 +183,22 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Ask the live server if it is healthy
         run: curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 https://tastediary.lucasggomees.workers.dev/health
+
+  # Nobody is watching when a security fix merges by itself, and GitHub would email nobody.
+  report:
+    if: failure() && github.event_name == 'workflow_dispatch'
+    needs: [app, server, place-data, release, deploy-server]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open an issue for Lucas
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue create --assignee "$OWNER" --title "The checks or the deploy failed after an automatic update" \
+            --body "See $RUN"
