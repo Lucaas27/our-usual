@@ -5,7 +5,7 @@ import {
   Onest_700Bold,
   useFonts,
 } from "@expo-google-fonts/onest";
-import { Stack } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
 import { AppState } from "react-native";
@@ -16,6 +16,7 @@ import { clearLeftoverPhotos } from "../photos";
 import { reloadPlaces, today } from "../places";
 import { startSync } from "../sync";
 import { ThemeProvider, useTheme } from "../theme";
+import { useIsTooOld } from "../version";
 
 // A link straight to another screen still gets the list behind it.
 export const unstable_settings = { anchor: "(tabs)" };
@@ -25,6 +26,11 @@ void SplashScreen.preventAutoHideAsync();
 function Screens() {
   const { colours, isDark } = useTheme();
   useNotices();
+  const router = useRouter();
+  const isTooOld = useIsTooOld();
+  useEffect(() => {
+    if (isTooOld) router.push("/update");
+  }, [isTooOld, router]);
   return (
     <Stack
       screenOptions={{
@@ -42,6 +48,10 @@ function Screens() {
       <Stack.Screen name="contact" />
       <Stack.Screen name="notifications" />
       <Stack.Screen name="welcome" options={{ animation: "fade" }} />
+      <Stack.Screen
+        name="update"
+        options={{ presentation: "fullScreenModal", animation: "fade" }}
+      />
       <Stack.Screen name="sign-in" options={{ presentation: "modal" }} />
       <Stack.Screen name="name" options={{ presentation: "modal" }} />
       <Stack.Screen name="search" options={{ animation: "fade" }} />

@@ -11,8 +11,11 @@ import { places } from "./places.ts";
 import { privacyPage } from "./privacy-page.ts";
 import { publicLists } from "./public-lists.ts";
 import { safety } from "./safety.ts";
+import { notTooOld } from "./too-old.ts";
 
 const app = new Hono<{ Bindings: Cloudflare.Env }>();
+
+app.use(notTooOld);
 
 // Answers only when the database does too, so a deploy can check both at once.
 app.get("/health", async (c) => {

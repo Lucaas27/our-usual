@@ -27,6 +27,9 @@ export default defineConfig(({ mode }) => {
 					: bindings.d1({ name: "tastediary", id: "b1394878-f347-4886-b7c2-0fd716cec4f5" }),
 				PHOTOS: bindings.r2({ name: isTest ? "photos-staging" : "photos" }),
 				PLACES: bindings.r2({ name: "places" }),
+				// The oldest version of the app that still works. Read docs/old-versions.md before raising
+				// it. The test server takes them all, because a development build always says 1.0.0.
+				OLDEST_APP: bindings.text(isTest ? "0.0.0" : "0.0.0"),
 				// Who a sign-in must be for. Both are public names, not secrets.
 				APPLE_CLIENT_ID: bindings.text("com.tastediary.app"),
 				APPLE_TEAM_ID: bindings.text("LT44KP8XJX"),

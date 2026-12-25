@@ -1,4 +1,3 @@
-import Constants from "expo-constants";
 import { useFocusEffect, useRouter } from "expo-router";
 import { ArrowUpRight, ChevronRight } from "lucide-react-native";
 import { type ReactNode, useCallback, useState } from "react";
@@ -15,6 +14,7 @@ import { SettingsGroup, SettingsPage } from "../ui/settings-page";
 import { Sheet } from "../ui/sheet";
 import { Text } from "../ui/text";
 import { useWork } from "../ui/work";
+import { openUpdate, useIsTooOld, version } from "../version";
 
 /** What isn't about the person: the look, what the app is made of, and leaving. */
 export default function SettingsScreen() {
@@ -24,6 +24,7 @@ export default function SettingsScreen() {
   const { visits, photos } = useTotals();
   const { busy, problem, run } = useWork();
   const status = useStatus();
+  const isTooOld = useIsTooOld();
   const [isDeleting, setDeleting] = useState(false);
   const blocked = useBlockedCount(profile?.id);
   const toProfile = () => router.dismissTo("/profile");
@@ -56,6 +57,21 @@ export default function SettingsScreen() {
           <Text accessibilityRole="alert" weight={600}>
             {problem}
           </Text>
+        ) : null}
+        {isTooOld ? (
+          <View style={[styles.update, { backgroundColor: colours.card }]}>
+            <Text accessibilityRole="header" weight={600} size={17}>
+              Update TasteDiary
+            </Text>
+            <Text colour={colours.muted} size={15} style={{ lineHeight: 22 }}>
+              {whatWaits(status, profile !== undefined)}
+            </Text>
+            <Button
+              label="Update"
+              onPress={() => void openUpdate()}
+              style={{ borderRadius: 18, marginTop: 6 }}
+            />
+          </View>
         ) : null}
         <SettingsGroup>
           {profile ? (
@@ -108,7 +124,7 @@ export default function SettingsScreen() {
           </Row>
           <View accessible style={styles.row}>
             <Text weight={500}>Version</Text>
-            <Text colour={colours.muted}>{Constants.expoConfig?.version}</Text>
+            <Text colour={colours.muted}>{version()}</Text>
           </View>
         </SettingsGroup>
         {profile ? (
@@ -225,6 +241,16 @@ const waiting = ({ unsent, photosToSend }: Status) =>
     .filter(Boolean)
     .join(" and ");
 
+/** Why to update, for someone whose version is too old. */
+function whatWaits(status: Status, isSignedIn: boolean) {
+  if (!isSignedIn)
+    return "This version is too old to find places. Your diary is safe on this phone.";
+  const why = "This version is too old to reach your account.";
+  if (isAllSaved(status)) return `${why} Your diary is safe on this phone.`;
+  const isOne = status.unsent + status.photosToSend === 1;
+  return `${why} ${waiting(status)} ${isOne ? "is" : "are"} saved on this phone, and ${isOne ? "goes" : "go"} to your account after you update.`;
+}
+
 function Row({
   label,
   disabled,
@@ -252,6 +278,7 @@ function Row({
 }
 
 const styles = StyleSheet.create({
+  update: { borderRadius: 22, padding: 18, gap: 8 },
   row: {
     minHeight: 56,
     paddingVertical: 6,
