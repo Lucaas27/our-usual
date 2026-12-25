@@ -131,6 +131,14 @@ export async function refreshLists() {
   for (const { id } of readLists().lists) {
     if (!answer.lists.some((list) => list.id === id)) forget(contentPath(id));
   }
+  // The server no longer gives its owner what the others put in one that is now "Only me".
+  for (const { id, audience, ownerId } of answer.lists) {
+    const content = audience === "me" ? readListContent(id) : undefined;
+    const entries = content?.entries.filter(({ personId }) => personId === ownerId);
+    if (content && entries && entries.length < content.entries.length) {
+      keep(contentPath(id), { ...content, entries } satisfies ListContent);
+    }
+  }
   keep("/lists", answer);
 }
 

@@ -157,12 +157,47 @@ it("never shows a visit of someone who isn't in the list, even if one is left be
 	expect(await ids(alex, list)).toEqual([]);
 });
 
-it("hides everything while the list is private", async () => {
+const change = async (who: Person, list: string, audience: string) =>
+	expect(await who.status("PUT", `/lists/${list}`, { name: "Us", audience })).toBe(204);
+
+it("shows its owner only their own while the list is private, and the rest once it's shared again", async () => {
 	const { alex, sam, list } = await shared();
+	const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 7]);
+	const want = { id: "name:x", kind: "want", changedAt: 1, body: { place, lists: [list] } };
 	await send(alex, visit("a", [list]));
-	await alex.status("PUT", `/lists/${list}`, { name: "Us", audience: "me" });
+	await send(sam, visit("b", [list], 1, { photos: ["p.jpg"] }), want);
+	await sam.call("PUT", "/diary/visits/b/photos/p.jpg", jpeg);
+	const photo = `/lists/${list}/people/${sam.id}/visits/b/photos/p.jpg`;
+	const at = (who: Person, id: string) => `/lists/${list}/people/${who.id}/entries/${id}`;
+	const say = (path: string) =>
+		alex.status("PUT", `${path}/comments/${crypto.randomUUID()}`, { words: "Lovely" });
+	expect(await alex.status("GET", photo)).toBe(200);
+
+	await change(alex, list, "me");
 	expect(await sam.status("GET", `/lists/${list}/entries`)).toBe(404);
 	expect(await ids(alex, list)).toEqual(["a"]);
+	// Nor what Sam changes in the meantime.
+	await send(sam, visit("b", [list], 2, { photos: ["p.jpg"], note: "New", noteShared: true }));
+	expect(await ids(alex, list)).toEqual(["a"]);
+	expect(await alex.status("GET", photo)).toBe(404);
+	expect(await say(at(sam, "b"))).toBe(404);
+	expect(await alex.status("PUT", `${at(sam, "b")}/reactions/yum`)).toBe(404);
+	expect(await say(at(alex, "a"))).toBe(204);
+
+	await change(alex, list, "people");
+	expect((await ids(alex, list)).toSorted()).toEqual(["a", "b", "name:x"]);
+	expect(await alex.status("GET", photo)).toBe(200);
+});
+
+it("lets go of a private list on a member's side, who can still leave it", async () => {
+	const { alex, sam, list } = await shared();
+	await send(sam, visit("b", [list]));
+	await change(alex, list, "me");
+	expect(await sam.read()).toEqual({ lists: [], invitations: [] });
+	expect(await sam.status("DELETE", `/lists/${list}/people/${sam.id}`)).toBe(204);
+	await change(alex, list, "people");
+	expect(await ids(alex, list)).toEqual([]);
+	expect((await sam.read()).lists).toEqual([]);
 });
 
 it("lets only the owner take out someone else's visit, for good", async () => {

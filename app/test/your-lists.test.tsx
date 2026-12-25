@@ -386,7 +386,7 @@ describe("sharing your own list", () => {
     await open("/share/us");
     answers["POST /lists/us/links"] = () => refused("no_list");
     await press("Invite someone with a link");
-    expect(await screen.findByRole("alert")).toHaveTextContent(/isn’t there any more/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/deleted or made private/);
     expect(Share.share).not.toHaveBeenCalled();
     answers["POST /lists/us/links"] = () => Response.json({ code });
     await press("Invite someone with a link");
@@ -435,9 +435,22 @@ describe("sharing your own list", () => {
     answers["PUT /lists/us"] = done;
     await press("Save");
     expect(sent("PUT", "/lists/us")).toEqual([]);
-    await agree(/Nobody else can open it.*Everyone stays in the list/);
+    await agree(
+      /Nobody else can open it.*only what you put in it.*comes back if you share it again.*unused links stop working for good/,
+    );
     await waitFor(() => expect(screen).not.toHavePathname("/share/us"));
     expect(sent("PUT", "/lists/us")[0]?.body).toEqual({ name: "Ours", audience: "me" });
+  });
+
+  it("says that links stop before keeping a list to yourself that nobody has joined yet", async () => {
+    lists[0] = listOf("us", "Us", { links: 1 });
+    await act(refreshLists);
+    await open("/share/us");
+    await fireEvent.press(screen.getByRole("radio", { name: /^Only me/ }));
+    answers["PUT /lists/us"] = done;
+    await press("Save");
+    await agree(/Nobody else can open it from now on\. Any unused links stop working for good/);
+    await waitFor(() => expect(sent("PUT", "/lists/us")).toHaveLength(1));
   });
 
   it("opens a private list to others when someone is invited, and asks nothing", async () => {
@@ -491,7 +504,7 @@ describe("sharing your own list", () => {
 
   it("says when a list is gone", async () => {
     await open("/share/nope");
-    expect(await screen.findByText(/isn’t there any more/)).toBeOnTheScreen();
+    expect(await screen.findByText(/deleted or made private/)).toBeOnTheScreen();
   });
 });
 

@@ -320,7 +320,7 @@ describe("the list", () => {
     await act(() => router.push("/list/us"));
     await waitFor(() => expect(screen).toHavePathname("/"));
     expect(alert).toHaveBeenCalledTimes(1);
-    expect(alert.mock.calls[0]?.[0]).toBe("This list isn’t there any more");
+    expect(alert.mock.calls[0]?.[0]).toBe("You can’t open this list any more");
     // Nothing more was asked about a list this person may not see.
     expect(asked.some(({ path }) => path === "/lists/us/entries")).toBe(false);
   });

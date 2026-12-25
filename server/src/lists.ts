@@ -32,6 +32,12 @@ export const mayOpen = `(lists.owner_id = ?1 OR (lists.audience <> 'me' AND EXIS
 	SELECT 1 FROM list_people AS me
 	WHERE me.list_id = lists.id AND me.person_id = ?1 AND me.joined_at IS NOT NULL)))`;
 
+/**
+ * Whether what the person in `who` put in the list in `lists` waits until it is shared again. While
+ * a list is "Only me", nobody sees anything of anyone else's in it, and that includes its owner.
+ */
+export const isPaused = (who: string) => `(lists.audience = 'me' AND ${who} <> lists.owner_id)`;
+
 /** Whether the list in `lists` has room. Those who were asked count too. */
 const hasRoom = `(SELECT count(*) FROM list_people WHERE list_id = lists.id) < ${mostPeople}`;
 
@@ -50,7 +56,7 @@ const newIn = (
 	more = "",
 ) => `(SELECT count(*) FROM ${table} AS added
 	WHERE added.list_id = lists.id AND added.${who} <> ?1 AND NOT ${areApart("?1", `added.${who}`)} ${more}
-		AND added.${at} > coalesce(me.seen_at, me.joined_at))`;
+		AND NOT ${isPaused("added.person_id")} AND added.${at} > coalesce(me.seen_at, me.joined_at))`;
 
 /**
  * How much others have added to the list in `lists` since person ?1 last looked. Each kind is counted

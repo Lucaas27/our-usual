@@ -73,7 +73,8 @@ function ShareList({ id }: { id: string }) {
       <Text accessibilityLiveRegion="polite" colour={colours.muted} style={styles.words}>
         {asking
           ? "Getting this list…"
-          : (problem ?? "This list isn’t there any more, or you’re no longer in it.")}
+          : (problem ??
+            "You can’t open this list. It was deleted or made private, or you’re no longer in it.")}
       </Text>
       {!asking && problem ? <TextButton label="Try again" onPress={refresh} /> : null}
     </Page>
@@ -197,10 +198,17 @@ function OwnList({ list: given, onLeaving }: { list?: SharedList } & Leaving) {
   const askToSave = () =>
     goesPublic
       ? askToGoPublic(save)
-      : list && list.audience !== "me" && audience === "me" && others.length > 0
+      : list && list.audience !== "me" && audience === "me" && (others.length > 0 || list.links)
         ? confirm(
             "Keep this list to yourself?",
-            "Nobody else can open it from now on, and invitations stop working. Everyone stays in the list, so they can open it again if you change this back. To take someone out for good, remove them instead.",
+            [
+              "Nobody else can open it from now on.",
+              others.length > 0 &&
+                "You’ll see only what you put in it. Everyone stays in the list, and what they put in it comes back if you share it again. To take someone out for good, remove them instead.",
+              "Any unused links stop working for good.",
+            ]
+              .filter(Boolean)
+              .join(" "),
             "Only me",
             save,
           )

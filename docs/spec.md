@@ -79,6 +79,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - Everyone sees the comments and reactions on a public list, with the name and photo of whoever left them. What was said while the list was private stays between the people in it. So do places to try.
 - One person who isn't in the list can leave up to 20 comments on a visit.
 - Making a list private, or removing someone, works straight away.
+- **"Only me" pauses a list that others are in.** You see only what you put in it, and it goes from their phones. Everyone stays in it, and what they put in it comes back if you share it again.
 
 **Doing it together.** People who take part in a list can:
 
