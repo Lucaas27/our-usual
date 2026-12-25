@@ -129,6 +129,13 @@ jest.mock("expo-file-system", () => {
     async bytes() {
       return new Uint8Array(fs.readFileSync(this.path));
     }
+    open() {
+      const file = fs.openSync(this.path, "r+");
+      return {
+        writeBytes: async (bytes: Uint8Array) => void fs.writeSync(file, bytes),
+        close: () => fs.closeSync(file),
+      };
+    }
     textSync() {
       return fs.readFileSync(this.path, "utf8");
     }
@@ -143,6 +150,7 @@ jest.mock("expo-file-system", () => {
   }
   return {
     File,
+    FileMode: { ReadWrite: "rw" },
     Directory,
     Paths: {
       document: new Directory(root, "Documents"),

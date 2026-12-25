@@ -76,6 +76,10 @@ export function clearOriginals() {
   clearCache("ImagePicker");
 }
 
+/** Where "Download my diary" waits while it is being shared. */
+export const downloadFolder = "download";
+export const clearDownload = () => clearCache(downloadFolder);
+
 function clearCache(name: string) {
   try {
     const drafts = new Directory(Paths.cache, name);
@@ -99,4 +103,5 @@ export function clearLeftoverPhotos() {
   }
   clearCache("ImagePicker");
   clearCache("ImageManipulator");
+  clearDownload();
 }
