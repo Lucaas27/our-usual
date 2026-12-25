@@ -168,6 +168,27 @@ it("counts a visit to the app as using the phone", async () => {
 	expect(await session.first("age")).toBeLessThan(10);
 });
 
+it("still answers when the database can't note that the phone was used", async () => {
+	const { key, profile } = await signIn("apple", "read-only");
+	await env.DB.prepare(
+		"UPDATE sessions SET last_used_at = unixepoch() - 2 * 86400 WHERE person_id = ?",
+	)
+		.bind(profile.id)
+		.run();
+	await env.DB.prepare(
+		"CREATE TRIGGER no_writes BEFORE UPDATE ON sessions BEGIN SELECT RAISE(ABORT, 'no writes'); END",
+	).run();
+	const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+	try {
+		const response = await call("GET", "/me", key);
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({ id: profile.id });
+		expect(log).toHaveBeenCalledOnce();
+	} finally {
+		await env.DB.prepare("DROP TRIGGER no_writes").run();
+	}
+});
+
 it("saves a tidy name and refuses an empty or very long one", async () => {
 	const { key } = await signIn("apple", "name");
 	const saved = await call("PATCH", "/me", key, { name: "  Sam \n Test " });

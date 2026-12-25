@@ -32,9 +32,11 @@ export const signedIn: MiddlewareHandler<SignedIn> = async (c, next) => {
 		return c.json({ error: "signed_out" }, 401);
 	}
 	if (session.isStale) {
+		// Only a note for later. When the database can't take writes, reading must still work.
 		await c.env.DB.prepare("UPDATE sessions SET last_used_at = unixepoch() WHERE key_hash = ?")
 			.bind(keyHash)
-			.run();
+			.run()
+			.catch((error: unknown) => console.error(error));
 	}
 	c.set("personId", session.personId);
 	c.set("keyHash", keyHash);
