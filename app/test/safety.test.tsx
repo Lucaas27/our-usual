@@ -124,14 +124,16 @@ it("reports a comment, sends it once however often it's tried, and hides it", as
   expect(screen.getByRole("header", { name: "Report Sam’s comment" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Send report" })).toBeDisabled();
   const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
-  expect(screen.getByText(/^We look at every report within three days\./)).toBeOnTheScreen();
-  await fireEvent.press(screen.getByRole("link", { name: "Read the rules" }));
-  expect(openURL).toHaveBeenCalledWith(`${serverAddress}/rules`);
+  expect(screen.getByText(/^We look at every report as soon as possible\./)).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole("link", { name: "Read the Terms and Conditions" }));
+  expect(openURL).toHaveBeenCalledWith(`${serverAddress}/terms`);
   await fireEvent.press(screen.getByRole("radio", { name: "Unkind or bullying" }));
   await press("Send report");
   expect(await screen.findByText(/There’s no connection/)).toBeOnTheScreen();
   await press("Send report");
-  expect(await screen.findByText("We’ll look at your report within three days.")).toBeOnTheScreen();
+  expect(
+    await screen.findByText("We’ll look at your report as soon as possible."),
+  ).toBeOnTheScreen();
   const [first, second] = reports();
   expect(second).toEqual(first);
   expect(first?.body).toEqual({

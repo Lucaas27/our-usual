@@ -262,7 +262,7 @@ describe("your lists", () => {
       invitations = [];
       return done();
     };
-    await press("No thanks to Pubs");
+    await press("Decline Pubs");
     await waitFor(() => expect(screen.queryByText(/invited you/)).toBeNull());
     expect(sent("DELETE", "/lists/pubs/people/alex")).toHaveLength(1);
   });
@@ -552,7 +552,7 @@ describe("joining with a link", () => {
     await signedIn();
     await open(`/join?code=${code}`);
     await screen.findByRole("header", { name: /Priya/ });
-    await press("No thanks");
+    await press("Not now");
     expect(screen).toHavePathname("/");
     expect(sent("POST", `/invitations/${code}/join`)).toEqual([]);
   });

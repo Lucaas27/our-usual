@@ -22,7 +22,7 @@ import { signOutAndClear, sync } from "../src/sync";
 
 /** A stand-in for our server, with one account that either sign-in may open. */
 let profile: Profile;
-let asked: { method: string; path: string; body: unknown; key?: string }[];
+let asked: { method: string; path: string; body: unknown; key?: string; model?: string }[];
 let answers: Record<string, () => Response>;
 
 beforeEach(() => {
@@ -41,7 +41,7 @@ beforeEach(() => {
     const method = options?.method ?? "GET";
     const headers = (options?.headers ?? {}) as Record<string, string>;
     const body = typeof options?.body === "string" ? JSON.parse(options.body) : options?.body;
-    asked.push({ method, path, body, key: headers.Authorization });
+    asked.push({ method, path, body, key: headers.Authorization, model: headers["Device-Model"] });
     const answer = answers[`${method} ${path}`];
     if (!answer) throw new Error("no signal");
     return answer();
@@ -237,35 +237,65 @@ async function openDeleting() {
   expect(screen.getByText(/erases your 1 visit and 0 photos/)).toBeOnTheScreen();
 }
 
-it("says how many other phones are signed in, and signs them out after a yes", async () => {
-  let others = 2;
-  answers["GET /me/phones"] = () => Response.json({ others });
-  answers["POST /sign-out/others"] = () => {
-    others = 0;
+const seconds = (daysAgo: number) => Math.floor(Date.now() / 1000) - daysAgo * 24 * 60 * 60;
+
+async function openDevices() {
+  let devices = [
+    { id: "a", model: "iPhone 17", lastUsedAt: seconds(0), isThis: true },
+    { id: "b", model: "iPad Air", lastUsedAt: seconds(1), isThis: false },
+    { id: "c", model: null, lastUsedAt: seconds(400), isThis: false },
+  ];
+  answers["GET /me/devices"] = () => Response.json({ devices });
+  answers["DELETE /me/devices/b"] = () => {
+    devices = devices.filter(({ id }) => id !== "b");
     return new Response(null, { status: 204 });
   };
-  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+  answers["POST /sign-out/others"] = () => {
+    devices = devices.filter(({ isThis }) => isThis);
+    return new Response(null, { status: 204 });
+  };
   await signInWithApple();
   await openSettings();
   await act(async () => saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 8 }));
-  expect(await screen.findByText("2")).toBeOnTheScreen();
-  await press(/Sign out other phones/);
-  expect(alert.mock.lastCall?.[1]).toMatch(/^2 other phones are signed in\./);
-  expect(asked.some(({ path }) => path === "/sign-out/others")).toBe(false);
+  await press("Devices");
+  await screen.findByText("iPhone 17");
+  return jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+}
+
+it("lists the devices signed in, and signs out one of them after a yes", async () => {
+  const alert = await openDevices();
+  expect(screen.getByText("This device")).toBeOnTheScreen();
+  expect(asked.find(({ path }) => path === "/me/devices")?.model).toBe("iPhone 17");
+  expect(screen.getByText("Last used yesterday")).toBeOnTheScreen();
+  expect(screen.getByText("Unknown device")).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Sign out iPhone 17" })).toBeNull();
+  await press("Sign out iPad Air");
+  expect(alert.mock.lastCall?.[0]).toBe("Sign out iPad Air?");
+  expect(asked.some(({ method }) => method === "DELETE")).toBe(false);
   await act(async () => alert.mock.lastCall?.[2]?.[1]?.onPress?.());
-  expect(await screen.findByText("Only this one")).toBeOnTheScreen();
+  await waitFor(() => expect(screen.queryByText("iPad Air")).toBeNull());
+  expect(screen.getByText("Unknown device")).toBeOnTheScreen();
+  // With one left, its own button is enough.
+  expect(screen.queryByRole("button", { name: "Sign out all other devices" })).toBeNull();
+});
+
+it("signs out all the other devices at once, and leaves this one as it was", async () => {
+  const alert = await openDevices();
+  await press("Sign out all other devices");
+  await act(async () => alert.mock.lastCall?.[2]?.[1]?.onPress?.());
+  await waitFor(() => expect(screen.queryByText("Unknown device")).toBeNull());
+  expect(screen.getByText("iPhone 17")).toBeOnTheScreen();
   expect(asked.find(({ path }) => path === "/sign-out/others")?.key).toBe("Bearer secret-key");
-  // This phone stays as it was.
   expect(readAccount()).toBeDefined();
   expect(db.getAllSync("SELECT id FROM visits")).toHaveLength(1);
 });
 
-it("leaves out the other phones when the server can't say", async () => {
+it("offers to try again when the devices can't be loaded", async () => {
   await signInWithApple();
   await openSettings();
-  await waitFor(() => expect(asked.some(({ path }) => path === "/me/phones")).toBe(true));
-  expect(screen.queryByText(/other phones/)).toBeNull();
-  expect(screen.queryByText("Phones signed in")).toBeNull();
+  await press("Devices");
+  expect(await screen.findByRole("button", { name: "Try again" })).toBeOnTheScreen();
+  expect(screen.queryByText("Unknown device")).toBeNull();
 });
 
 it("deletes the account and the diary once Apple has confirmed it", async () => {
@@ -290,7 +320,7 @@ it("deletes the account and the diary once Apple has confirmed it", async () => 
 
 it("deletes nothing when someone changes their mind, or there's no signal", async () => {
   await openDeleting();
-  await press("Keep my account");
+  await press("Cancel");
   expect(screen.queryByText("Delete your account?")).toBeNull();
 
   await press("Delete account");

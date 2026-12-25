@@ -96,7 +96,7 @@ function EditVisit({ place, visit, onClose }: { place: Place; visit: Visit; onCl
     const lost = visit.photos.length > 0 ? "The visit and its photos" : "The visit";
     const last = isOnly ? ` It’s your only one, so ${place.name} will come off your list.` : "";
     Alert.alert("Delete this visit?", `${lost} can’t be brought back.${last}`, [
-      { text: "Keep it", style: "cancel" },
+      { text: "Cancel", style: "cancel" },
       { text: "Delete", style: "destructive", onPress: remove },
     ]);
   };

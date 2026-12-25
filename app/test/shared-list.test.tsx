@@ -579,7 +579,7 @@ describe("a place in the list", () => {
       .mockImplementation(() => undefined);
     await press("More about Sam’s comment, From sam");
     expect(choices.mock.lastCall?.[0].options).toEqual(["Report this comment", "Cancel"]);
-    expect(screen.queryByRole("button", { name: /out of the list/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /from the list/ })).toBeNull();
     list = { ...list, ownerId: "alex" };
     await act(refreshLists);
     await press("More about Sam’s comment, From sam");
@@ -599,7 +599,7 @@ describe("a place in the list", () => {
     entries = [entry("sam", "s1", "Noodle Arch", {})];
     await open();
     await openRow(/^Noodle Arch/);
-    await press("Take Sam’s out of the list");
+    await press("Remove Sam’s from the list");
     expect(alert.mock.calls[0]?.[1]).toMatch(/here again.*can’t be undone/);
     expect(changes().filter(({ method }) => method === "DELETE")).toEqual([]);
     answers[`DELETE ${sam}`] = () => {

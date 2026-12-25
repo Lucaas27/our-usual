@@ -94,7 +94,7 @@ const press = async (name: string | RegExp) =>
 const isOnRules = () => waitFor(() => expect(screen).toHavePathname("/rules"));
 const accept = async () => {
   await fireEvent.press(screen.getByRole("checkbox", { name: "I’m 13 or over" }));
-  await press("Accept the rules");
+  await press("Accept");
 };
 const accepted = () => asked.filter(({ path }) => path === "/me/rules");
 const signedIn = async () => {
@@ -113,7 +113,7 @@ describe("a new account", () => {
   const isDiarySent = () => asked.some(({ path }) => path.startsWith("/diary"));
 
   it("accepts the rules and says they are old enough, then chooses a name", async () => {
-    expect(screen.getByRole("button", { name: "Accept the rules" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Accept" })).toBeDisabled();
     expect(isDiarySent()).toBe(false);
     await accept();
     await waitFor(() => expect(screen).toHavePathname("/name"));
@@ -123,7 +123,7 @@ describe("a new account", () => {
   });
 
   it("isn't used by someone who says no, whose diary stays on the phone", async () => {
-    await press("Don’t make an account");
+    await press("Decline");
     await waitFor(() => expect(readAccount()).toBeUndefined());
     expect(screen).toHavePathname("/");
     expect(isDiarySent()).toBe(false);
@@ -139,7 +139,7 @@ describe("a new account", () => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);
     const before = [readRecords(), db.getAllSync("SELECT * FROM unsent")];
     answers = {};
-    await press("Don’t make an account");
+    await press("Decline");
     await waitFor(() => expect(readAccount()).toBeUndefined());
     await waitFor(() => expect(screen).toHavePathname("/"));
     expect([readRecords(), db.getAllSync("SELECT * FROM unsent")]).toEqual(before);
@@ -191,9 +191,11 @@ describe("an account from before the rules", () => {
       return Response.json({ error: "rules_changed" }, { status: 409 });
     };
     await accept();
-    expect(await screen.findByText(/^The rules have just changed/)).toBeOnTheScreen();
+    expect(
+      await screen.findByText(/^The Terms and Conditions have just changed/),
+    ).toBeOnTheScreen();
     answers["POST /me/rules"] = save;
-    await press("Accept the rules");
+    await press("Accept");
     await waitFor(() => expect(readAccount()?.profile.rules).toBeNull());
     expect(accepted().at(-1)?.body).toEqual({ version: "2027-01-01" });
   });
@@ -209,7 +211,7 @@ describe("an account from before the rules", () => {
     await isOnRules();
     await accept();
     await waitFor(() => expect(screen).toHavePathname("/share/ours"));
-    expect(screen.getByRole("alert")).toHaveTextContent(/^Accept the rules/);
+    expect(screen.getByRole("alert")).toHaveTextContent(/^Accept the Terms and Conditions/);
     answers["PUT /lists/ours"] = done;
     await press("Save");
     await act(async () => jest.mocked(Alert.alert).mock.lastCall?.[2]?.[1]?.onPress?.());
@@ -236,16 +238,16 @@ describe("an account from before the rules", () => {
 
 it("opens the whole rules from Settings without an account", async () => {
   await go("/settings");
-  await press("Rules");
-  expect(Linking.openURL).toHaveBeenCalledWith(`${serverAddress}/rules`);
+  await press("Terms and Conditions");
+  expect(Linking.openURL).toHaveBeenCalledWith(`${serverAddress}/terms`);
 });
 
 it("opens what is left to accept from Settings, with a link to the whole rules", async () => {
   await signedIn();
   saveSetting("rules-asked", `alex ${version}`);
   await go("/settings");
-  await press("Rules");
+  await press("Terms and Conditions");
   await isOnRules();
-  await fireEvent.press(screen.getByRole("link", { name: "Read all the rules" }));
-  expect(Linking.openURL).toHaveBeenCalledWith(`${serverAddress}/rules`);
+  await fireEvent.press(screen.getByRole("link", { name: "Read the full terms" }));
+  expect(Linking.openURL).toHaveBeenCalledWith(`${serverAddress}/terms`);
 });

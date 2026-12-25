@@ -69,6 +69,7 @@ function Screens() {
         <Stack.Screen name="list/[id]/place/[key]" />
         <Stack.Screen name="settings" />
         <Stack.Screen name="blocked" />
+        <Stack.Screen name="devices" />
         <Stack.Screen name="contact" />
         <Stack.Screen name="notifications" />
         <Stack.Screen name="welcome" options={{ animation: "fade" }} />

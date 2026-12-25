@@ -1,3 +1,4 @@
+import { modelName } from "expo-device";
 import { Directory, File, Paths } from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
 import { useSyncExternalStore } from "react";
@@ -6,6 +7,9 @@ import { isListOf, isRecord } from "./records";
 import { serverAddress } from "./server";
 import { askFor, type Provider } from "./sign-in";
 import { noticeTooOld, saysVersion } from "./version";
+
+/** Such as iPhone 17, never the name someone gave their phone. Read once, as the app opens. */
+const thisModel = modelName;
 
 export type Profile = {
   id: string;
@@ -204,14 +208,19 @@ export async function deleteAccount() {
 export const confirmsWith = (profile?: Profile): Provider =>
   profile?.signIns.includes("apple") ? "apple" : "google";
 
-/** How many other phones are signed in to this account. */
-export async function countOtherPhones() {
-  const { others } = (await call("GET", "/me/phones")) as { others: number };
-  return others;
+/** Somewhere this account is signed in. The model is empty until its app has said it. */
+export type Device = { id: string; model: string | null; lastUsedAt: number; isThis: boolean };
+
+export async function readDevices() {
+  const { devices } = (await call("GET", "/me/devices")) as { devices: Device[] };
+  return devices;
 }
 
-/** Each of them keeps the diary that is on it, as when the server signs this one out. */
-export const signOutOtherPhones = () => call("POST", "/sign-out/others");
+/** It keeps the diary that is on it, as when the server signs this one out. */
+export const signOutDevice = (id: string) => call("DELETE", `/me/devices/${id}`);
+
+/** Every device but this one. They keep their diaries too. */
+export const signOutOthers = () => call("POST", "/sign-out/others");
 
 /** Leaves nothing of the account on this phone. Nobody is signed in from the moment it's called. */
 export async function forgetAccount() {
@@ -309,8 +318,8 @@ const words: Record<string, string> = {
   no_list: "You can’t open this list. It was deleted or made private, or you’re no longer in it.",
   no_invitation: "This invitation doesn’t work any more. Ask for a new one.",
   no_entry: "This isn’t in the list any more.",
-  rules_first: "Accept the rules to do this in public, then try again.",
-  rules_changed: "The rules have just changed. Read them again, then accept them.",
+  rules_first: "Accept the Terms and Conditions to do this in public, then try again.",
+  rules_changed: "The Terms and Conditions have just changed. Read them again, then accept them.",
   no_comment: "This comment isn’t there any more.",
 };
 
@@ -363,6 +372,8 @@ export async function send(method: string, path: string, body?: object, key = ac
         "Can-Prove": "yes",
         // Older versions don't say this, so the server lets them do without. See docs/old-versions.md.
         "Can-Accept-Rules": "yes",
+        // For the list of devices in Settings.
+        ...(thisModel && { "Device-Model": thisModel }),
         ...(key && { Authorization: `Bearer ${key}` }),
         ...(body && { "Content-Type": bytes ? "image/jpeg" : "application/json" }),
       },

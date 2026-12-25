@@ -24,7 +24,7 @@ const inShort = [
   "Be kind. No threats, bullying or hate.",
   "Nothing illegal, sexual or violent. No spam or made-up visits.",
   "Share only your own words and photos, and nobody’s private details.",
-  "We look at every report within three days. We remove what breaks the rules, and can ban whoever posted it.",
+  "We look at every report as soon as possible. We remove what breaks the terms, and can ban whoever posted it.",
 ];
 
 /**
@@ -77,10 +77,11 @@ export default function RulesScreen() {
       <StatusBarOverPicture isPast={false} />
       <ScrollView
         contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={{ flexGrow: 1, paddingBottom: Math.max(insets.bottom, 16) }}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingBottom: 16 }}
       >
         <RimWithSeat
-          height={150}
+          height={84}
           picture={<PhotoWall />}
           seat={
             <View style={[styles.seat, { backgroundColor: colours.accent }]}>
@@ -90,7 +91,7 @@ export default function RulesScreen() {
         />
         <View style={styles.words}>
           <Text accessibilityRole="header" weight={600} size={28} style={{ lineHeight: 34 }}>
-            Our rules, in short
+            Terms and Conditions
           </Text>
           {inShort.map((rule) => (
             <View key={rule} style={styles.rule}>
@@ -104,59 +105,67 @@ export default function RulesScreen() {
             style={styles.link}
           >
             <Text weight={600} colour={colours.accent}>
-              Read all the rules
+              Read the full terms
             </Text>
             <ArrowUpRight size={18} color={colours.accent} />
           </Pressable>
         </View>
-        <View style={styles.answers}>
-          {rules ? (
-            <>
-              <Text size={15} colour={colours.muted} style={{ lineHeight: 22 }}>
-                {rules.isNew
-                  ? "You need to accept these to have an account. Without one, you can still keep a diary on this phone."
-                  : "Your diary and private lists stay the same if you say no. You just can’t make a list public, add to a public list, show your visits in one, or comment or react there."}
-              </Text>
-              <Pressable
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: isOldEnough, disabled: busy }}
-                disabled={busy}
-                onPress={() => setOldEnough(!isOldEnough)}
-                style={styles.age}
-              >
-                <Text weight={600} size={17} style={{ flex: 1 }}>
-                  I’m 13 or over
-                </Text>
-                <Tick checked={isOldEnough} />
-              </Pressable>
-              {problem ? (
-                <Text accessibilityRole="alert" weight={600}>
-                  {problem}
-                </Text>
-              ) : null}
-              <Button
-                label="Accept the rules"
-                disabled={busy || !isOldEnough}
-                onPress={() => accept(rules.version)}
-                style={styles.button}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ disabled: busy }}
-                disabled={busy}
-                onPress={refuse}
-                style={styles.no}
-              >
-                <Text weight={600} size={17}>
-                  {rules.isNew ? "Don’t make an account" : "Not now"}
-                </Text>
-              </Pressable>
-            </>
-          ) : (
-            <Button label="Close" onPress={close} style={styles.button} />
-          )}
-        </View>
+        {rules ? (
+          <Text size={15} colour={colours.muted} style={styles.ifNot}>
+            {rules.isNew
+              ? "You need to accept these to have an account. Without one, you can still keep a diary on this phone."
+              : "Your diary and private lists stay the same if you say no. You just can’t make a list public, add to a public list, show your visits in one, or comment or react there."}
+          </Text>
+        ) : null}
       </ScrollView>
+      {/* Always in sight, so that saying no is as easy to find as saying yes. */}
+      <View
+        style={[
+          styles.answers,
+          { borderTopColor: colours.saucer, paddingBottom: Math.max(insets.bottom, 16) },
+        ]}
+      >
+        {rules ? (
+          <>
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: isOldEnough, disabled: busy }}
+              disabled={busy}
+              onPress={() => setOldEnough(!isOldEnough)}
+              style={styles.age}
+            >
+              <Text weight={600} size={17} style={{ flex: 1 }}>
+                I’m 13 or over
+              </Text>
+              <Tick checked={isOldEnough} />
+            </Pressable>
+            {problem ? (
+              <Text accessibilityRole="alert" weight={600}>
+                {problem}
+              </Text>
+            ) : null}
+            <Button
+              label="Accept"
+              disabled={busy || !isOldEnough}
+              onPress={() => accept(rules.version)}
+              style={styles.button}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: busy }}
+              disabled={busy}
+              onPress={refuse}
+              style={styles.no}
+            >
+              <Text weight={600} size={17}>
+                {rules.isNew ? "Decline" : "Not now"}
+              </Text>
+            </Pressable>
+          </>
+        ) : (
+          <Button label="Close" onPress={close} style={styles.button} />
+        )}
+      </View>
     </View>
   );
 }
@@ -173,7 +182,8 @@ const styles = StyleSheet.create({
     gap: 4,
     alignSelf: "flex-start",
   },
-  answers: { flex: 1, justifyContent: "flex-end", gap: 8, paddingHorizontal: 20, paddingTop: 16 },
+  ifNot: { lineHeight: 22, paddingHorizontal: 20, paddingTop: 10 },
+  answers: { gap: 4, paddingHorizontal: 20, paddingTop: 4, borderTopWidth: 1 },
   age: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: 14 },
   button: { borderRadius: 18 },
   no: { minHeight: 48, alignItems: "center", justifyContent: "center" },

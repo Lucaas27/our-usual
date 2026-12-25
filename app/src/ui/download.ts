@@ -20,7 +20,7 @@ export function useDownload() {
     } catch (error) {
       console.error(error);
       Alert.alert(
-        "Your file wasn’t made",
+        "Download failed",
         "Check that your phone has space, then try again.",
         undefined,
         look,
@@ -41,7 +41,7 @@ export function useDownload() {
       ].join("\n\n"),
       [
         { text: "Cancel", style: "cancel" },
-        { text: "Make the file", onPress: () => void make() },
+        { text: "Download", onPress: () => void make() },
       ],
       look,
     );

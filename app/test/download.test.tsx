@@ -360,6 +360,6 @@ it("says so when the file can't be made", async () => {
   await press("Download my diary");
   expect(jest.mocked(Alert.alert).mock.lastCall![1]).not.toMatch(/phone yet/);
   await agree();
-  expect(jest.mocked(Alert.alert).mock.lastCall![0]).toBe("Your file wasn’t made");
+  expect(jest.mocked(Alert.alert).mock.lastCall![0]).toBe("Download failed");
   expect(screen.getByRole("button", { name: "Download my diary" })).toBeEnabled();
 });

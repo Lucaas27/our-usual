@@ -15,7 +15,7 @@ async function throwAway() {
   const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
   await press("Close");
   const buttons = alert.mock.lastCall?.[2];
-  await act(async () => buttons?.find(({ text }) => text === "Throw away")?.onPress?.());
+  await act(async () => buttons?.find(({ text }) => text === "Discard")?.onPress?.());
 }
 const image = (name: string | RegExp) => screen.queryAllByRole("image", { name });
 /** The small pictures in the form. */

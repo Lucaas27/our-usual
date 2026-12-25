@@ -41,7 +41,7 @@ export function ReportSheet({
         footer={<Button label="Done" onPress={finish} style={styles.button} />}
       >
         <Text accessibilityRole="alert" colour={colours.muted} style={{ lineHeight: 24 }}>
-          We’ll look at your report within three days.
+          We’ll look at your report as soon as possible.
           {blocksToo ? ` You and ${name} won’t see each other again.` : ""}
         </Text>
       </Sheet>
@@ -110,7 +110,7 @@ export function ReportSheet({
         />
       </View>
       <Text size={15} colour={colours.muted} style={{ lineHeight: 21 }}>
-        We look at every report within three days. {name} isn’t told who sent it.
+        We look at every report as soon as possible. {name} isn’t told who sent it.
       </Text>
       <Pressable
         accessibilityRole="link"
@@ -118,7 +118,7 @@ export function ReportSheet({
         style={styles.rules}
       >
         <Text size={15} weight={600} colour={colours.accent}>
-          Read the rules
+          Read the Terms and Conditions
         </Text>
       </Pressable>
       {problem ? (

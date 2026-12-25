@@ -77,7 +77,8 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 <ul>
 <li><strong>How you sign in.</strong> Apple or Google gives us a code that stands for you. We don’t ask for your email address or keep it, and we never see your password.</li>
 <li><strong>Your profile.</strong> The name you choose, and a photo if you add one.</li>
-<li><strong>The rules.</strong> When you accepted them, and which version.</li>
+<li><strong>The Terms and Conditions.</strong> When you accepted them, and which version.</li>
+<li><strong>Your devices.</strong> The model of each device you’re signed in on, such as iPhone 17, and the day it was last used. This lets you see them in Settings and sign them out. We delete it when you sign out, or after a year without use.</li>
 <li><strong>Your diary.</strong> Places, dates, scores, dishes, prices, notes, photos, who you were with, and places you want to try.</li>
 <li><strong>Your lists.</strong> Who is in them, invitations, comments and reactions.</li>
 <li><strong>Notifications.</strong> If you switch them on, a code from Apple that lets us reach your phone. We delete it when you switch them all off or sign out.</li>
@@ -139,7 +140,7 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 </ul>
 
 <h2>Children</h2>
-<p>TasteDiary isn’t for anyone under 13. When you accept the rules, you also say that you’re 13 or over. We don’t ask for your age or date of birth. If you think a child has an account, write to us and we’ll delete it.</p>
+<p>TasteDiary isn’t for anyone under 13. When you accept the Terms and Conditions, you also say that you’re 13 or over. We don’t ask for your age or date of birth. If you think a child has an account, write to us and we’ll delete it.</p>
 
 <h2>Changes</h2>
 <p>If we change this page, we’ll change the date at the top. If a change matters to you, we’ll tell you in the app before it happens.</p>

@@ -9,8 +9,9 @@ Read all of it before launch, and whenever a new company, a paid plan or a new k
 | The page says | It rests on |
 |---|---|
 | No email address, and never a password | `server/src/identity.ts` reads only the provider's code for a person. `sign_ins` has no other column for it |
-| When they accepted the rules, and which version | `/me/rules` in `server/src/accounts.ts`, and `rules_version` and `rules_accepted_at` in `people` |
+| When they accepted the Terms and Conditions, and which version | `/me/rules` in `server/src/accounts.ts`, and `rules_version` and `rules_accepted_at` in `people` |
 | Your phone's code for notifications goes when they are all off, or on signing out | `server/src/notices.ts`, and `devices`, which goes with the session |
+| The model of each signed-in device and the day it was last used, until it signs out or a year without use | `model` and `last_used_at` in `sessions`. `modelOf` in `server/src/signed-in.ts` takes the model and nothing else, never the name someone gave their phone |
 | That we stopped someone, and when | `suspensions`. Only a command in `server/safety/` writes there |
 | A report keeps the words, and what others could see of a visit or profile with its photos | `keepWhatItIsAbout` in `server/src/reports.ts`, through `forOthers`. A new field that others can see is then kept too |
 | One thing a computer decides: which photos wait. Three days, two people, until a person has looked | `whyPhotosWait`, `newFor` and `enoughReports` in `server/src/safety.ts`. Anything else that is decided about a person by itself needs a sentence first |
@@ -69,5 +70,5 @@ Read all of it before launch, and whenever a new company, a paid plan or a new k
 | Download the diary, with its photos, in Settings | `app/src/download.ts` |
 | Delete the account in Settings, or by writing to us | `app/src/app/settings.tsx`, and answering the inbox |
 | An answer within a month | Habit: look at the inbox every few days |
-| People say that they are 13 or over, and we don't ask for an age | `app/src/app/rules.tsx`. The server keeps only that the rules were accepted |
+| People say that they are 13 or over, and we don't ask for an age | `app/src/app/rules.tsx`. The server keeps only that the Terms and Conditions were accepted |
 | We tell people in the app before a change that matters to them | Habit: nothing in the app does this by itself. Decide how each time the page changes |

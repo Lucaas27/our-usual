@@ -105,9 +105,9 @@ export function StartQuestions() {
           "Something went wrong last time",
           "Would you like to tell us, so that we can fix it? You’ll see what we get before you send it.",
           [
-            { text: "No, thanks", style: "cancel", onPress: forgetLastError },
+            { text: "Not now", style: "cancel", onPress: forgetLastError },
             {
-              text: "Yes",
+              text: "Report problem",
               onPress: () => open({ pathname: "/contact", params: { details: "yes" } }),
             },
           ],
@@ -121,12 +121,12 @@ export function StartQuestions() {
       if (!draft) return;
       const { placeName, start } = draft;
       ask(
-        "Carry on with your visit?",
+        "Continue your visit?",
         `You were writing about ${placeName ?? "a visit"} when TasteDiary closed.`,
         [
-          { text: "Throw away", style: "destructive", onPress: throwAway },
+          { text: "Discard", style: "destructive", onPress: throwAway },
           {
-            text: "Carry on",
+            text: "Continue",
             isPreferred: true,
             onPress: () => open({ pathname: "/log", params: startOf(start) }),
           },

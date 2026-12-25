@@ -102,12 +102,12 @@ export function SharedReview({
 
   const takeOut = () =>
     Alert.alert(
-      "Take this out of the list?",
+      "Remove this from the list?",
       `It stays in ${name}’s diary, but nobody will see it here again. Its comments go too. This can’t be undone.`,
       [
-        { text: "Keep it", style: "cancel" },
+        { text: "Cancel", style: "cancel" },
         {
-          text: "Take out",
+          text: "Remove",
           style: "destructive",
           onPress: () =>
             run(async () => {
@@ -212,8 +212,8 @@ export function SharedReview({
           {isOwner && !isMine && !isPublic ? (
             <Action
               icon={X}
-              text="Take out"
-              label={`Take ${name}’s out of the list`}
+              text="Remove"
+              label={`Remove ${name}’s from the list`}
               disabled={busy}
               onPress={takeOut}
             />
@@ -401,7 +401,7 @@ function Comment({
   const { short, long } = ago(at);
   const confirm = () =>
     Alert.alert("Delete this comment?", "It can’t be brought back.", [
-      { text: "Keep it", style: "cancel" },
+      { text: "Cancel", style: "cancel" },
       { text: "Delete", style: "destructive", onPress: onDelete },
     ]);
   return (

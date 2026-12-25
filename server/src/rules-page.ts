@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import { newKey } from "./keys.ts";
 
-// The rules of use, which people accept in the app. Every sentence is a rule or a promise, and some
+// The Terms and Conditions, which people accept in the app. The code calls them the rules. Every
+// sentence is a rule or a promise, and some
 // name what the code does or what docs/safety.md says we do. Lucas approves the words.
 
 /**
@@ -12,7 +13,10 @@ export const rulesVersion = "2026-12-25";
 
 export const rulesPage = new Hono<{ Bindings: Cloudflare.Env }>();
 
-rulesPage.get("/rules", (c) => {
+// Where they were before they had this name.
+rulesPage.get("/rules", (c) => c.redirect("/terms", 301));
+
+rulesPage.get("/terms", (c) => {
 	const nonce = newKey();
 	return c.html(page(nonce), 200, {
 		"Content-Security-Policy": [
@@ -42,7 +46,7 @@ const page = (nonce: string) => `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="dark light">
-<title>Rules for using TasteDiary</title>
+<title>TasteDiary Terms and Conditions</title>
 <style nonce="${nonce}">
 :root { --background: #171b27; --ink: #f3f5fb; --muted: #a9b1c6; --accent: #aebbff; }
 @media (prefers-color-scheme: light) {
@@ -63,10 +67,10 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 </head>
 <body>
 <main>
-<h1>Rules for using TasteDiary</h1>
+<h1>Terms and Conditions</h1>
 <p class="date">Last changed on ${day}</p>
 
-<p>TasteDiary is made by Lucas Gomes in the United Kingdom. These rules are between you and him. They cover your account and everything other people can see: your name and photo, and what you put or say in lists.</p>
+<p>TasteDiary is made by Lucas Gomes in the United Kingdom. These terms are between you and him. They cover your account and everything other people can see: your name and photo, and what you put or say in lists.</p>
 <p>You must be 13 or over to have an account.</p>
 
 <h2>What isn’t allowed</h2>
@@ -83,9 +87,9 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 <p>An honest low score is fine, and so is saying why.</p>
 
 <h2>What we do about it</h2>
-<p>You can report a visit, a comment or a person in the app, with the three dots beside them. We look at every report within three days.</p>
+<p>You can report a visit, a comment or a person in the app, with the three dots beside them. We look at every report as soon as possible.</p>
 <ul>
-<li>We remove what breaks these rules. If it looks illegal, we remove it as soon as we know about it.</li>
+<li>We remove what breaks these terms. If it looks illegal, we remove it as soon as we know about it.</li>
 <li>We can suspend or ban the account it came from. How serious it is, and whether it happened before, decides which.</li>
 <li>If someone is in danger, or the law requires it, we can tell the police.</li>
 </ul>
@@ -102,13 +106,13 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
 <h2>If you want to stop</h2>
 <p>You can stop at any time. To delete your account, open Settings in the app and choose Delete account. You can also keep a diary on your phone without an account.</p>
-<p>If you already had an account and don’t accept these rules, your diary stays as it is. You just can’t make a list public, add to a public list, show your visits in one, or comment or react there.</p>
+<p>If you already had an account and don’t accept these terms, your diary stays as it is. You just can’t make a list public, add to a public list, show your visits in one, or comment or react there.</p>
 
 <h2>The law</h2>
-<p>UK law applies to these rules.</p>
+<p>UK law applies to these terms.</p>
 
 <h2>Changes</h2>
-<p>If we change what these rules mean, we’ll change the date at the top and ask you in the app to accept them again.</p>
+<p>If we change what these terms mean, we’ll change the date at the top and ask you in the app to accept them again.</p>
 </main>
 </body>
 </html>

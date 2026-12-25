@@ -26,6 +26,7 @@ it("takes a database with people in it from 0012 to the end, and suits the code 
 		"0015",
 		"0016",
 		"0017",
+		"0018",
 	]);
 	await applyD1Migrations(DB, all.slice(0, last + 1));
 
@@ -43,6 +44,7 @@ it("takes a database with people in it from 0012 to the end, and suits the code 
 	await write("sam");
 	await applyD1Migrations(DB, all);
 	expect(await DB.prepare("SELECT must_prove FROM sessions").first("must_prove")).toBe(0);
+	expect(await DB.prepare("SELECT model FROM sessions").first("model")).toBeNull();
 	expect(await DB.prepare("SELECT rules_version FROM people").first("rules_version")).toBeNull();
 	expect(await DB.prepare("SELECT kept FROM reports").first("kept")).toBeNull();
 

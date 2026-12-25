@@ -56,7 +56,7 @@ const settle = () => act(async () => void (await jest.advanceTimersByTimeAsync(5
 
 const suspended = "Your account is suspended";
 const wentWrong = "Something went wrong last time";
-const carryOn = "Carry on with your visit?";
+const carryOn = "Continue your visit?";
 /** As if the app closed because of a mistake, in the middle of a visit. */
 function closedBefore() {
   new File(Paths.cache, "last-error.txt").writeSync(describeError(new Error("Oh no")));
@@ -85,7 +85,7 @@ it("asks one thing at a time: the rules, a suspension, what went wrong, then the
   expect(titles()).toEqual([]);
 
   await fireEvent.press(screen.getByRole("checkbox", { name: "I’m 13 or over" }));
-  await press("Accept the rules");
+  await press("Accept");
   await waitFor(() => expect(titles()).toEqual([suspended]));
   expect(screen).toHavePathname("/");
   await settle();
@@ -93,14 +93,14 @@ it("asks one thing at a time: the rules, a suspension, what went wrong, then the
 
   await answer("OK");
   expect(titles()).toEqual([suspended, wentWrong]);
-  await answer("Yes");
+  await answer("Report problem");
   expect(screen).toHavePathname("/contact");
   await settle();
   expect(titles()).toEqual([suspended, wentWrong]);
 
   await press("Back");
   await waitFor(() => expect(titles()).toEqual([suspended, wentWrong, carryOn]));
-  await answer("Carry on");
+  await answer("Continue");
   expect(screen).toHavePathname("/log");
   expect(screen.getByLabelText("Note for future me")).toHaveProp("value", "Window seat");
 });
@@ -114,7 +114,7 @@ it("doesn't hold back the visit for long when the server is slow, nor cover it w
   expect(titles()).toEqual([]);
   await act(async () => jest.advanceTimersByTime(2000));
   expect(titles()).toEqual([carryOn]);
-  await answer("Carry on");
+  await answer("Continue");
   expect(screen).toHavePathname("/log");
   await act(async () => arrive(Response.json({ ...profile, rules })));
   expect(readAccount()?.profile.rules).toEqual(rules);
@@ -133,7 +133,7 @@ it("says only that the account was deleted, and keeps what went wrong for the ne
   await screen.unmount();
   await start();
   expect(titles()).toEqual(["Your account was deleted", wentWrong]);
-  await answer("No, thanks");
+  await answer("Not now");
 });
 
 // Last, because a version stays too old until the app is opened again.
@@ -146,6 +146,6 @@ it("asks to update before anything else, and leaves the rest until that is close
   expect(titles()).toEqual([]);
   await press("Open my diary");
   await waitFor(() => expect(titles()).toEqual([wentWrong]));
-  await answer("No, thanks");
+  await answer("Not now");
   expect(titles()).toEqual([wentWrong, carryOn]);
 });

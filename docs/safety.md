@@ -1,6 +1,6 @@
 # Reports
 
-The app promises that we look at every report within three days. Reports wait in the `reports` table of the live database. The server emails us when a new one arrives, without what was said, and once a day while one has waited for two days or more. The table is what counts, because an email can go missing.
+The app promises that we look at every report as soon as possible. Reports wait in the `reports` table of the live database. The server emails us when a new one arrives, without what was said, and once a day while one has waited for two days or more. The table is what counts, because an email can go missing.
 
 Everything below is a command, so nobody types SQL into the live database. Run them inside `server/`, after `export CLOUDFLARE_ACCOUNT_ID=…`. Each names the server, `test` or `live`, says what it will do, and waits for you to type `yes`. They are in `server/safety/commands.ts`, with tests.
 
