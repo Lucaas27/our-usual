@@ -148,6 +148,15 @@ jobs:
         working-directory: server
     steps:
       - uses: actions/checkout@v6
+      # Two merges close together can get here in the wrong order. The older one must not go last.
+      - name: See if this is still the newest
+        id: newest
+        run: |
+          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" ]; then
+            echo "yes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main has something newer, which deploys itself. This one is skipped."
+          fi
       - uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
@@ -158,12 +167,14 @@ jobs:
       # Building runs everyone's code, so it never happens in a step that has the key.
       - run: npm run build -- --mode staging
       - name: Deploy the test server
+        if: steps.newest.outputs.yes
         run: ./deploy.sh test
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - run: npm run build
       - name: Deploy the live server
+        if: steps.newest.outputs.yes
         run: ./deploy.sh live
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
