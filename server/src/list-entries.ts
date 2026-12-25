@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { mostInList } from "./account-limits.ts";
 import { hashOf } from "./keys.ts";
 import { mayOpen } from "./lists.ts";
 import { mild } from "./mild-words.ts";
@@ -209,7 +210,7 @@ export const photoKeyOf = (personId: string, visitId: string, photo: string) =>
 /**
  * Puts these visits and places to try in the lists they now name, and takes them out of the others.
  * It reads the diary as it was kept, so a change that came too late does nothing. A list that the
- * person isn't in is passed over.
+ * person isn't in is passed over, and so is one where they have as many as one person may.
  */
 export function fileInLists(db: D1Database, personId: string, ids: Array<string>) {
 	const named = `SELECT diary.id AS entry_id, list.value AS list_id
@@ -226,11 +227,24 @@ export function fileInLists(db: D1Database, personId: string, ids: Array<string>
 			.bind(personId, JSON.stringify(ids)),
 		db
 			.prepare(
-				`INSERT INTO list_entries (list_id, person_id, entry_id)
-				SELECT list_people.list_id, ?1, named.entry_id FROM (${named}) AS named
-				JOIN list_people ON list_people.list_id = named.list_id
-					AND list_people.person_id = ?1 AND list_people.joined_at IS NOT NULL
-				WHERE true ON CONFLICT DO NOTHING`,
+				`WITH fresh AS MATERIALIZED (
+					SELECT DISTINCT list_people.list_id, named.entry_id FROM (${named}) AS named
+					JOIN list_people ON list_people.list_id = named.list_id
+						AND list_people.person_id = ?1 AND list_people.joined_at IS NOT NULL
+					WHERE NOT EXISTS (SELECT 1 FROM list_entries AS entry
+						WHERE entry.list_id = named.list_id AND entry.person_id = ?1
+							AND entry.entry_id = named.entry_id)
+				), had AS MATERIALIZED (
+					SELECT list_id, (SELECT count(*) FROM list_entries AS entry
+						WHERE entry.list_id = lists.list_id AND entry.person_id = ?1) AS count
+					FROM (SELECT DISTINCT list_id FROM fresh) AS lists
+				)
+				INSERT INTO list_entries (list_id, person_id, entry_id)
+				SELECT list_id, ?1, entry_id FROM (
+					SELECT fresh.list_id, fresh.entry_id, had.count
+						+ row_number() OVER (PARTITION BY fresh.list_id ORDER BY fresh.entry_id) AS place
+					FROM fresh JOIN had ON had.list_id = fresh.list_id)
+				WHERE place <= ${mostInList} ON CONFLICT DO NOTHING`,
 			)
 			.bind(personId, JSON.stringify(ids)),
 	];

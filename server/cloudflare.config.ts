@@ -56,6 +56,10 @@ export default defineConfig(({ mode }) => {
 					namespace: isTest ? "2004" : "2003",
 					simple: { limit: 60, period: 60 },
 				}),
+				PHOTO_LIMIT: bindings.rateLimit({
+					namespace: isTest ? "2012" : "2011",
+					simple: { limit: 300, period: 60 },
+				}),
 				NOTICE_LIMIT: bindings.rateLimit({
 					namespace: isTest ? "2010" : "2009",
 					simple: { limit: 5, period: 60 },

@@ -1,13 +1,22 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import {
+	hasRoomForPhoto,
+	hasWrittenTooMuch,
+	mostBytes,
+	mostEntries,
+	noteWritten,
+} from "./account-limits.ts";
 import { fileInLists, photoKeyOf } from "./list-entries.ts";
+import { notTooManyChanges, notTooManyPhotos } from "./not-too-often.ts";
 import { isJpeg, noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
 const mostChanges = 50;
 const largestBody = 32 * 1024;
-const largestPhoto = 5 * 1024 * 1024;
+/** The app makes them a few hundred kilobytes each. */
+const largestPhoto = 3 * 1024 * 1024;
 const page = 200;
 
 type Kind = "visit" | "want";
@@ -23,9 +32,13 @@ diary.use(noStore, signedIn);
 /**
  * Keeps each change, unless the account already has a later one for the same thing. A deleted visit
  * stays deleted, because its photos are gone. A place to try can be added again.
+ *
+ * A full account keeps what fits, and names the rest. The answer is 413 because older versions of the
+ * app then send each change by itself, keep the ones that were refused, and carry on.
  */
 diary.post(
 	"/changes",
+	notTooManyChanges,
 	bodyLimit({
 		maxSize: mostChanges * largestBody,
 		onError: (c) => c.json({ error: "too_large" }, 413),
@@ -36,21 +49,24 @@ diary.post(
 			return c.json({ error: "invalid_changes" }, 400);
 		}
 		const personId = c.get("personId");
+		if (await hasWrittenTooMuch(c.env.DB, personId)) {
+			return c.json({ error: "too_many_tries" }, 429);
+		}
+		const ids = changes.map(({ id }) => id);
 		const before = await photosIn(c.env.DB, personId, changes);
-		await c.env.DB.batch([
+		const results = await c.env.DB.batch([
 			...changes.map((change) => keep(c.env.DB, personId, change)),
-			...fileInLists(
-				c.env.DB,
-				personId,
-				changes.map(({ id }) => id),
-			),
+			...fileInLists(c.env.DB, personId, ids),
+			forgetPhotos(c.env.DB, personId, ids),
 		]);
+		await noteWritten(c.env.DB, personId, results);
 		const after = await photosIn(c.env.DB, personId, changes);
 		const gone = [...before].filter((key) => !after.has(key));
 		if (gone.length > 0) {
 			await deletePhotos(c.env.PHOTOS, gone);
 		}
-		return c.body(null, 204);
+		const refused = await refusedAmong(c.env.DB, personId, changes);
+		return refused.length > 0 ? c.json({ error: "account_full", refused }, 413) : c.body(null, 204);
 	},
 );
 
@@ -90,17 +106,23 @@ const photoPath = "/visits/:visit/photos/:photo";
 
 diary.put(
 	photoPath,
+	notTooManyPhotos,
 	bodyLimit({ maxSize: largestPhoto, onError: (c) => c.json({ error: "too_large" }, 413) }),
 	async (c) => {
 		const key = await photoKey(c);
 		if (!key) {
 			return c.json({ error: "no_photo" }, 404);
 		}
+		const place = [c.get("personId"), c.req.param("visit"), c.req.param("photo")] as const;
+		if (!(await hasRoomForPhoto(c.env.DB, ...place))) {
+			return c.json({ error: "account_full" }, 413);
+		}
 		const photo = new Uint8Array(await c.req.arrayBuffer());
 		if (!isJpeg(photo)) {
 			return c.json({ error: "not_a_photo" }, 400);
 		}
 		await c.env.PHOTOS.put(key, photo);
+		await notePhoto(c.env.DB, ...place);
 		// The visit may have been deleted while the photo was on its way.
 		if (!(await photoKey(c))) {
 			await c.env.PHOTOS.delete(key);
@@ -126,18 +148,72 @@ diary.get(photoPath, async (c) => {
 	});
 });
 
+/**
+ * Does nothing if the account has no room for it. A change that makes something smaller, or deletes
+ * it, always fits. So does deleting what the account never had, but then there's nothing to keep.
+ */
 const keep = (db: D1Database, personId: string, { id, kind, changedAt, body }: Change) =>
 	db
 		.prepare(
 			`INSERT INTO diary (person_id, id, kind, body, changed_at, seq)
-			VALUES (?1, ?2, ?3, ?4, ?5,
-				(SELECT coalesce(max(seq), 0) + 1 FROM diary WHERE person_id = ?1))
+			SELECT ?1, ?2, ?3, ?4, ?5,
+				(SELECT coalesce(max(seq), 0) + 1 FROM diary WHERE person_id = ?1)
+			FROM (SELECT 1) LEFT JOIN diary_totals AS total ON total.person_id = ?1
+			LEFT JOIN diary AS old ON old.person_id = ?1 AND old.id = ?2
+			WHERE (?4 IS NULL OR old.body IS NOT NULL OR coalesce(total.entries, 0) < ${mostEntries})
+				AND (coalesce(length(CAST(?4 AS BLOB)), 0) <= length(CAST(old.body AS BLOB))
+					OR (?4 IS NULL AND old.id IS NOT NULL)
+					OR coalesce(total.bytes, 0) - coalesce(length(CAST(old.body AS BLOB)), 0)
+						+ iif(old.id IS NULL, 200 + length(CAST(?2 AS BLOB)), 0)
+						+ coalesce(length(CAST(?4 AS BLOB)), 0) <= ${mostBytes})
 			ON CONFLICT (person_id, id) DO UPDATE
 			SET body = excluded.body, changed_at = excluded.changed_at, seq = excluded.seq
 			WHERE excluded.changed_at > diary.changed_at AND excluded.kind = diary.kind
 				AND (diary.kind = 'want' OR diary.body IS NOT NULL)`,
 		)
 		.bind(personId, id, kind, body === null ? null : JSON.stringify(body), changedAt);
+
+/** Those that the account had no room for. One that came too late, or is deleted, isn't refused. */
+async function refusedAmong(db: D1Database, personId: string, changes: Array<Change>) {
+	const sent = changes.flatMap(({ id, kind, changedAt, body }) =>
+		body === null ? [] : [{ id, kind, changedAt }],
+	);
+	const { results } = await db
+		.prepare(
+			`SELECT DISTINCT sent.value ->> 'id' AS id FROM json_each(?2) AS sent
+			LEFT JOIN diary ON diary.person_id = ?1 AND diary.id = sent.value ->> 'id'
+			WHERE diary.id IS NULL OR (diary.changed_at < sent.value ->> 'changedAt'
+				AND diary.kind = sent.value ->> 'kind'
+				AND (diary.kind = 'want' OR diary.body IS NOT NULL))`,
+		)
+		.bind(personId, JSON.stringify(sent))
+		.all<{ id: string }>();
+	return results.map(({ id }) => id);
+}
+
+/** Remembers that a photo is in the bucket, if its visit still has it. */
+const notePhoto = (db: D1Database, personId: string, visitId: string, photo: string) =>
+	db
+		.prepare(
+			`INSERT INTO diary_photos (person_id, visit_id, photo)
+			SELECT person_id, id, ?3 FROM diary WHERE person_id = ?1 AND id = ?2
+				AND EXISTS (SELECT 1 FROM json_each(diary.body, '$.photos') WHERE value = ?3)
+			ON CONFLICT DO NOTHING`,
+		)
+		.bind(personId, visitId, photo)
+		.run();
+
+/** Forgets the photos that these visits no longer have. */
+const forgetPhotos = (db: D1Database, personId: string, ids: Array<string>) =>
+	db
+		.prepare(
+			`DELETE FROM diary_photos WHERE person_id = ?1
+				AND visit_id IN (SELECT value FROM json_each(?2))
+				AND NOT EXISTS (SELECT 1 FROM diary, json_each(diary.body, '$.photos') AS named
+					WHERE diary.person_id = ?1 AND diary.id = diary_photos.visit_id
+						AND named.value = diary_photos.photo)`,
+		)
+		.bind(personId, JSON.stringify(ids));
 
 /** Where a photo is kept, but only if it belongs to one of this person's visits. */
 async function photoKey(c: Context<SignedIn>) {

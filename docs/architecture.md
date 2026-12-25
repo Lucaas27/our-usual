@@ -142,6 +142,10 @@ They are far above what anyone does by hand, and stop one person from filling th
 
 | What | At most |
 |---|---|
+| Visits and places to try in an account | 10,000, with 20 MB of text in all |
+| Photos in an account | 5,000, of 3 MB each |
+| Visits and places to try of one person in a list | 500 |
+| Saving to the account | About 60 batches of changes and 300 photos a minute, and 25,000 database rows a day |
 | Changes to lists, invitations, comments and reactions | About 60 a minute for each person |
 | Lists | 100 of your own, and 200 with those of others |
 | People in a list | 10, with those who were asked |
