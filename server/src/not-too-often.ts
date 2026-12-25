@@ -24,3 +24,14 @@ export const notTooMuch: MiddlewareHandler<SignedIn> = async (c, next) => {
 	const { success } = await c.env.CHANGE_LIMIT.limit({ key: c.get("personId") });
 	return success ? next() : c.json({ error: "too_many_tries" }, 429);
 };
+
+/** The phone sends 25 changes at a time, so even a long diary gets there in a few minutes. */
+export const notTooManyChanges: MiddlewareHandler<SignedIn> = async (c, next) => {
+	const { success } = await c.env.CHANGE_LIMIT.limit({ key: `diary:${c.get("personId")}` });
+	return success ? next() : c.json({ error: "too_many_tries" }, 429);
+};
+
+export const notTooManyPhotos: MiddlewareHandler<SignedIn> = async (c, next) => {
+	const { success } = await c.env.PHOTO_LIMIT.limit({ key: c.get("personId") });
+	return success ? next() : c.json({ error: "too_many_tries" }, 429);
+};
