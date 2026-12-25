@@ -7,6 +7,12 @@ People update when they like, so the server meets old versions for a long time. 
 - The diary on the phone stays readable, and people can still log visits. Those wait on the phone, and go to the account after the update.
 - Signing out, deleting the account and Contact us work from any version. Never change those requests in a way that an old version doesn't know.
 
+## Proving who someone is
+
+The app sends `Can-Prove: yes` with every request, from the first version that asks people to sign in again before deleting their account. Once a phone has said so, the server insists on that new sign-in, and no longer lets that phone add another way to sign in. It is a header and not a version number so that no version can be shut out by a wrong guess. A phone that goes back to an older version must update again to delete the account.
+
+Once every supported version sends it, make the server insist for everyone, and remove `POST /me/sign-ins`.
+
 ## Raising the oldest version
 
 `0.0.0` means that every version works. Prefer to leave it there, and to change the server in ways that old versions understand.
