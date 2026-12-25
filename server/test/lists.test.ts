@@ -117,6 +117,52 @@ it("hides a list from everyone else while it is private, and stops its links", a
 	expect((await request("GET", `/invitations/${code}`)).status).toBe(404);
 	expect(await join(tom, code)).toBe(404);
 	expect(await alex.status("POST", `/lists/${list}/links`)).toBe(409);
+	// Shared again, the old link stays dead.
+	await alex.status("PUT", `/lists/${list}`, { name: "Us", audience: "people" });
+	expect((await request("GET", `/invitations/${code}`)).status).toBe(404);
+	expect(await join(tom, code)).toBe(404);
+	expect(await join(tom, await alex.link(list))).toBe(200);
+});
+
+it("lets the owner stop the links of one list that nobody has used", async () => {
+	const [alex, sam, tom] = [await person("Alex"), await person("Sam"), await person("Tom")];
+	const [list, other] = [await alex.make(), await alex.make("Other")];
+	await join(sam, await alex.link(list));
+	const codes = [await alex.link(list), await alex.link(list)];
+	const kept = await alex.link(other);
+	const linksOf = async (who: Person) =>
+		(await who.read()).lists.find(({ id }) => id === list)?.links;
+	expect([await linksOf(alex), await linksOf(sam)]).toEqual([2, 0]);
+	for (const who of [sam, tom]) {
+		expect(await who.status("DELETE", `/lists/${list}/links`)).toBe(404);
+	}
+	expect((await request("DELETE", `/lists/${list}/links`)).status).toBe(401);
+	expect(await linksOf(alex)).toBe(2);
+	// A second time does no harm.
+	expect(await alex.status("DELETE", `/lists/${list}/links`)).toBe(204);
+	expect(await alex.status("DELETE", `/lists/${list}/links`)).toBe(204);
+	expect(await linksOf(alex)).toBe(0);
+	for (const code of codes) {
+		expect((await request("GET", `/invitations/${code}`)).status).toBe(404);
+		expect(await join(tom, code)).toBe(404);
+	}
+	// Whoever is in stays in, and so do the links of another list.
+	expect(names((await alex.read()).lists.find(({ id }) => id === list))).toEqual(["Alex", "Sam"]);
+	expect(await join(tom, kept)).toBe(200);
+});
+
+it("stops a list's links when its owner removes someone, but not when someone leaves", async () => {
+	const [alex, sam, tom] = [await person("Alex"), await person("Sam"), await person("Tom")];
+	const list = await alex.make();
+	await join(sam, await alex.link(list));
+	const code = await alex.link(list);
+	// Nobody was removed by either of these.
+	expect(await sam.status("DELETE", `/lists/${list}/people/${sam.id}`)).toBe(204);
+	expect(await alex.status("DELETE", `/lists/${list}/people/${tom.id}`)).toBe(404);
+	expect(await join(sam, code)).toBe(200);
+	const next = await alex.link(list);
+	expect(await alex.status("DELETE", `/lists/${list}/people/${sam.id}`)).toBe(204);
+	expect(await join(sam, next)).toBe(404);
 });
 
 it("invites people you know, who can say yes or no", async () => {
@@ -179,7 +225,7 @@ it("has room for ten people, counting those who were asked", async () => {
 	await join(last, await alex.link(first));
 	expect(await alex.status("PUT", `/lists/${list}/people/${last.id}`)).toBe(409);
 	// The link still works once there is room.
-	await alex.status("DELETE", `/lists/${list}/people/${others[0].id}`);
+	await others[0].status("DELETE", `/lists/${list}/people/${others[0].id}`);
 	expect(await join(last, code)).toBe(200);
 });
 

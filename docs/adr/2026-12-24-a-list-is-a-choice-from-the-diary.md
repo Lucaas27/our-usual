@@ -18,7 +18,7 @@
 - Someone who joins a list that is already public shows at once, but only if their app told them so before they joined. Older apps promised to ask first, so the phone says which it was.
 - Looking at public lists needs an account, and the phone sends the middle of the town someone chose, not where they are.
 - Someone who may not see a list gets the same answer as for one that doesn't exist.
-- People join by a link that lets one person in, once, within 14 days. Only a hash of its code is stored. Afterwards, people who share a list can be asked straight into another.
+- People join by a link that lets one person in, once, within 14 days. Only a hash of its code is stored. The owner can stop every unused link of a list at once. They also stop, for good, when the list becomes "Only me" and when its owner removes someone. Afterwards, people who share a list can be asked straight into another.
 - A list has room for ten people, counting its owner and those who haven't answered yet.
 
 ## Why

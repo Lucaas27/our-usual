@@ -69,6 +69,7 @@ The server keeps lists and who is in them. The app shows them to people with an 
 
 1. The owner makes a list, and chooses whether only they, the people in it, or anyone can open it.
 2. They send someone a link. It lets one person in, once, within 14 days. It opens without signing in to show who is asking, but joining needs an account.
+   - The owner can stop the links that nobody has used. Making the list "Only me", or removing someone, stops them too.
    - The link opens a plain web page, `server/src/join-page.ts`, which hands the code to the app's `/join` screen. The code comes after a `#`, so opening the page never sends it to the server.
 3. Someone who already shares a list can be asked into another without a link, and says yes or no.
 

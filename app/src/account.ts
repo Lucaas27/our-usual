@@ -195,11 +195,11 @@ const words: Record<string, string> = {
   list_full: "This list is full. It has room for ten people.",
   too_many_lists: "You have as many lists as TasteDiary can hold. Delete or leave one first.",
   too_many_links:
-    "This list has 20 invitations that nobody has used yet. They run out after 14 days.",
+    "This list has 20 invitations that nobody has used yet. They run out after 14 days, or you can stop them now.",
   too_many_comments: "There’s no more room for comments here.",
   list_private: "Only you can see this list. Let people in before you invite them.",
   no_list: "This list isn’t there any more, or you’re no longer in it.",
-  no_invitation: "This invitation has been used or has run out. Ask for a new one.",
+  no_invitation: "This invitation doesn’t work any more. Ask for a new one.",
   no_entry: "This isn’t in the list any more.",
   no_comment: "This comment isn’t there any more.",
 };

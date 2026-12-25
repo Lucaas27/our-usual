@@ -20,6 +20,7 @@ type List = {
   audience: string;
   ownerId: string;
   news: number;
+  links?: number;
   people: { id: string; name: string | null; photo: string | null; joined: boolean }[];
   shown?: boolean | null;
 };
@@ -359,7 +360,9 @@ describe("sharing your own list", () => {
     };
     await press("Remove Sam");
     expect(sent("DELETE", "/lists/us/people/sam")).toEqual([]);
-    await agree(/Remove Sam\?.*visits and comments leave it.*stay in their diary/);
+    await agree(
+      /Remove Sam\?.*visits and comments leave it.*stay in their diary.*unused links to this list stop/,
+    );
     await waitFor(() => expect(screen.queryByLabelText("Sam, Joined")).toBeNull());
     await press("Remove Jo");
     await agree(/Take back the invitation to Jo/);
@@ -391,6 +394,30 @@ describe("sharing your own list", () => {
     expect(jest.mocked(Share.share).mock.lastCall?.[0]).toEqual({
       message: expect.stringMatching(new RegExp(`“Us”.* https://[^ ]+/join#${code}$`)),
     });
+  });
+
+  it("stops the links nobody has used, only once sure", async () => {
+    await open("/share/us");
+    expect(screen.queryByRole("button", { name: "Stop unused links" })).toBeNull();
+    answers["POST /lists/us/links"] = () => {
+      lists[0]!.links = (lists[0]!.links ?? 0) + 1;
+      return Response.json({ code });
+    };
+    await press("Invite someone with a link");
+    expect(await screen.findByText("1 link hasn’t been used yet.")).toBeOnTheScreen();
+    await press("Invite someone with a link");
+    expect(await screen.findByText("2 links haven’t been used yet.")).toBeOnTheScreen();
+    answers["DELETE /lists/us/links"] = () => {
+      lists[0]!.links = 0;
+      return done();
+    };
+    await press("Stop unused links");
+    expect(sent("DELETE", "/lists/us/links")).toEqual([]);
+    await agree(/Stop unused links\?.*Nobody can join with them.*stays in it/);
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Stop unused links" })).toBeNull(),
+    );
+    expect(sent("DELETE", "/lists/us/links")).toHaveLength(1);
   });
 
   it("offers no more invitations when the list is full", async () => {
