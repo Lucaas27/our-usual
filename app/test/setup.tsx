@@ -55,6 +55,13 @@ jest.mock("expo-location", () => ({
   getCurrentPositionAsync: jest.fn(),
 }));
 
+// A web page opens over the app, and only a phone can draw one.
+jest.mock("expo-web-browser", () => ({
+  WebBrowserPresentationStyle: { PAGE_SHEET: "pageSheet" },
+  openBrowserAsync: jest.fn(async () => ({ type: "cancel" })),
+  dismissBrowser: jest.fn(async () => ({ type: "dismiss" })),
+}));
+
 // Until a test says otherwise, the phone hasn't asked about notifications yet.
 jest.mock("expo-notifications", () => ({
   getPermissionsAsync: jest.fn(async () => ({ granted: false, canAskAgain: true })),

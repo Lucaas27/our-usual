@@ -1,8 +1,9 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { ArrowUpRight, ChevronRight, Download } from "lucide-react-native";
+import { ChevronRight, Download } from "lucide-react-native";
 import { type ReactNode, useCallback, useState } from "react";
-import { Alert, Linking, Pressable, StyleSheet, Switch, View } from "react-native";
+import { Alert, Pressable, StyleSheet, Switch, View } from "react-native";
 import { confirmsWith, useProfile } from "../account";
+import { openPage } from "../link";
 import { type Status, useStatus } from "../outbox";
 import { countOf, useTotals } from "../places";
 import { rulesAddress } from "../rules";
@@ -125,21 +126,12 @@ export default function SettingsScreen() {
           </Row>
           <Row
             label="Terms and Conditions"
-            onPress={() =>
-              profile?.rules ? router.push("/rules") : void Linking.openURL(rulesAddress)
-            }
+            onPress={() => (profile?.rules ? router.push("/rules") : void openPage(rulesAddress))}
           >
-            {profile?.rules ? (
-              <ChevronRight size={18} color={colours.muted} />
-            ) : (
-              <ArrowUpRight size={18} color={colours.muted} />
-            )}
+            <ChevronRight size={18} color={colours.muted} />
           </Row>
-          <Row
-            label="Privacy policy"
-            onPress={() => void Linking.openURL(`${serverAddress}/privacy`)}
-          >
-            <ArrowUpRight size={18} color={colours.muted} />
+          <Row label="Privacy policy" onPress={() => void openPage(`${serverAddress}/privacy`)}>
+            <ChevronRight size={18} color={colours.muted} />
           </Row>
           <Row label="Map and data credits" onPress={() => router.push("/credits")}>
             <ChevronRight size={18} color={colours.muted} />

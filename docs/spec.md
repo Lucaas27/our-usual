@@ -112,6 +112,7 @@ You can change or delete only your own visits and comments. A list's owner can t
 - Signing out takes your diary off that phone and leaves it in your account. If something hasn't been saved yet, the app says so first.
 - Delete your account from inside the app. It erases your visits and photos from the account and the phone, for good.
 - One switch in Settings chooses between dark and light. It starts dark, and the phone remembers the choice.
+- **The app never sends you out of it for a web page.** The Terms and Conditions, the privacy policy and the pages behind the credits open over it. Only what you ask to open elsewhere does, such as a place in your maps app or an update in TestFlight.
 
 ### Location
 

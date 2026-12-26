@@ -171,7 +171,7 @@ See `docs/adr/2026-12-25-a-download-is-a-copy-to-keep.md`.
 
 ## Privacy
 
-The privacy policy is `server/src/privacy-page.ts`, at `/privacy` on the server. The app's Settings open it. Its sentences are promises, so when what is kept, shared or logged changes, change the page in the same pull request. [Privacy promises](privacy-promises.md) says what each one rests on.
+The privacy policy is `server/src/privacy-page.ts`, at `/privacy` on the server. The app's Settings open it over the app, as `openPage` in `app/src/link.ts` does for every web page. Its sentences are promises, so when what is kept, shared or logged changes, change the page in the same pull request. [Privacy promises](privacy-promises.md) says what each one rests on.
 
 - With an account, notes and the names of who was there are stored on the server too. Only that person can read them.
 - The app reads your location only while a screen needs it, and never saves it.
