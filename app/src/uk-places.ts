@@ -273,6 +273,30 @@ export function searchUkPlaces(text: string, near: Position, limit = 20): UkPlac
     .map(({ place }) => place);
 }
 
+/**
+ * The one place on the phone that a maps app must mean, by its name and where it put the pin. Maps
+ * differ by a few metres, and one may say "Dishoom" where another says "Dishoom Covent Garden".
+ * Undefined when none fits or more than one does: then a person has to choose.
+ */
+export function sharedNamed(name: string, pin: Position) {
+  const wanted = plain(name);
+  if (!wanted) return undefined;
+  const near = openSquares(squaresAround(pin))
+    .map((one) => ({ name: one.name, place: placeOf(one.row, pin) }))
+    .filter(({ place }) => place.metresAway <= 200);
+  const same = near.filter((one) => one.name === wanted);
+  const alike = near.filter(
+    (one) =>
+      one.place.metresAway <= 75 &&
+      one.name !== "" &&
+      (`${wanted} `.startsWith(`${one.name} `) || `${one.name} `.startsWith(`${wanted} `)),
+  );
+  const [found, another] = same.length > 0 ? same : alike;
+  if (!found || another) return undefined;
+  const { metresAway: _, ...place } = found.place;
+  return place;
+}
+
 /** West, south, east and north. */
 export type Bounds = [west: number, south: number, east: number, north: number];
 

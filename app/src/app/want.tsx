@@ -1,8 +1,9 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { X } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Platform, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { isShortMapsLink, type MapPlace, placeFromMaps, readMapsLink } from "../maps-link";
 import { saveWant } from "../places";
 import { useTheme } from "../theme";
 import { Button, RoundButton } from "../ui/button";
@@ -15,6 +16,7 @@ import {
   PlacePicker,
   useChosenPlace,
 } from "../ui/place-picker";
+import { Loading } from "../ui/place-search";
 import { SharedLink } from "../ui/saw-this";
 import { Text } from "../ui/text";
 import { useAskBeforeClosing } from "../ui/unsaved";
@@ -37,6 +39,27 @@ export default function AddWantScreen() {
   const [choice, setChoice] = useState<PlaceChoice>(() =>
     overtureId ? choiceFromMap(overtureId) : { step: "search", text },
   );
+  const [fromMaps, setFromMaps] = useState<MapPlace>();
+  const mapsLink =
+    isWebLink(shared) && (isShortMapsLink(shared) || readMapsLink(shared)?.position)
+      ? shared
+      : undefined;
+  const isFinding = mapsLink !== undefined && fromMaps === undefined;
+  useEffect(() => {
+    if (!mapsLink) return;
+    let open = true;
+    void placeFromMaps(mapsLink).then(({ place: found, ...told }) => {
+      if (!open) return;
+      // The longest name that the search and a place by hand take.
+      const name = told.name?.slice(0, 100);
+      setFromMaps({ ...told, name });
+      if (found) setChoice({ step: "found", place: found });
+      else if (name) setChoice({ step: "search", text: name });
+    });
+    return () => {
+      open = false;
+    };
+  }, [mapsLink]);
   const [note, setNote] = useState("");
   const [link, setLink] = useState(isWebLink(shared) ? shared : undefined);
   const [failed, setFailed] = useState(false);
@@ -96,12 +119,17 @@ export default function AddWantScreen() {
           <RoundButton label="Close" icon={X} onPress={close} />
         </View>
         {link ? <SharedLink link={link} onRemove={() => setLink(undefined)} /> : null}
-        <PlacePicker
-          label="Where do you want to go?"
-          choice={choice}
-          onChoice={setChoice}
-          savedNote={already}
-        />
+        {isFinding ? (
+          <Loading text="Finding the place you shared…" />
+        ) : (
+          <PlacePicker
+            label="Where do you want to go?"
+            choice={choice}
+            onChoice={setChoice}
+            savedNote={already}
+            shared={fromMaps}
+          />
+        )}
         <Field
           label="Note"
           value={note}

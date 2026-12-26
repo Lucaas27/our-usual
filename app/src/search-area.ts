@@ -20,7 +20,7 @@ export const manchester: Position = { longitude: -2.2426, latitude: 53.4808 };
 type Whereabouts = Position & { rough: boolean };
 
 export type Area = {
-  around: "you" | "chosen" | "Manchester";
+  around: "you" | "chosen" | "shared" | "Manchester";
   position: Position;
   /** Distances from here would be wrong. */
   rough?: boolean;
@@ -80,9 +80,15 @@ async function findArea(ask: boolean): Promise<Found> {
   }
 }
 
-/** Near you when that's allowed. Otherwise the area you chose, or central Manchester. */
-export function useSearchArea() {
-  const [found, setFound] = useState<Partial<Found>>({});
+/**
+ * Near you when that's allowed. Otherwise the area you chose, or central Manchester. `shared` is where
+ * a maps app said the place is. It comes first, and then nothing needs to know where you are.
+ */
+export function useSearchArea(shared?: Position) {
+  const [found, setFound] = useState<Partial<Found>>(
+    shared ? { location: "on", area: { around: "shared", position: shared } } : {},
+  );
+  const isShared = shared !== undefined;
   // Choosing an area on the map wins over a position that arrives later.
   const latest = useRef<Promise<Found>>(undefined);
 
@@ -95,11 +101,11 @@ export function useSearchArea() {
   }, []);
 
   useEffect(() => {
-    look(false);
+    if (!isShared) look(false);
     return () => {
       latest.current = undefined;
     };
-  }, [look]);
+  }, [look, isShared]);
 
   // Back from Settings, where location may have been turned on.
   const { location = "finding", area } = found;

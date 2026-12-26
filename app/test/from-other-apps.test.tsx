@@ -70,6 +70,24 @@ describe("what was shared", () => {
       [url("https://maps.apple.com/?q=53.4,-2.2")],
       { link: "https://maps.apple.com/?q=53.4,-2.2" },
     ],
+    [
+      "a restaurant's own page, with its title",
+      [url("https://www.testcafe.com/leeds"), text("Brunch in Leeds | Test Café - Home")],
+      { text: "Brunch in Leeds", link: "https://www.testcafe.com/leeds" },
+    ],
+    [
+      "a restaurant's own page, by its address",
+      [url("https://www.test-bakery.co.uk/"), text("Fresh bread in Leeds | Test Bakery")],
+      { text: "Test Bakery", link: "https://www.test-bakery.co.uk/" },
+    ],
+    [
+      "a page on a big website",
+      [
+        url("https://www.tripadvisor.co.uk/Restaurant-1"),
+        text("Test-Bakery, Leeds - Menu - Tripadvisor"),
+      ],
+      { text: "Test-Bakery, Leeds", link: "https://www.tripadvisor.co.uk/Restaurant-1" },
+    ],
     ["something that could open another app", [url("tel:123"), url("javascript:alert(1)")], {}],
     ["a file", [{ shareType: "file" as const, value: "file:///menu.pdf" }], {}],
   ])("is read from %s", (_, payloads, expected) => {
