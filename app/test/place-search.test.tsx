@@ -236,7 +236,7 @@ it("notices when you turn location on in Settings and come back", async () => {
   expect(await screen.findByText("Places near you")).toBeOnTheScreen();
 });
 
-it("lets you search elsewhere when the phone can't find you, and doesn't move the map there", async () => {
+it("lets you try again when the phone can't find you, and opens the map for another area there", async () => {
   nearby();
   current.mockRejectedValue(new Error("no position"));
   await open("/log");
@@ -245,7 +245,7 @@ it("lets you search elsewhere when the phone can't find you, and doesn't move th
   await press("Find me again");
   expect(await screen.findByText("Places near you")).toBeOnTheScreen();
   await press("Change area");
-  expect(cameraCentre()).toEqual([manchester.longitude, manchester.latitude]);
+  expect(cameraCentre()).toEqual([here.longitude, here.latitude]);
 });
 
 it.each([
@@ -291,6 +291,15 @@ it("adds a place by hand with a pin, which can't land before you move the map", 
   expect(db.getAllSync("SELECT name, longitude, latitude FROM places")).toEqual([
     { name: "Test Shed", ...here },
   ]);
+});
+
+it("opens the map for a pin where you are, once that is known", async () => {
+  nearby();
+  await open("/log");
+  await screen.findByText("Places near you");
+  await press("Add a place by hand");
+  await press("Add a pin");
+  expect(cameraCentre()).toEqual([here.longitude, here.latitude]);
 });
 
 it("can put a pin where you are, after you tap to go there", async () => {
