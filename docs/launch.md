@@ -23,6 +23,7 @@ A simulated one can't prove these.
 - [ ] The camera on a real menu, and "Open in Maps" with Google Maps.
 - [ ] The Update button on the page for old versions.
 - [ ] Every screen added since version 1.23, in dark and light.
+- [ ] Saving a place by sharing it from another app, and the line about places near you.
 - [ ] Every main screen with VoiceOver.
 - [ ] A photo sent to the account has lost its location. The rest of the checklist is in [Privacy promises](privacy-promises.md).
 
@@ -46,6 +47,6 @@ Everything with the name in it waits for the first line: the address, the store 
 
 - [ ] The store page: screenshots with made-up data only, age rating, support address, and that the app covers only the UK and the iPhone.
 - [ ] Apple's privacy answers, which must match the privacy policy, and the question about encryption.
-- [ ] After the next upload, read Apple's emails for a "missing API declaration". If they name one, add `privacyManifests` to `app/app.json`.
+- [ ] After the next upload, read Apple's emails for a "missing API declaration". If they name one, add it to `privacyManifests` in `app/app.json`.
 - [ ] Send the build for review, with a way for Apple to sign in and try sharing.
 - [ ] The web page that explains the app and leads to the store.
