@@ -154,8 +154,19 @@ function describeReport(row: Row) {
 
 /** What the server copied when it was reported. Reports from before it did that have nothing. */
 function describeKept(row: Row) {
-	const { id, reason, is_unseen, person_id, entry_id, comment_id, kept, place, dishes, photos } =
-		row;
+	const {
+		id,
+		reason,
+		is_unseen,
+		person_id,
+		entry_id,
+		comment_id,
+		kept,
+		place,
+		dishes,
+		photos,
+		hidden,
+	} = row;
 	const names = photos === null ? [] : String(photos).split("\n");
 	if (kept === null) {
 		return comment_id === null && entry_id !== null
@@ -169,6 +180,11 @@ function describeKept(row: Row) {
 		...((reason === inDanger || is_unseen) && names.length > 0
 			? [`  Photos: ${names.length}, kept with the report`]
 			: names.map((name) => `  Photo:  people/${person_id}/reports/${id}/${tidy(name)}`)),
+		...(hidden
+			? [
+					`  Hidden: ${hidden} more ${hidden === 1 ? "photo" : "photos"} of it, which others didn’t see. To hold a report takes them too`,
+				]
+			: []),
 	];
 }
 
@@ -233,13 +249,15 @@ const listings: Record<
 	photos: {
 		sql: askedAgain,
 		none: "Nobody is waiting for us to look again.",
-		describe: ({ id, person_id, name, said, asked, file, is_unseen }) =>
+		describe: ({ id, person_id, name, said, asked, file, is_unseen, urgent }) =>
 			[
 				`A photo, asked about on ${asked} UTC`,
 				`  From:   ${tidy(name)}, person ${person_id}`,
-				is_unseen
-					? "  Photo:  don’t open it. A child may be in danger, or something of theirs is held"
-					: `  Photo:  ${tidy(file)}`,
+				urgent !== null
+					? `  Photo:  don’t open it. Report ${urgent} says that a child may be in danger, so look at that first`
+					: is_unseen
+						? "  Photo:  don’t open it, because something of theirs is held"
+						: `  Photo:  ${tidy(file)}`,
 				`  Answer: ${tidy(said)}`,
 				`  Next:   show-photo ${id}, or keep-hidden ${id}`,
 			].join("\n"),

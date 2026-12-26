@@ -51,6 +51,28 @@ const seenByOthers = `'place', json_object('name', diary.body -> '$.place.name',
 const itsChecks = `(SELECT json_group_object(photo, concat_ws(', ', state, said)) FROM photo_checks
 	WHERE person_id = diary.person_id AND visit_id = diary.id)`;
 
+/**
+ * Whether the visit in `reports` was in the list when it was reported. If not, it is its author's alone.
+ * Once the report's own copy is gone, nothing says so any more.
+ */
+const wasThere = `(reports.entry_id IS NOT NULL AND reports.comment_id IS NULL
+	AND (reports.kept IS NULL OR json_type(reports.kept, '$.visit') IS NOT NULL))`;
+
+/**
+ * How many photos of what `reports` is about nobody else could see, because a check hid them or hadn't
+ * cleared them: of the visit, or of the person.
+ */
+export const hiddenPhotos = `(SELECT count(*) FROM photo_checks AS hidden
+	WHERE hidden.person_id = reports.person_id AND hidden.visit_id = coalesce(reports.entry_id, '')
+		AND hidden.state IN ('waiting', 'flagged', 'failed')
+		AND iif(reports.entry_id IS NULL,
+			reports.list_id IS NULL AND coalesce(reports.kept ->> '$.photos[0]', '') = '', ${wasThere})
+		AND hidden.photo NOT IN (SELECT value FROM json_each(reports.kept, '$.photos')))`;
+
+/** What a computer said of the photos of the reported visit. */
+const reportedChecks = `(SELECT json_group_object(photo, concat_ws(', ', state, said)) FROM photo_checks
+	WHERE person_id = reports.person_id AND visit_id = reports.entry_id AND ${wasThere} HAVING count(*) > 0)`;
+
 const visitPhoto = "'people/' || held.person_id || '/visits/' || diary.id || '/' || photo.value";
 const reportPhoto = "'people/' || held.person_id || '/reports/' || held.id || '/' || photo.value";
 
@@ -64,6 +86,22 @@ const reportedPhotos = (
 	FROM held_reports AS held JOIN reports ON reports.id = held.id
 		JOIN people ON people.id = held.person_id, json_each(reports.kept, '$.photos') AS photo
 	WHERE held.id = ?1 AND ${isByItself} ${more} ON CONFLICT DO NOTHING`;
+
+/**
+ * The other photos of the reported visit. Nobody else saw them, so the report has no copy, but they may
+ * be the very thing that we have to keep. They fill what is left of `most`.
+ */
+const hiddenOnes = (most?: number) => `INSERT INTO held_files (report_id, name, source)
+	SELECT held.id, 'reported-' || photo.value, ${visitPhoto}
+	FROM held_reports AS held JOIN reports ON reports.id = held.id AND reports.kept IS NOT NULL
+			AND ${wasThere}
+		JOIN diary ON diary.person_id = held.person_id AND diary.id = reports.entry_id,
+		json_each(diary.body, '$.photos') AS photo
+	WHERE held.id = ?1 AND ${isByItself}
+		AND photo.value NOT IN (SELECT value FROM json_each(reports.kept, '$.photos'))
+	ORDER BY photo.key
+	LIMIT ${most === undefined ? -1 : `max(0, ${most} - (SELECT count(*) FROM held_files WHERE report_id = ?1))`}
+	ON CONFLICT DO NOTHING`;
 
 /**
  * Holds a report by itself. Each step takes its ID as ?1. They run together, so that it is held whole or
@@ -84,6 +122,7 @@ export const holdByItself = [
 		"report",
 		`json_object('reported', ${time("reports.created_at")}, 'shared', ${time("held.shared_at")},
 			'reason', reason, 'details', details, 'words', words, 'seen', json(kept),
+			'hiddenPhotos', ${hiddenPhotos}, 'checks', json(${reportedChecks}),
 			'listId', list_id, 'list', (SELECT name FROM lists WHERE id = list_id),
 			'entryId', entry_id, 'commentId', comment_id)`,
 		"FROM reports JOIN held_reports AS held USING (id) WHERE id = ?1",
@@ -93,7 +132,9 @@ export const holdByItself = [
 		`json_object('id', people.id, 'name', people.name, 'made', ${time("people.created_at")},
 			'acceptedTerms', rules_version, 'signIns', (SELECT json_group_array(json_object(
 				'provider', provider, 'code', subject, 'since', ${time("created_at")}))
-				FROM sign_ins WHERE person_id = people.id))`,
+				FROM sign_ins WHERE person_id = people.id),
+			'photoCheck', (SELECT concat_ws(', ', state, said) FROM photo_checks
+				WHERE person_id = people.id AND visit_id = '' AND photo = people.photo))`,
 		"FROM held_reports AS held JOIN people ON people.id = held.person_id WHERE held.id = ?1",
 	),
 	hold(
@@ -103,6 +144,7 @@ export const holdByItself = [
 			WHERE held.id = ?1`,
 	),
 	reportedPhotos(`AND photo.key < ${mostPhotosByItself}`),
+	hiddenOnes(mostPhotosByItself),
 	`INSERT INTO held_files (report_id, name, source)
 	SELECT held.id, 'profile.jpg', people.photo
 	FROM held_reports AS held JOIN people ON people.id = held.person_id
@@ -141,6 +183,7 @@ export const holdSteps = [
 			WHERE held.id = ?1 AND ${inTime("talk.created_at")}`,
 	),
 	reportedPhotos(),
+	hiddenOnes(),
 	// That copy goes a while after a report is closed, and the visit may still be there. Not when it was
 	// held before that, because that has the photos from then.
 	`INSERT INTO held_files (report_id, name, source)
@@ -151,11 +194,12 @@ export const holdSteps = [
 		json_each(diary.body, '$.photos') AS photo
 	WHERE held.id = ?1 AND ${isByItself} AND (SELECT body ->> '$.seen' FROM held_things
 		WHERE report_id = ?1 AND what = 'report') IS NULL ON CONFLICT DO NOTHING`,
-	// Not those of the visit that was reported, so that there is only one copy of them.
+	// Not those that a step above took already, so that there is only one copy of them.
 	`INSERT INTO held_files (report_id, name, source)
 	SELECT held.id, 'shared-' || diary.id || '-' || photo.value, ${visitPhoto}
 	${theirEntries("JOIN json_each(diary.body, '$.photos') AS photo")}
-		AND diary.id IS NOT (SELECT entry_id FROM reports WHERE id = ?1) AND ${isByItself}
+		AND NOT (diary.id IS (SELECT entry_id FROM reports WHERE id = ?1) AND EXISTS (SELECT 1
+			FROM held_files WHERE report_id = ?1 AND name = 'reported-' || photo.value)) AND ${isByItself}
 	ON CONFLICT DO NOTHING`,
 	// Last, because every step above only adds to what is held by itself.
 	`UPDATE held_reports AS held SET until = unixepoch('now', '+1 year')

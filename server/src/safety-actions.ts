@@ -3,7 +3,7 @@
 // when to use which.
 
 import { holdSteps, isByItself } from "./hold.ts";
-import { howHeld, inDanger, tidy } from "./safety-lists.ts";
+import { howHeld, inDanger, tidy, urgentAbout } from "./safety-lists.ts";
 import type { Row } from "./safety-lists.ts";
 
 export type Step = { sql: string; params?: Array<string> };
@@ -83,7 +83,7 @@ const heldOne = `SELECT *, ${isByItself} AS is_short, date(sent_at, 'unixepoch')
 
 const notAList = { cannot: "That report isn’t about a list, or the list is gone." };
 
-const flagged = `SELECT people.name, photo_checks.state, photo_checks.version FROM photo_checks
+const flagged = `SELECT people.name, photo_checks.state, photo_checks.version, ${urgentAbout} FROM photo_checks
 	JOIN people ON people.id = person_id WHERE photo_checks.id = ?1`;
 const notFlagged = { cannot: "That photo isn’t hidden by a check any more." };
 
@@ -274,10 +274,10 @@ export const commands: Record<string, Command> = {
 	"show-photo": {
 		about: "photo",
 		look: flagged,
-		says: ({ name, state }) =>
+		says: ({ name, state, urgent }) =>
 			state === "flagged"
 				? {
-						will: `Lets the people ${tidy(name)} shares with see this photo. Another picture in its place is checked again.`,
+						will: `${urgent === null ? "" : `Report ${urgent} about them says that a child may be in danger, and it is still open. Look at that first, and if this may be the sexual abuse of a child, stop here. `}Lets the people ${tidy(name)} shares with see this photo. Another picture in its place is checked again.`,
 					}
 				: notFlagged,
 		steps: [

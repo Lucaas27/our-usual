@@ -536,6 +536,33 @@ it("removes a profile photo, and its file only once what is held is copied", asy
 	expect(await count("reports WHERE handled_at IS NULL")).toBe(0);
 });
 
+it("says how many photos a check hid from others, and never offers one", async () => {
+	const { alex, sam, visit } = await shared();
+	await env.DB.prepare("INSERT INTO photo_checking (only) VALUES (1) ON CONFLICT DO NOTHING").run();
+	await env.PHOTOS.put(`people/${sam.id}/visits/v/secret.jpg`, "secret");
+	await env.DB.batch([
+		env.DB.prepare(
+			`UPDATE diary SET body = json_set(body, '$.photos', json('["p.jpg","secret.jpg"]'))
+			WHERE person_id = ?`,
+		).bind(sam.id),
+		env.DB.prepare("DELETE FROM photo_checks WHERE person_id = ?").bind(sam.id),
+		...["p.jpg", "secret.jpg"].map((name) =>
+			env.DB.prepare(
+				"INSERT INTO photo_checks (person_id, visit_id, photo, state) VALUES (?, 'v', ?, ?)",
+			).bind(sam.id, name, name === "p.jpg" ? "clear" : "flagged"),
+		),
+	]);
+	const id = await report(alex, visit);
+	const page = (await read(`/report/${id}`)).replaceAll(/\s+/g, " ");
+	expect(page).toContain("1 more photo of it, which others didn’t see");
+	expect(page).toContain("/photos/0");
+	expect(page).not.toMatch(/\/photos\/1|secret/);
+	expect((await ask(`/report/${id}/photos/1/file`, { headers: ours })).status).toBe(404);
+	await press(`/report/${id}/do/hold`);
+	expect(await (await env.PHOTOS.get(`held/${id}/reported-secret.jpg`))?.text()).toBe("secret");
+	await env.DB.prepare("DELETE FROM photo_checking").run();
+});
+
 it("looks again at a hidden photo, after a tap, and only one that someone asked about", async () => {
 	const { alex, sam, visit } = await shared();
 	const version = (await env.PHOTOS.head(`people/${sam.id}/visits/v/p.jpg`))?.version ?? "";
@@ -561,7 +588,10 @@ it("looks again at a hidden photo, after a tap, and only one that someone asked 
 	expect(await (await ask("/photo/check/file", { headers: ours })).text()).toBe("the visit");
 
 	const urgent = await report(alex, { ...visit, reason: "child_in_danger" });
-	expect(await read("/photo/check")).not.toMatch(/View photo|show-photo/);
+	const warned = (await read("/photo/check")).replaceAll(/\s+/g, " ");
+	expect(warned).not.toMatch(/View photo|show-photo/);
+	expect(warned).toContain(`href="/report/${urgent}"`);
+	expect(warned).toContain("Look at that report first");
 	expect((await ask("/photo/check/view")).status).toBe(404);
 	expect((await ask("/photo/check/file", { headers: ours })).status).toBe(404);
 	expect((await ask("/photo/check/do/show-photo")).status).toBe(404);

@@ -345,6 +345,15 @@ export function reportPage(nonce: string, page: Report) {
 												}
 											</dd>`
 							}
+							${
+								report.hidden
+									? html`<dt>Hidden photos</dt>
+											<dd>
+												${countOf(Number(report.hidden), "more photo", "more photos")} of it, which
+												others didn’t see. They can’t be opened here. Hold keeps them too.
+											</dd>`
+									: ""
+							}
 							<dt>From</dt>
 							<dd>${theirs(report.name)}</dd>
 							<dt>Suspended or banned</dt>
@@ -517,9 +526,12 @@ export function hiddenPhotoPage(nonce: string, row: Row, can: Array<string>) {
 					<dt>Photo</dt>
 					<dd>
 						${
-							row.is_unseen
-								? "Don’t open it: a child may be in danger, or something of this person’s is held. Leave it hidden."
-								: html`<a class="button" href="${path}/view">View photo</a>`
+							row.urgent !== null
+								? html`Don’t open it: a child may be in danger.
+										<a href="/report/${row.urgent}">Look at that report first</a>.`
+								: row.is_unseen
+									? "Don’t open it: something of this person’s is held. Leave it hidden."
+									: html`<a class="button" href="${path}/view">View photo</a>`
 						}
 					</dd>
 				</dl>

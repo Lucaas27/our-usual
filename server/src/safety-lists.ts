@@ -1,6 +1,6 @@
 // What waits for us and what is held, for the commands in `server/safety/` and the owner's page alike.
 
-import { isByItself } from "./hold.ts";
+import { hiddenPhotos, isByItself } from "./hold.ts";
 
 export type Row = Record<string, string | number | null>;
 
@@ -27,6 +27,10 @@ const mayNotBeSeen = (who: string) => `(EXISTS (SELECT 1 FROM reports AS grave
 	OR EXISTS (SELECT 1 FROM held_reports AS grave
 		WHERE grave.person_id = ${who} AND grave.until > unixepoch()))`;
 
+/** The first open report that a child may be in danger, about the author of a photo in `photo_checks`. */
+export const urgentAbout = `(SELECT reports.id FROM reports WHERE reports.person_id = photo_checks.person_id
+	AND reason = '${inDanger}' AND handled_at IS NULL ORDER BY created_at LIMIT 1) AS urgent`;
+
 /** What we need to know of each report, for those that match `which`. The urgent ones come first. */
 export const reportsThat = (
 	which: string,
@@ -39,6 +43,7 @@ export const reportsThat = (
 	(SELECT group_concat(value, char(10)) FROM json_each(kept, '$.photos')) AS photos,
 	(SELECT kind FROM diary WHERE person_id = reports.person_id AND id = reports.entry_id) AS kind,
 	${mayNotBeSeen("reports.person_id")} AS is_unseen,
+	${hiddenPhotos} AS hidden,
 	${howHeld}
 	FROM reports JOIN people ON people.id = person_id
 	WHERE ${which} ORDER BY reason <> '${inDanger}', reports.created_at, reports.id`;
@@ -80,7 +85,7 @@ export const heldOf = `SELECT what, body FROM (SELECT rowid AS nth, what, body F
 				WHERE report_id = ?1) ORDER BY nth, body`;
 
 /** Photos that a computer hid, whose author asked us to look again. */
-export const askedAgain = `SELECT photo_checks.id, person_id, people.name, said,
+export const askedAgain = `SELECT photo_checks.id, person_id, people.name, said, ${urgentAbout},
 				datetime(asked_at, 'unixepoch') AS asked, asked_at, photo_checks.version,
 				${mayNotBeSeen("photo_checks.person_id")} AS is_unseen,
 				iif(visit_id = '', photo_checks.photo,
