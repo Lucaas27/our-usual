@@ -172,7 +172,6 @@ it("reads a diary saved before lists, with everything in none", () => {
       placeId: "a",
       visitedOn: "2026-01-02",
       score: 7.5,
-      wouldGoBack: true,
       pricePence: 450,
       note: "Nice",
       dishes: ["Ramen"],
@@ -194,17 +193,25 @@ it("reads a diary saved before lists, with everything in none", () => {
   });
 });
 
-it("takes in the ratings that an earlier version passed on, and keeps the old answers", () => {
+/** An empty diary as the version before a step left it. The step is found by some of its words. */
+function justBefore(words: string) {
   const { DatabaseSync } = jest.requireActual("node:sqlite");
-  const old = new DatabaseSync(":memory:");
-  // As the version before left it: every step but the last one.
+  const old: NodeDatabase = new DatabaseSync(":memory:");
   const steps: string[] = [];
   jest.isolateModules(() => {
     openWith(new DatabaseSync(":memory:"), (sql) => void steps.push(sql));
     expect((require("../src/db") as typeof Database).startProblem()).toBeUndefined();
   });
-  const before = steps.filter((sql) => !sql.includes("PRAGMA")).slice(0, -1);
-  old.exec(before.join(";\n"));
+  const all = steps.filter((sql) => !sql.includes("PRAGMA"));
+  const count = all.findIndex((sql) => sql.includes(words));
+  expect(count).toBeGreaterThan(0);
+  old.exec(`${all.slice(0, count).join(";\n")};
+    PRAGMA user_version = ${count};`);
+  return old;
+}
+
+it("takes in the ratings that an earlier version passed on", () => {
+  const old = justBefore("ALTER TABLE dishes ADD COLUMN rating");
   const unknown = {
     mood: "happy",
     dishRatings: [
@@ -222,11 +229,9 @@ it("takes in the ratings that an earlier version passed on, and keeps the old an
       ('x', 'a', '2025-01-01', 7, NULL, '{"dishRatings":"none"}');
     INSERT INTO dishes (visit_id, position, name) VALUES ('v', 0, 'Ramen'), ('v', 1, 'Tea'),
       ('v', 2, 'Cake'), ('w', 0, 'Ramen'), ('x', 0, 'Ramen');
-    INSERT INTO account_here VALUES (1, 'sam', 7);
-    PRAGMA user_version = ${before.length};`);
+    INSERT INTO account_here VALUES (1, 'sam', 7);`);
   jest.isolateModules(() => {
     openWith(old);
-    const { changeVisit } = require("../src/places") as typeof Places;
     const { readRecords } = require("../src/records") as typeof Records;
     const visit = (id: string) => readRecords().visits.find((one) => one.id === id);
     expect(visit("v")).toMatchObject({
@@ -235,17 +240,53 @@ it("takes in the ratings that an earlier version passed on, and keeps the old an
         { dish: "Ramen", rating: "loved" },
         { dish: "Cake", rating: "not-again" },
       ],
-      wouldGoBack: false,
     });
-    expect(visit("w")).toMatchObject({ dishRatings: [], wouldGoBack: true });
+    expect(visit("w")).toMatchObject({ dishRatings: [] });
     expect(visit("x")).toMatchObject({ dishRatings: [] });
-    changeVisit("w", { score: 8, dishes: ["Ramen"], removedPhotos: [], newPhotos: [] });
-    expect(visit("w")).toMatchObject({ score: 8, wouldGoBack: true });
   });
   expect(old.prepare("SELECT unknown FROM visits WHERE id = 'v'").all()).toEqual([
     { unknown: '{"mood":"happy"}' },
   ]);
   expect(old.prepare("SELECT seen FROM account_here").all()).toEqual([{ seen: 0 }]);
+});
+
+it("deletes the answers to a question it no longer asks, and nothing else", () => {
+  const old = justBefore("DROP COLUMN would_go_back");
+  const draft = { layout: 1, visit: { note: "Hm", wouldGoBack: true } };
+  old.exec(`INSERT INTO places (id, name, kind) VALUES ('a', 'Test Café', 'Coffee');
+    INSERT INTO visits (id, place_id, visited_on, score, would_go_back, price_pence, note,
+        note_shared, lists, changed_at, unknown) VALUES
+      ('v', 'a', '2026-01-02', 7.5, 1, 450, 'Nice', 1, '["us"]', 5, '{"mood":"happy"}'),
+      ('w', 'a', '2026-01-01', 8, 0, NULL, NULL, 0, '[]', 6, '{}'),
+      ('x', 'a', '2025-01-01', 9, NULL, NULL, NULL, 0, '[]', 7, '{}');
+    INSERT INTO dishes (visit_id, position, name, rating) VALUES ('v', 0, 'Ramen', 'loved');
+    INSERT INTO companions VALUES ('v', 0, 'Alex');
+    INSERT INTO photos VALUES ('p.jpg', 'v', 0);
+    INSERT INTO unsent VALUES ('w', 'visit', 6);
+    INSERT INTO photo_jobs (file, job) VALUES ('p.jpg', 'send');
+    INSERT INTO settings VALUES ('draft', '${JSON.stringify(draft)}'), ('look', 'light');
+    INSERT INTO account_here VALUES (1, 'sam', 7);`);
+  const tables = ["visits", "places", "dishes", "companions", "photos"];
+  // What decides whether something is sent or asked for again is here too.
+  tables.push("unsent", "photo_jobs", "account_here");
+  const everything = () => tables.map((table) => old.prepare(`SELECT * FROM ${table}`).all());
+  const before = everything().map((rows) =>
+    rows.map((row) => ({ ...row }) as Record<string, unknown>),
+  );
+  for (const row of before.flat()) delete row.would_go_back;
+  jest.isolateModules(() => {
+    openWith(old);
+    const { readRecords } = require("../src/records") as typeof Records;
+    const { readStatus } = require("../src/outbox") as typeof Outbox;
+    expect(readRecords().visits).toHaveLength(3);
+    expect(JSON.stringify(readRecords())).not.toContain("wouldGoBack");
+    expect(readStatus()).toMatchObject({ unsent: 1, photosToSend: 1 });
+  });
+  expect(everything()).toEqual(before);
+  expect(old.prepare("SELECT * FROM settings ORDER BY name").all()).toEqual([
+    { name: "draft", value: '{"layout":1,"visit":{"note":"Hm"}}' },
+    { name: "look", value: "light" },
+  ]);
 });
 
 describe("a step that fails", () => {

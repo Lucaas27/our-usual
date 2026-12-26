@@ -128,8 +128,6 @@ const migrations = [
   // How each dish was, for its owner only. What a newer version said of it before this one could read
   // it moves out of `unknown`, or the next change here would take it away. Whatever isn't one of the
   // three is passed over. Everything is asked for again, for the same reason as above.
-  // `would_go_back` in `visits` is no longer asked or shown. The answers stay, and still go to the
-  // account as they were, until the owner decides to delete them.
   `ALTER TABLE dishes ADD COLUMN rating TEXT CHECK (rating IN ('loved', 'ok', 'not-again'));
   UPDATE dishes SET rating = (
     SELECT json_extract(visits.unknown, one.fullkey || '.rating')
@@ -140,6 +138,12 @@ const migrations = [
     LIMIT 1);
   UPDATE visits SET unknown = json_remove(unknown, '$.dishRatings');
   UPDATE account_here SET seen = 0;`,
+  // The answers to "Would I go back?", which is no longer asked, go for good, also from a visit that
+  // isn't saved yet. The server deletes its own, so no visit counts as changed: nothing is sent or
+  // asked for again, and what waits to be sent still goes.
+  `ALTER TABLE visits DROP COLUMN would_go_back;
+  UPDATE settings SET value = json_remove(value, '$.visit.wouldGoBack')
+    WHERE name = 'draft' AND json_valid(value);`,
 ];
 
 /** The server takes no visit or place to try that names more. */

@@ -1111,15 +1111,16 @@ describe("details that a newer version of the app added", () => {
 
   it("become ratings once this version knows about them", async () => {
     const { phone, id } = await visitFromNewer();
-    const kept = { dishRatings: [{ dish: "Ramen", rating: "loved" }], wouldGoBack: false };
-    Object.assign(inAccount(id).body, { dishes: ["Ramen"], ...kept });
+    const kept = { dishRatings: [{ dish: "Ramen", rating: "loved" }] };
+    Object.assign(inAccount(id).body, { dishes: ["Ramen"], wouldGoBack: false, ...kept });
     Object.assign(inAccount(id), { changedAt: Date.now() + 1000, seq: 99 });
     await phone.sync();
     expect(visits(phone)[0]).toMatchObject(kept);
     phone.changeVisit(id, { ...visits(phone)[0]!, score: 9, removedPhotos: [], newPhotos: [] });
     await phone.sync();
-    // The old answer isn't shown any more. It goes back as it came, and nothing here deletes it.
-    expect(inAccount(id).body).toMatchObject({ ...kept, score: 9 });
+    expect(inAccount(id).body).toMatchObject({ ...kept, ...newer, score: 9 });
+    // A question that is no longer asked. Its answer isn't taken for something newer and sent back.
+    expect(inAccount(id).body).not.toHaveProperty("wouldGoBack");
   });
 
   it("go when the newer version takes them away", async () => {

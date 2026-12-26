@@ -136,10 +136,9 @@ it("keeps no rating with a report, in what is held for the police, or in the ema
 it("gives them back to their owner, and lets them go with the visit and the account", async () => {
 	const alex = await person("Alex");
 	await send(alex, visit("a", [], { dishRatings }), visit("b", [], { dishRatings }));
-	// An older app still sends whether they would go back. It stays in their own diary.
 	expect(await mine(alex)).toMatchObject([
-		{ id: "a", body: { dishRatings, wouldGoBack: true } },
-		{ id: "b", body: { dishRatings, wouldGoBack: true } },
+		{ id: "a", body: { dishRatings } },
+		{ id: "b", body: { dishRatings } },
 	]);
 	await send(alex, { id: "a", kind: "visit", changedAt: 2, body: null });
 	expect(await mine(alex)).toMatchObject([{ id: "b" }, { id: "a", body: null }]);
