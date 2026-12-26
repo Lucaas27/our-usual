@@ -245,6 +245,83 @@ it("never shows prices, who was there, a private note, a hidden person's words o
 	expect((await look(eve, list)).entries.map(({ id }) => id)).toEqual(["a"]);
 });
 
+it("tells people outside a list the month of a visit, and never the day or when it was added", async () => {
+	const { alex, sam, eve, list } = await shared("public");
+	await send(alex, visit("wrong", list, newTown(), { visitedOn: "20 December 2026" }));
+	expect(await sam.status("PUT", `/lists/${list}/people/${alex.id}/entries/a/reactions/yum`)).toBe(
+		204,
+	);
+	expect(await eve.status("PUT", `/lists/${list}/people/${alex.id}/entries/a/reactions/fire`)).toBe(
+		204,
+	);
+	type Told = {
+		entries: Array<{
+			id: string;
+			addedAt: number;
+			body: { visitedOn?: string };
+			reactions: Array<{ at: number }>;
+		}>;
+	};
+	const visitIn = async (who: Person, path: string) => {
+		const { entries } = await (await who.call("GET", path)).json<Told>();
+		return entries.find(({ id }) => id === "a");
+	};
+	const seen = await visitIn(eve, `/public/lists/${list}`);
+	expect(seen).toMatchObject({ addedAt: 0, body: { visitedOn: "2026-12-01" } });
+	expect(seen?.reactions.map(({ at }) => at)).toEqual([0]);
+	expect(await (await eve.call("GET", `/public/lists/${list}`)).text()).not.toMatch(
+		/2026-12-20|20 December/,
+	);
+	// The people in the list still see it all, and so does someone who joins, until they leave.
+	const inside = `/lists/${list}/entries`;
+	expect(await visitIn(sam, inside)).toMatchObject({
+		addedAt: expect.any(Number),
+		body: { visitedOn: "2026-12-20" },
+	});
+	expect((await visitIn(sam, inside))?.addedAt).toBeGreaterThan(0);
+	expect(await eve.status("GET", inside)).toBe(404);
+	await join(eve, await alex.link(list));
+	expect(await visitIn(eve, inside)).toMatchObject({ body: { visitedOn: "2026-12-20" } });
+	expect(await eve.status("DELETE", `/lists/${list}/people/${eve.id}`)).toBe(204);
+	expect(await eve.status("GET", inside)).toBe(404);
+	expect(await visitIn(eve, `/public/lists/${list}`)).toMatchObject({
+		body: { visitedOn: "2026-12-01" },
+	});
+});
+
+it("doesn't give away by the order of lists or photos which was added first in a month", async () => {
+	const [alex, sam, eve, town] = [
+		await person("Alex"),
+		await person("Sam"),
+		await person("Eve"),
+		newTown(),
+	];
+	const lists = [await alex.make("A", "public"), await sam.make("S", "public")].toSorted();
+	const [first, second] = lists;
+	const ownerOf = async (list: string) =>
+		(await alex.read()).lists.some(({ id }) => id === list) ? alex : sam;
+	await send(await ownerOf(first), visit("m1", first, town), visit("m2", first, town));
+	await send(await ownerOf(second), visit("n1", second, town), visit("n2", second, town));
+	const addedOn = (id: string, day: string) =>
+		env.DB.prepare(
+			"UPDATE list_entries SET added_at = unixepoch(?) WHERE entry_id = ? AND list_id IN (?, ?)",
+		)
+			.bind(day, id, first, second)
+			.run();
+	await addedOn("m1", "2026-12-02");
+	await addedOn("m2", "2026-12-09");
+	await addedOn("n1", "2026-12-20");
+	await addedOn("n2", "2026-12-21");
+	const sameMonth = (await browse(eve, town)).lists;
+	expect(sameMonth.map(({ id }) => id)).toEqual(lists);
+	expect(sameMonth[0]?.photos.map(({ id }) => id)).toEqual(["m1", "m2"]);
+	await addedOn("m2", "2027-01-01");
+	await addedOn("n2", "2027-02-01");
+	const later = (await browse(eve, town)).lists;
+	expect(later.map(({ id }) => id)).toEqual([second, first]);
+	expect(later[1]?.photos.map(({ id }) => id)).toEqual(["m2", "m1"]);
+});
+
 it("says that a list is public before someone joins", async () => {
 	const [alex, sam] = [await person("Alex"), await person("Sam")];
 	const first = await alex.make("First");

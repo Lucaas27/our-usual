@@ -29,6 +29,7 @@ it.each([
 	"once two people have reported that visit, and your own photo once two people have reported you, until a person has looked.",
 	"you can choose to add details of the problem: what kind it was, and where in the app’s code.",
 	"If you comment or react on a public list, your name and photo show with it.",
+	"can see the same in a public list. They see the month of each visit, not the day. If you joined",
 	"The month you joined shows on your profile in public lists.",
 	"and places you want to try, with the link to where you saw them.",
 	"Links you saved with a place stay private to you.",

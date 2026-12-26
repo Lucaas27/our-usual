@@ -590,8 +590,16 @@ export function toPence(text: string) {
 
 export const toPounds = (pence: number) => `£${(pence / 100).toFixed(2)}`;
 
-/** "today", "yesterday", "12 December", or "12 December 2024" for another year. */
+/** "December 2026" for 2026-12, always with the year. */
+export const monthAndYear = (month: string) =>
+  toDate(month).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+
+/**
+ * "today", "yesterday", "12 December", or "12 December 2024" for another year. For a month such as
+ * 2026-12, which is all that people outside a public list know of a visit, "December 2026".
+ */
 export function dateName(day: string, month: "long" | "short" = "long") {
+  if (day.length === "2026-12".length) return monthAndYear(day);
   if (day === today()) return "today";
   const now = toDate(today());
   if (day === today(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) {

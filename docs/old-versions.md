@@ -27,6 +27,10 @@ Versions up to 1.23 don't say which they are and don't have the screen, so the s
 
 People accept the rules of use before they do anything public, but versions from before that screen can't ask. A version that can says so in a `Can-Accept-Rules` header, and the server holds back only those (`mustAcceptRules` in `server/src/rules.ts`). So someone with an older version can still make a list public or comment there without having accepted. To close that gap, raise the oldest version to the first one with the screen. Versions up to 1.23 don't say which they are, so also take the check for the header out once nobody uses those.
 
+## Versions that show the first of the month
+
+People outside a public list get only the month of a visit. The server sends it as the first of that month, because versions up to 1.26 leave out a visit without a whole date. They show "1 Dec" for any visit in December, and on the first two days of a month "today" or "yesterday". Once none of them is supported, `forOutsiders` in `server/src/public-lists.ts` could send the month alone, if the versions left can read it.
+
 ## Versions that put private things in an address
 
 Versions up to 1.24 use the `workers.dev` address for everything, and put invitation codes, towns and places in it. Once none of them is supported, remove `GET /invitations/:code`, `POST /invitations/:code/join`, `GET /public/lists` and `GET /public/dishes`. The `workers.dev` address itself must stay, for the map.
