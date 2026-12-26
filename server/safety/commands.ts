@@ -1,7 +1,7 @@
 // What we do about reports, so that nobody types SQL into the live database. `run.ts` starts it, and
 // docs/safety.md says when to use which. Each command says what it will do, and waits for a yes.
 
-import { holdSteps, isByItself } from "../src/hold.ts";
+import { hiddenPhotos, holdSteps, isByItself } from "../src/hold.ts";
 
 export const databases = {
 	test: "b63a076c-76b6-44a3-a39d-26a33e82ad33",
@@ -98,7 +98,11 @@ const heldOne = `SELECT *, ${isByItself} AS is_short, date(sent_at, 'unixepoch')
 
 const notAList = { cannot: "That report isn’t about a list, or the list is gone." };
 
-const flagged = `SELECT people.name, photo_checks.state FROM photo_checks
+/** The first open report that a child may be in danger, about the author of a photo. */
+const urgentAbout = `(SELECT reports.id FROM reports WHERE reports.person_id = photo_checks.person_id
+	AND reason = '${inDanger}' AND handled_at IS NULL ORDER BY created_at LIMIT 1) AS urgent`;
+
+const flagged = `SELECT people.name, photo_checks.state, ${urgentAbout} FROM photo_checks
 	JOIN people ON people.id = person_id WHERE photo_checks.id = ?1`;
 const notFlagged = { cannot: "That photo isn’t hidden by a check any more." };
 
@@ -269,10 +273,10 @@ const commands: Record<string, Command> = {
 	"show-photo": {
 		about: "photo",
 		look: flagged,
-		says: ({ name, state }) =>
+		says: ({ name, state, urgent }) =>
 			state === "flagged"
 				? {
-						will: `Lets the people ${tidy(name)} shares with see this photo. Another picture in its place is checked again.`,
+						will: `${urgent === null ? "" : `Report ${urgent} about them says that a child may be in danger, and it is still open. Look at that first, and if this may be the sexual abuse of a child, stop here. `}Lets the people ${tidy(name)} shares with see this photo. Another picture in its place is checked again.`,
 					}
 				: notFlagged,
 		steps: [
@@ -413,7 +417,7 @@ const waiting = `SELECT reports.*, people.name, datetime(reports.created_at, 'un
 	(SELECT group_concat(value, ', ') FROM json_each(kept, '$.visit.dishes')) AS dishes,
 	(SELECT group_concat(value, char(10)) FROM json_each(kept, '$.photos')) AS photos,
 	(SELECT kind FROM diary WHERE person_id = reports.person_id AND id = reports.entry_id) AS kind,
-	${howHeld}
+	${hiddenPhotos} AS hidden, ${howHeld}
 	FROM reports JOIN people ON people.id = person_id
 	WHERE handled_at IS NULL ORDER BY reason <> '${inDanger}', reports.created_at, reports.id`;
 
@@ -476,7 +480,7 @@ function describeReport(row: Row) {
 
 /** What the server copied when it was reported. Reports from before it did that have nothing. */
 function describeKept(row: Row) {
-	const { id, reason, person_id, entry_id, comment_id, kept, place, dishes, photos } = row;
+	const { id, reason, person_id, entry_id, comment_id, kept, place, dishes, photos, hidden } = row;
 	const names = photos === null ? [] : String(photos).split("\n");
 	if (kept === null) {
 		return comment_id === null && entry_id !== null
@@ -490,6 +494,11 @@ function describeKept(row: Row) {
 		...(reason === inDanger && names.length > 0
 			? [`  Photos: ${names.length}, kept with the report`]
 			: names.map((name) => `  Photo:  people/${person_id}/reports/${id}/${tidy(name)}`)),
+		...(hidden
+			? [
+					`  Hidden: ${hidden} more ${hidden === 1 ? "photo" : "photos"} of it, which others didn’t see. To hold a report takes them too`,
+				]
+			: []),
 	];
 }
 
@@ -567,18 +576,20 @@ const listings: Record<
 		describe: ({ what, body }) => `${tidy(what)}: ${tidy(body)}`,
 	},
 	photos: {
-		sql: `SELECT photo_checks.id, person_id, people.name, said,
+		sql: `SELECT photo_checks.id, person_id, people.name, said, ${urgentAbout},
 				datetime(asked_at, 'unixepoch') AS asked,
 				iif(visit_id = '', photo_checks.photo,
 					'people/' || person_id || '/visits/' || visit_id || '/' || photo_checks.photo) AS file
 			FROM photo_checks JOIN people ON people.id = person_id
 			WHERE asked_at IS NOT NULL AND state = 'flagged' ORDER BY asked_at, photo_checks.id`,
 		none: "Nobody is waiting for us to look again.",
-		describe: ({ id, person_id, name, said, asked, file }) =>
+		describe: ({ id, person_id, name, said, asked, file, urgent }) =>
 			[
 				`A photo, asked about on ${asked} UTC`,
 				`  From:   ${tidy(name)}, person ${person_id}`,
-				`  Photo:  ${tidy(file)}`,
+				urgent === null
+					? `  Photo:  ${tidy(file)}`
+					: `  Photo:  don’t open it. Report ${urgent} says that a child may be in danger, so look at that first`,
 				`  Answer: ${tidy(said)}`,
 				`  Next:   show-photo ${id}, or keep-hidden ${id}`,
 			].join("\n"),
