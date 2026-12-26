@@ -4,7 +4,7 @@ name: UK places
 on:
   schedule:
     # Overture publishes in the middle of each month.
-    - cron: "17 4 25 * *"
+    - cron: "17 4 28 * *"
   workflow_dispatch:
     inputs:
       again:

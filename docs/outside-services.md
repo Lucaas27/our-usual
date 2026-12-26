@@ -61,4 +61,4 @@ A failed monthly job opens an issue. One that never starts tells nobody. GitHub 
 
 We added no alarm for it: the next month's run catches up, and places a month older do little harm. After a quiet spell, look at the Actions tab and start **UK places** by hand if the last run is old.
 
-A run can also find nothing new and still succeed. [Overture's calendar](https://docs.overturemaps.org/release-calendar/) has its May 2027 release on the 26th, a day after our job, so start that one by hand. Changes that can break the job come in March, June, September and December.
+A run can also find nothing new and still succeed, so the job runs on the 28th, after the latest date in [Overture's calendar](https://docs.overturemaps.org/release-calendar/), 26 May 2027. Changes that can break the job come in March, June, September and December.
