@@ -6,7 +6,8 @@ import app from "../src/index.ts";
 import { checkPhotos } from "../src/photo-checks.ts";
 import { NoVerdict } from "../src/no-verdict.ts";
 import { service } from "../src/photo-judge.ts";
-import { clears, flags, join, look, mail, person, testEnv } from "./people.ts";
+import { rulesVersion } from "../src/rules-page.ts";
+import { clears, flags, join, look, mail, person, request, testEnv } from "./people.ts";
 import type { Person } from "./people.ts";
 
 const jpeg = (...inside: Array<number>) =>
@@ -137,6 +138,34 @@ it("shows a shared photo to others only once a computer has cleared it", async (
 	expect(await seen(those)).toEqual({ others: all, author: all });
 	expect(await states()).toEqual(["clear"]);
 	expect(look).toHaveBeenLastCalledWith(jpeg(1));
+});
+
+it("checks a photo whose visit goes public once its author accepts the rules", async () => {
+	const { ada, eve, open } = await people();
+	const ask = (path: string, body: object) =>
+		request("POST", path, ada.key, body, { "Can-Accept-Rules": "yes" });
+	const body = { place: { name: "Place", position }, photos: ["p.jpg"], lists: [open] };
+	const changes = [{ id: "v", kind: "visit", changedAt: Date.now(), body }];
+	const list = `/public/lists/${open}`;
+	const photo = `${list}/people/${ada.id}/visits/v/photos/p.jpg`;
+	const seenBy = async (who: Person) => [await names(who, list), await who.status("GET", photo)];
+
+	expect((await ask("/diary/changes", { changes })).status).toBe(204);
+	await send(ada);
+	expect(await seenBy(eve)).toEqual([undefined, 404]);
+	expect(look).not.toHaveBeenCalled();
+
+	unanswered();
+	expect((await ask("/me/rules", { version: rulesVersion })).status).toBe(200);
+	expect(look).toHaveBeenCalledTimes(1);
+	expect(await states()).toEqual(["waiting"]);
+	expect(await seenBy(eve)).toEqual([0, 404]);
+	expect(await seenBy(ada)).toEqual([1, 200]);
+
+	look.mockResolvedValue(clears);
+	await letPass(10);
+	await everyMinute();
+	expect(await seenBy(eve)).toEqual([1, 200]);
 });
 
 it("never sends a private photo anywhere", async () => {

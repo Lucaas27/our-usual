@@ -117,6 +117,7 @@ accounts.post("/me/rules", signedIn, smallBody, async (c) => {
 		).bind(c.get("personId"), version),
 		fileWaiting(c.env.DB, c.get("personId")),
 	]);
+	c.executionCtx.waitUntil(checkPhotos(c.env));
 	return c.json(await profileOf(c.env.DB, c.get("personId")));
 });
 
