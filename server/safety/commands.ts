@@ -1,6 +1,8 @@
 // What we do about reports, so that nobody types SQL into the live database. `run.ts` starts it, and
 // docs/safety.md says when to use which. Each command says what it will do, and waits for a yes.
 
+import { holdSteps } from "./hold.ts";
+
 export const databases = {
 	test: "b63a076c-76b6-44a3-a39d-26a33e82ad33",
 	live: "b1394878-f347-4886-b7c2-0fd716cec4f5",
@@ -17,7 +19,9 @@ export type Tools = {
 
 type Command = {
 	/** What it needs after its name. */
-	about: "report" | "person" | "sign-in" | "photo" | "setting";
+	about: "report" | "held report" | "person" | "sign-in" | "photo" | "setting";
+	/** What it needs after that, if anything. Its steps take that as ?2. */
+	more?: { isGood: RegExp; wants: string };
 	/** Finds what it is about, and names it in the words of `says`. */
 	look: string;
 	/** What it will do, or why it can't. */
@@ -26,11 +30,21 @@ type Command = {
 	steps: Array<string>;
 };
 
+/** The reason that comes first. See `server/src/reports.ts`. */
+const inDanger = "child_in_danger";
+/** For a list whose own name can't stay. */
+const newName = "List";
+
 /** Every report of the same thing as report ?1. We only look at it once. */
 const handle = `UPDATE reports SET handled_at = unixepoch() WHERE handled_at IS NULL
 	AND person_id = (SELECT person_id FROM reports WHERE id = ?1)
 	AND entry_id IS (SELECT entry_id FROM reports WHERE id = ?1)
-	AND comment_id IS (SELECT comment_id FROM reports WHERE id = ?1)`;
+	AND comment_id IS (SELECT comment_id FROM reports WHERE id = ?1)
+	AND (entry_id IS NOT NULL OR list_id IS (SELECT list_id FROM reports WHERE id = ?1))`;
+
+/** The list whose name report ?1 is about. */
+const itsList = `(id, owner_id) = (SELECT list_id, person_id FROM reports WHERE id = ?1
+	AND entry_id IS NULL)`;
 
 /** Where the visit in report ?1 is: the list it was reported in, and any other that is public. */
 const itsPlaces = `(person_id, entry_id) = (SELECT person_id, entry_id FROM reports WHERE id = ?1
@@ -41,7 +55,10 @@ const itsPlaces = `(person_id, entry_id) = (SELECT person_id, entry_id FROM repo
 const reported = `SELECT reports.*, people.name,
 	(SELECT count(*) FROM list_comments WHERE id = reports.comment_id
 		AND author_id = reports.person_id) AS comments,
-	(SELECT count(*) FROM list_entries WHERE ${itsPlaces}) AS lists
+	(SELECT count(*) FROM list_entries WHERE ${itsPlaces}) AS lists,
+	(SELECT name FROM lists WHERE ${itsList}) AS list_name,
+	(SELECT audience FROM lists WHERE ${itsList}) AS audience,
+	EXISTS (SELECT 1 FROM held_reports WHERE id = reports.id) AS is_held
 	FROM reports JOIN people ON people.id = person_id WHERE reports.id = ?1`;
 
 const someone = `SELECT people.name, suspensions.for_good,
@@ -51,6 +68,17 @@ const someone = `SELECT people.name, suspensions.for_good,
 const whatStops = ({ name, lists }: Row) =>
 	`Nobody else sees what ${tidy(name)} shares, and they see nothing of others. ${lists === 1 ? "1 list" : `${lists} lists`} of theirs ${lists === 1 ? "closes" : "close"} to everyone else. They keep their diary, and the app tells them.`;
 
+/** Said before anything that closes a report, because its copy goes soon after. */
+const holdFirst = ({ reason, is_held }: Row) =>
+	reason === inDanger && !is_held
+		? " It was sent because a child may be in danger, and it isn’t held. If this may be the sexual abuse of a child, stop here and use hold first."
+		: "";
+
+const heldOne = `SELECT *, date(sent_at, 'unixepoch') AS sent,
+	date(until, 'unixepoch') AS goes FROM held_reports WHERE id = ?1`;
+
+const notAList = { cannot: "That report isn’t about a list, or the list is gone." };
+
 const flagged = `SELECT people.name, photo_checks.state FROM photo_checks
 	JOIN people ON people.id = person_id WHERE photo_checks.id = ?1`;
 const notFlagged = { cannot: "That photo isn’t hidden by a check any more." };
@@ -59,13 +87,13 @@ const commands: Record<string, Command> = {
 	"delete-comment": {
 		about: "report",
 		look: reported,
-		says: ({ comment_id, comments, name, words }) =>
+		says: ({ comment_id, comments, name, words, ...rest }) =>
 			comment_id === null
 				? { cannot: "That report isn’t about a comment." }
 				: comments === 0
 					? { cannot: "That comment is gone already. Close the report instead." }
 					: {
-							will: `Deletes this comment of ${tidy(name)}’s, for good: “${tidy(words)}”. The report is closed.`,
+							will: `Deletes this comment of ${tidy(name)}’s, for good: “${tidy(words)}”. The report is closed.${holdFirst(rest)}`,
 						},
 		steps: [
 			`DELETE FROM list_comments WHERE (id, author_id) =
@@ -76,26 +104,101 @@ const commands: Record<string, Command> = {
 	"take-out": {
 		about: "report",
 		look: reported,
-		says: ({ entry_id, comment_id, lists, name }) =>
+		says: ({ entry_id, comment_id, lists, name, ...rest }) =>
 			entry_id === null || comment_id !== null
-				? { cannot: "That report isn’t about a visit." }
+				? { cannot: "That report isn’t about a visit or a place to try." }
 				: lists === 0
-					? { cannot: "That visit isn’t in the list any more. Close the report instead." }
+					? { cannot: "That isn’t in the list any more. Close the report instead." }
 					: {
-							will: `Takes this visit of ${tidy(name)}’s out of ${lists === 1 ? "1 list" : `${lists} lists`}, for good, with what was said about it. That is the list it was reported in, and any other that is public. It stays in their diary. The report is closed.`,
+							will: `Takes this of ${tidy(name)}’s out of ${lists === 1 ? "1 list" : `${lists} lists`}, for good, with what was said about it. That is the list it was reported in, and any other that is public. It stays in their diary. The report is closed.${holdFirst(rest)}`,
 						},
 		steps: [`UPDATE list_entries SET taken_out = 1 WHERE ${itsPlaces}`, handle],
 	},
 	close: {
 		about: "report",
 		look: reported,
-		says: ({ handled_at, name }) =>
+		says: ({ handled_at, name, ...rest }) =>
 			handled_at === null
 				? {
-						will: `Closes every report of this, and changes nothing else of ${tidy(name)}’s. Photos that were hidden because of them show again.`,
+						will: `Closes every report of this, and changes nothing else of ${tidy(name)}’s. Photos that were hidden because of them show again.${holdFirst(rest)}`,
 					}
 				: { cannot: "That report is closed already." },
 		steps: [handle],
+	},
+	"rename-list": {
+		about: "report",
+		look: reported,
+		says: ({ list_name, name, ...rest }) =>
+			list_name === null
+				? notAList
+				: {
+						will: `Changes the name of ${tidy(name)}’s list “${tidy(list_name)}” to “${newName}”. They can change it again. The report is closed.${holdFirst(rest)}`,
+					},
+		steps: [`UPDATE lists SET name = '${newName}' WHERE ${itsList}`, handle],
+	},
+	"make-private": {
+		about: "report",
+		look: reported,
+		says: ({ list_name, audience, name, ...rest }) =>
+			list_name === null
+				? notAList
+				: audience === "me"
+					? { cannot: "Only its owner can see that list already. Close the report instead." }
+					: {
+							will: `Makes ${tidy(name)}’s list “${tidy(list_name)}” “Only me”, so nobody else can open it, and stops its unused links. They can share it again. The report is closed.${holdFirst(rest)}`,
+						},
+		// The same as when its owner does it, in `server/src/lists.ts`.
+		steps: [
+			`DELETE FROM list_links WHERE list_id = (SELECT id FROM lists WHERE ${itsList})`,
+			`UPDATE list_people SET shown = NULL
+				WHERE list_id = (SELECT id FROM lists WHERE ${itsList})`,
+			`UPDATE lists SET audience = 'me' WHERE ${itsList}`,
+			handle,
+		],
+	},
+	hold: {
+		about: "report",
+		look: reported,
+		says: ({ is_held, name, kept, entry_id, comment_id }) =>
+			is_held
+				? { cannot: "That report is held already." }
+				: {
+						will: `Keeps this report for a year, with what it is about, ${tidy(name)}’s account and what they did in the two weeks before. It stays if the report is closed, or the account is deleted. Nobody can see it in the app.${
+							kept === null && entry_id !== null && comment_id === null
+								? " The first copy of the visit is gone, so this takes what is there now."
+								: ""
+						}`,
+					},
+		steps: holdSteps,
+	},
+	sent: {
+		about: "held report",
+		more: { isGood: /^[\w./:#-]{1,100}$/, wants: "the reference on the receipt" },
+		look: heldOne,
+		says: ({ sent }) => ({
+			will:
+				sent === null
+					? "Writes down that you sent this report today, under that reference. What is held goes a year from now, and the reference after five."
+					: `Changes the reference of the report you sent on ${sent}. The dates stay the same.`,
+		}),
+		steps: [
+			`UPDATE held_reports SET reference = ?2,
+				until = iif(sent_at IS NULL, unixepoch('now', '+1 year'), until),
+				sent_at = coalesce(sent_at, unixepoch()) WHERE id = ?1`,
+		],
+	},
+	release: {
+		about: "held report",
+		look: heldOne,
+		says: ({ sent, goes }) =>
+			sent === null
+				? {
+						will: "Stops holding this report, because it didn’t have to be sent to anyone. What was held is deleted within a day, for good.",
+					}
+				: {
+						cannot: `That report was sent on ${sent}, so the law asks us to keep it for a year. It goes by itself on ${goes}.`,
+					},
+		steps: ["UPDATE held_reports SET until = unixepoch() WHERE id = ?1 AND sent_at IS NULL"],
 	},
 	suspend: {
 		about: "person",
@@ -187,8 +290,15 @@ const usage = `Say which server, then what to do: npm run safety live reports
 
   reports                   shows what is waiting
   delete-comment REPORT     deletes a comment that was reported
-  take-out REPORT           takes a visit out of the lists where it is a problem
+  take-out REPORT           takes a visit or place to try out of the lists where it is a problem
+  rename-list REPORT        gives a list that was reported a plain name
+  make-private REPORT       closes a list that was reported to everyone but its owner
   close REPORT              says that we looked, and leaves it as it is
+  hold REPORT               keeps what a report is about for a year, whatever happens to the account
+  sent REPORT REFERENCE     says that you sent a held report to the authorities today
+  release REPORT            stops holding one that you didn’t have to send
+  holds                     shows what is held
+  held REPORT               shows all that is held of one, without its photos
   suspend PERSON            stops someone from sharing, until you lift it
   ban PERSON                the same, for good
   lift PERSON               undoes either
@@ -201,22 +311,31 @@ const usage = `Say which server, then what to do: npm run safety live reports
 
 /** Does what was asked, and says whether it did. */
 export async function run(
-	[server = "", name = "", id = ""]: Array<string>,
+	[server = "", name = "", id = "", more = ""]: Array<string>,
 	{ query, ask, print }: Tools,
 ) {
 	const listing = Object.hasOwn(listings, name) ? listings[name] : undefined;
 	const command = Object.hasOwn(commands, name) ? commands[name] : undefined;
-	if ((server !== "test" && server !== "live") || !(listing ?? (command && id))) {
+	if (
+		(server !== "test" && server !== "live") ||
+		!((listing && (id || !listing.about)) ?? (command && id))
+	) {
 		print(usage);
 		return false;
 	}
 	const database = databases[server];
 	if (listing) {
-		const [rows = []] = await query(database, [{ sql: listing.sql }]);
+		const [rows = []] = await query(database, [
+			{ sql: listing.sql, ...(listing.about && { params: [id] }) },
+		]);
 		print(rows.map((row) => listing.describe(row)).join("\n\n") || listing.none);
 		return true;
 	}
 	if (!command) {
+		return false;
+	}
+	if (command.more && !command.more.isGood.test(more)) {
+		print(`Add ${command.more.wants}, without spaces: ${name} ${id} …`);
 		return false;
 	}
 	const [[found] = []] = await query(database, [{ sql: command.look, params: [id] }]);
@@ -236,7 +355,7 @@ export async function run(
 	}
 	await query(
 		database,
-		command.steps.map((sql) => ({ sql, params: [id] })),
+		command.steps.map((sql) => ({ sql, params: command.more ? [id, more] : [id] })),
 	);
 	print("Done.");
 	return true;
@@ -248,48 +367,69 @@ const waiting = `SELECT reports.*, people.name, datetime(reports.created_at, 'un
 		WHERE person_id = reports.person_id) AS stopped,
 	kept ->> '$.visit.place.name' AS place,
 	(SELECT group_concat(value, ', ') FROM json_each(kept, '$.visit.dishes')) AS dishes,
-	(SELECT group_concat(value, char(10)) FROM json_each(kept, '$.photos')) AS photos
+	(SELECT group_concat(value, char(10)) FROM json_each(kept, '$.photos')) AS photos,
+	(SELECT kind FROM diary WHERE person_id = reports.person_id AND id = reports.entry_id) AS kind,
+	EXISTS (SELECT 1 FROM held_reports WHERE id = reports.id) AS is_held
 	FROM reports JOIN people ON people.id = person_id
-	WHERE handled_at IS NULL ORDER BY reports.created_at, reports.id`;
+	WHERE handled_at IS NULL ORDER BY reason <> '${inDanger}', reports.created_at, reports.id`;
 
 function describeReport(row: Row) {
 	const {
 		id,
 		reason,
 		person_id,
+		list_id,
 		entry_id,
 		comment_id,
 		name,
 		words,
+		details,
+		kind,
+		is_held,
 		sent,
 		about_them,
 		stopped,
 		kept,
 		place,
 	} = row;
-	const [what, action] =
+	const isUrgent = reason === inDanger;
+	const [what, actions] =
 		comment_id !== null
-			? ["A comment", "delete-comment"]
+			? ["A comment", ["delete-comment"]]
 			: entry_id !== null
-				? ["A visit", "take-out"]
-				: ["A person", undefined];
+				? [kind === "want" ? "A place to try" : "A visit", ["take-out"]]
+				: list_id !== null
+					? ["The name of a list", ["rename-list", "make-private"]]
+					: ["A person", []];
 	const isGone =
-		comment_id !== null ? words === null : entry_id !== null && kept !== null && place === null;
+		comment_id !== null || (entry_id === null && list_id !== null)
+			? words === null
+			: entry_id !== null && kept !== null && place === null;
 	return [
-		`${what}, reported as ${tidy(reason)} on ${sent} UTC`,
+		`${isUrgent ? "FIRST: " : ""}${what}, reported as ${isUrgent ? "a child may be in danger" : tidy(reason)} on ${sent} UTC`,
 		`  From:   ${tidy(name)}, person ${person_id}${stopped ?? ""}`,
 		isGone
 			? "  Gone:   it wasn’t in the list when the report arrived, or never was"
 			: `  Said:   ${words === null ? "nothing they shared" : `“${tidy(words)}”`}`,
+		...(details === null ? [] : [`  Added by whoever reported it: “${tidy(details)}”`]),
 		...describeKept(row),
 		`  Reports about this person so far: ${about_them}`,
-		`  Next:   ${action ? `${action} ${id}, or ` : ""}close ${id}`,
+		...(is_held
+			? [`  Held:   yes. Once you have sent it: sent ${id} REFERENCE`]
+			: isUrgent
+				? [
+						"  If it may be the sexual abuse of a child, don’t open or copy any photo. In this order:",
+						`          ban ${person_id}, then hold ${id}`,
+					]
+				: []),
+		`  Next:   ${[...actions, "close"].map((action) => `${action} ${id}`).join(", or ")}`,
 	].join("\n");
 }
 
 /** What the server copied when it was reported. Reports from before it did that have nothing. */
 function describeKept(row: Row) {
-	const { id, person_id, entry_id, comment_id, kept, place, dishes, photos } = row;
+	const { id, reason, person_id, entry_id, comment_id, kept, place, dishes, photos } = row;
+	const names = photos === null ? [] : String(photos).split("\n");
 	if (kept === null) {
 		return comment_id === null && entry_id !== null
 			? [`  Photos: people/${person_id}/visits/${entry_id}/ in the photos bucket`]
@@ -298,11 +438,10 @@ function describeKept(row: Row) {
 	return [
 		...(place === null ? [] : [`  Place:  ${tidy(place)}`]),
 		...(dishes === null ? [] : [`  Dishes: ${tidy(dishes)}`]),
-		...(photos === null
-			? []
-			: String(photos)
-					.split("\n")
-					.map((name) => `  Photo:  people/${person_id}/reports/${id}/${tidy(name)}`)),
+		// No address, so that nobody opens one by habit.
+		...(reason === inDanger && names.length > 0
+			? [`  Photos: ${names.length}, kept with the report`]
+			: names.map((name) => `  Photo:  people/${person_id}/reports/${id}/${tidy(name)}`)),
 	];
 }
 
@@ -312,9 +451,38 @@ const tidy = (text: string | number | null) =>
 
 const listings: Record<
 	string,
-	{ sql: string; none: string; describe: (row: Row) => string } | undefined
+	/** One with `about` needs the ID of that, as ?1. */
+	{ sql: string; about?: "report"; none: string; describe: (row: Row) => string } | undefined
 > = {
 	reports: { sql: waiting, none: "Nothing is waiting.", describe: describeReport },
+	holds: {
+		sql: `SELECT id, date(held_at, 'unixepoch') AS held, date(until, 'unixepoch') AS goes, reference,
+			date(sent_at, 'unixepoch') AS sent, date(sent_at, 'unixepoch', '+5 years') AS ends, person_id,
+			(SELECT body ->> '$.name' FROM held_things WHERE report_id = held_reports.id
+				AND what = 'account') AS name,
+			(SELECT count(*) FROM held_files WHERE report_id = held_reports.id AND state = 'waiting') AS waiting
+			FROM held_reports ORDER BY held_at, id`,
+		none: "Nothing is held.",
+		describe: ({ id, held, goes, reference, sent, ends, person_id, name, waiting }) =>
+			[
+				`Report ${id}`,
+				person_id === null
+					? "  Only its reference is left"
+					: `  About:  ${tidy(name)}, person ${person_id}\n  Held:   from ${held} to ${goes}`,
+				...(waiting ? [`  Photos: ${waiting} still to copy, within a day`] : []),
+				sent === null
+					? `  Sent:   not yet. Then: sent ${id} REFERENCE. If you don’t have to: release ${id}`
+					: `  Sent:   on ${sent}, as ${tidy(reference)}. The reference goes on ${ends}`,
+			].join("\n"),
+	},
+	held: {
+		about: "report",
+		sql: `SELECT what, body FROM (SELECT rowid AS nth, what, body FROM held_things WHERE report_id = ?1
+			UNION ALL SELECT 1 << 60, 'photo', json_object('name', name, 'state', state) FROM held_files
+				WHERE report_id = ?1) ORDER BY nth, body`,
+		none: "Nothing is held of that report.",
+		describe: ({ what, body }) => `${tidy(what)}: ${tidy(body)}`,
+	},
 	photos: {
 		sql: `SELECT photo_checks.id, person_id, people.name, said,
 				datetime(asked_at, 'unixepoch') AS asked,

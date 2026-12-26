@@ -40,7 +40,8 @@ const enoughReports = 2;
  */
 export const whyPhotosWait = (who: string, entry = "NULL") => `(CASE
 	WHEN (SELECT count(DISTINCT coalesce(reporter_id, id)) FROM reports WHERE handled_at IS NULL
-		AND reports.person_id = ${who} AND reports.entry_id IS ${entry} AND comment_id IS NULL)
+		AND reports.person_id = ${who} AND reports.entry_id IS ${entry} AND comment_id IS NULL
+		AND (reports.entry_id IS NOT NULL OR reports.list_id IS NULL))
 		>= ${enoughReports} THEN json_object('why', 'reported')
 	ELSE (SELECT json_object('why', 'new', 'until', newcomer.created_at + ${newFor})
 		FROM people AS newcomer

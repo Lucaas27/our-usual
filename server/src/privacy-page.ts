@@ -124,6 +124,7 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 <li><strong>That we stopped you from sharing:</strong> until we lift it or you delete your account. If we banned you, a scrambled code of how you signed in stays after that, with the day you left, until we lift the ban. We use it only to stop a new account.</li>
 <li><strong>Safety copies of the database:</strong> what you delete can stay in these for up to 30 days, in case something breaks. Then it’s gone.</li>
 <li><strong>Reports:</strong> until the account they are about is deleted. If you delete yours, your name is taken off the reports you sent. The copy of a visit or profile goes within a day of us dealing with the report.</li>
+<li><strong>Child sexual abuse: if we have to report it to the National Crime Agency, we keep it, what we know about the account, and what it did in the two weeks before, for a year, even if the account is deleted.</strong> The law requires this. We keep the reference of the report for five years.</li>
 <li><strong>Records of errors on our server:</strong> up to 7 days.</li>
 <li><strong>Messages you send us:</strong> up to a year after the last one.</li>
 </ul>
@@ -141,6 +142,7 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 <li><strong>To give you what you signed up for:</strong> your account, diary and lists. Without this information, we can’t offer an account.</li>
 <li><strong>Because you said yes:</strong> your location, camera and photos. You can change your mind at any time.</li>
 <li><strong>Because we have a fair reason to:</strong> dealing with reports, stopping misuse, fixing errors, showing the map and answering messages.</li>
+<li><strong>Because the law tells us to:</strong> reporting the sexual abuse of children, and answering the authorities.</li>
 </ul>
 
 <h2>Children</h2>

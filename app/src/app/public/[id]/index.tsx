@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { ChevronLeft, MessageCircle } from "lucide-react-native";
+import { ChevronLeft, Ellipsis, MessageCircle } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -12,7 +12,9 @@ import {
   shotsOf,
 } from "../../../list-places";
 import { capital, countOf, dateName, listed } from "../../../places";
+import { leaveBehind } from "../../../safety";
 import { onPicture, useTheme } from "../../../theme";
+import { useChoices } from "../../../ui/dots";
 import { Drawing } from "../../../ui/drawing";
 import { ListNotice } from "../../../ui/list-notice";
 import { ListsNeedAccount } from "../../../ui/lists-need-account";
@@ -27,6 +29,7 @@ import {
   StatusBarOverPicture,
   usePastPicture,
 } from "../../../ui/rim";
+import { ReportSheet } from "../../../ui/report-sheet";
 import { ScoreCup } from "../../../ui/score-cup";
 import { SharedPhoto, type Shot } from "../../../ui/shared-photo";
 import { Text } from "../../../ui/text";
@@ -40,12 +43,16 @@ export default function PublicListScreen() {
   const insets = useSafeAreaInsets();
   const { me, list, group, places, problem, isGone, load } = usePublicList(id);
   const [opened, setOpened] = useState<{ place: SharedPlace; shot: Shot }>();
+  const choose = useChoices();
+  const [isReporting, setIsReporting] = useState(false);
   const height = insets.top + 250;
   const { isPast, onScroll } = usePastPicture(height);
 
   const { been } = useMemo(() => arrange(places), [places]);
   const cover = been.flatMap(shotsOf);
   const by = list && listed(list.people.map(({ name }) => name));
+
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace("/public"));
 
   return (
     <View style={{ flex: 1, backgroundColor: colours.background }}>
@@ -124,13 +131,36 @@ export default function PublicListScreen() {
         }
       />
       <View style={{ position: "absolute", left: 16, top: insets.top + 4 }}>
-        <PictureButton
-          label="Back"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/public"))}
-        >
+        <PictureButton label="Back" onPress={goBack}>
           <ChevronLeft size={22} color={onPicture.ink} />
         </PictureButton>
       </View>
+      {list && list.ownerId !== me ? (
+        <View style={{ position: "absolute", right: 16, top: insets.top + 4 }}>
+          <PictureButton
+            label="More about this list"
+            onPress={() =>
+              choose([{ text: "Report this list’s name", onPress: () => setIsReporting(true) }])
+            }
+          >
+            <Ellipsis size={22} color={onPicture.ink} />
+          </PictureButton>
+        </View>
+      ) : null}
+      {list && isReporting ? (
+        <ReportSheet
+          title={`Report “${list.name}”`}
+          name={nameOf(group, list.ownerId)}
+          what={{ personId: list.ownerId, listId: id }}
+          onClose={() => setIsReporting(false)}
+          onSent={(isBlocked) => {
+            setIsReporting(false);
+            if (!isBlocked) return;
+            void leaveBehind(list.ownerId);
+            goBack();
+          }}
+        />
+      ) : null}
       {opened ? (
         <PhotoViewer
           group={group}

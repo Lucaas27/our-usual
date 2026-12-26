@@ -176,7 +176,6 @@ it("turns down reports that make no sense, of nobody, of oneself or too many", a
 	expect(await report(alex, { ...good, listId: 3 })).toBe(400);
 	expect(await report(alex, { ...good, personId: "nobody" })).toBe(404);
 	expect(await report(alex, { ...good, personId: alex.id })).toBe(404);
-	expect(await report(alex, { ...good, listId: list })).toBe(400);
 	expect(await report(alex, { ...good, entryId: "s" })).toBe(400);
 	expect(await report(alex, { ...good, commentId: "x" })).toBe(400);
 	expect(await alex.status("PUT", `/blocks/${alex.id}`)).toBe(404);

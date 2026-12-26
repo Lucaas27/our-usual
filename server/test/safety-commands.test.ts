@@ -108,7 +108,9 @@ it("changes nothing without a yes, a server, or a report that is there", async (
 	expect((await type("test close nothing")).text).toBe(
 		"There is no such report on the test server.",
 	);
-	expect((await type(`live take-out ${id}`)).text).toBe("That report isn’t about a visit.");
+	expect((await type(`live take-out ${id}`)).text).toBe(
+		"That report isn’t about a visit or a place to try.",
+	);
 	expect(await openReports()).toBe(1);
 	expect((await inside(alex, us))[0]?.comments).toEqual([]);
 });
@@ -197,4 +199,59 @@ it("says when a reported thing was gone, and never deletes someone else's commen
 	await env.DB.prepare("DELETE FROM reports").run();
 	await report(alex, visit);
 	expect((await type("live reports")).text).not.toContain("Gone:");
+});
+
+it("puts a child in danger first, says what to do, and gives no address of a photo", async () => {
+	const { alex, kim, sam, visit } = await shared();
+	await report(kim, { personId: sam.id });
+	const id = await report(alex, { ...visit, reason: "child_in_danger", details: "Look\u001B[2J" });
+	const { text } = await type("live reports");
+	expect(text).toMatch(/^FIRST: A visit, reported as a child may be in danger/);
+	expect(text).toContain("Added by whoever reported it: “Look [2J”");
+	expect(text).toContain(`ban ${sam.id}, then hold ${id}`);
+	expect(text).toContain("Photos: 1, kept with the report");
+	expect(text).not.toContain(`people/${sam.id}/reports/${id}`);
+	for (const command of ["close", "take-out"]) {
+		expect((await type(`live ${command} ${id}`, "no")).text).toContain("use hold first");
+	}
+	await type(`live hold ${id}`);
+	expect((await type("live reports")).text).toContain(`sent ${id} REFERENCE`);
+	expect((await type(`live close ${id}`)).text).not.toContain("use hold first");
+});
+
+it("renames a reported list or closes it to others, and only closes reports of that list", async () => {
+	const { alex, kim, sam, us, open } = await shared();
+	await sam.link(us);
+	const [first, second] = [
+		await report(alex, { personId: sam.id, listId: us }),
+		await report(kim, { personId: sam.id, listId: open }),
+	];
+	await report(kim, { personId: sam.id });
+	const { text } = await type("live reports");
+	expect(text).toContain("The name of a list, reported as unkind");
+	expect(text).toContain(`rename-list ${first}, or make-private ${first}, or close ${first}`);
+	const nameOf = async (list: string) => (await sam.read()).lists.find(({ id }) => id === list);
+	expect((await type(`live rename-list ${first}`)).text).toContain("list “Us” to “List”");
+	expect(await nameOf(us)).toMatchObject({ name: "List", audience: "people" });
+	expect(await openReports()).toBe(2);
+	expect((await type(`live make-private ${second}`)).isDone).toBe(true);
+	expect(await nameOf(open)).toMatchObject({ name: "Open", audience: "me", links: 0 });
+	expect(await nameOf(us)).toMatchObject({ audience: "people", links: 1 });
+	expect(await openReports()).toBe(1);
+	expect((await type(`live make-private ${second}`)).text).toContain("Only its owner");
+	const person = await report(alex, { personId: sam.id });
+	expect((await type(`live rename-list ${person}`)).text).toContain("isn’t about a list");
+});
+
+it("takes out a place to try", async () => {
+	const { alex, sam, us } = await shared();
+	const body = { place: { name: "Rude Place" }, lists: [us] };
+	const changes = [{ id: "w", kind: "want", changedAt: 1, body }];
+	expect(await sam.status("POST", "/diary/changes", { changes })).toBe(204);
+	const id = await report(alex, { personId: sam.id, listId: us, entryId: "w" });
+	const { text } = await type("live reports");
+	expect(text).toContain("A place to try, reported as unkind");
+	expect(text).toContain("Place:  Rude Place");
+	expect((await type(`live take-out ${id}`)).isDone).toBe(true);
+	expect((await inside(sam, us)).map((one) => one.id)).toEqual(["s"]);
 });

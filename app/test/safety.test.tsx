@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import * as Apple from "expo-apple-authentication";
 import { renderRouter } from "expo-router/testing-library";
 import { openBrowserAsync } from "expo-web-browser";
-import { ActionSheetIOS, Alert } from "react-native";
+import { ActionSheetIOS, Alert, Linking } from "react-native";
 import { signIn } from "../src/account";
 import { readListContent, readLists, refreshListContent, refreshLists } from "../src/lists";
 import { serverAddress } from "../src/server";
@@ -124,7 +124,9 @@ it("reports a comment, sends it once however often it's tried, and hides it", as
   await choose("Report this comment");
   expect(screen.getByRole("header", { name: "Report Sam’s comment" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Send report" })).toBeDisabled();
-  expect(screen.getByText(/^We look at every report as soon as possible\./)).toBeOnTheScreen();
+  expect(
+    screen.getByText(/^We look at every report within 3 to 5 business days\./),
+  ).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole("link", { name: "Read the Terms and Conditions" }));
   expect(openBrowserAsync).toHaveBeenCalledWith(`${serverAddress}/terms`, expect.anything());
   await fireEvent.press(screen.getByRole("radio", { name: "Unkind or bullying" }));
@@ -132,7 +134,7 @@ it("reports a comment, sends it once however often it's tried, and hides it", as
   expect(await screen.findByText(/There’s no connection/)).toBeOnTheScreen();
   await press("Send report");
   expect(
-    await screen.findByText("We’ll look at your report as soon as possible."),
+    await screen.findByText(/^We’ll look at it within 3 to 5 business days\. We may remove it/),
   ).toBeOnTheScreen();
   const [first, second] = reports();
   expect(second).toEqual(first);
@@ -232,4 +234,93 @@ it("says when blocked people can't be shown, and tries again", async () => {
   answers["GET /blocks"] = () => Response.json({ people: [] });
   await press("Try again");
   expect(await screen.findByText(/^You haven’t blocked anyone/)).toBeOnTheScreen();
+});
+
+it("puts a child in danger first, sends what someone adds, and says where to get help", async () => {
+  await act(() => refreshListContent("us"));
+  await open("/list/us/place/place%3ACorner");
+  await press(/^More about Sam’s visit/);
+  await choose("Report this visit");
+  const child = screen.getAllByRole("radio")[0]!;
+  expect(child).toHaveAccessibleName("A child may be in danger");
+  await fireEvent.press(child);
+  await fireEvent.changeText(
+    screen.getByLabelText("Something else to tell us?"),
+    " He asked where I live ",
+  );
+  await press("Send report");
+  expect(await screen.findByRole("header", { name: "Thank you" })).toBeOnTheScreen();
+  expect(screen.getByText(/we look at reports like this first/)).toBeOnTheScreen();
+  expect(reports()[0]?.body).toEqual({
+    reason: "child_in_danger",
+    details: "He asked where I live",
+    personId: "sam",
+    listId: "us",
+    entryId: "s1",
+  });
+  const openUrl = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+  for (const number of ["999", "0800 1111", "116 123"]) {
+    await fireEvent.press(screen.getByRole("link", { name: `Call ${number}` }));
+    expect(openUrl).toHaveBeenLastCalledWith(`tel:${number.replace(" ", "")}`);
+  }
+  await fireEvent.press(screen.getByRole("link", { name: "beateatingdisorders.org.uk" }));
+  expect(openBrowserAsync).toHaveBeenCalledWith(
+    "https://www.beateatingdisorders.org.uk",
+    expect.anything(),
+  );
+});
+
+it("reports the name of someone else’s list, and leaves it when its owner is blocked", async () => {
+  await open("/share/theirs");
+  await press("Report this list’s name");
+  expect(screen.getByRole("header", { name: "Report “Sam’s own”" })).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole("radio", { name: "Unkind or bullying" }));
+  await fireEvent(screen.getByRole("switch", { name: "Block Sam too" }), "valueChange", true);
+  await press("Send report");
+  await press("Done");
+  expect(reports()[0]?.body).toEqual({ reason: "unkind", personId: "sam", listId: "theirs" });
+  await waitFor(() => expect(screen).not.toHavePathname("/share/theirs"));
+  expect(readLists().lists.map(({ id }) => id)).toEqual(["us"]);
+});
+
+it("reports a place to try", async () => {
+  entries = [{ ...entry("sam", "w1", "Rude Place"), kind: "want" }];
+  await act(() => refreshListContent("us"));
+  await open("/list/us/place/place%3ARude%20Place");
+  await press(/^More about Sam’s wish to go/);
+  await choose("Report this place to try");
+  await fireEvent.press(screen.getByRole("radio", { name: "Something else" }));
+  await press("Send report");
+  await screen.findByRole("header", { name: "Thank you" });
+  expect(reports()[0]?.body).toEqual({
+    reason: "other",
+    personId: "sam",
+    listId: "us",
+    entryId: "w1",
+  });
+});
+
+it("reports the name of a public list", async () => {
+  answers["GET /public/lists/open"] = () =>
+    Response.json({
+      name: "Open",
+      ownerId: "sam",
+      people: [sam],
+      entries: [],
+      guests: [],
+      more: false,
+      asOf: 900,
+    });
+  await open("/public/open");
+  await press("More about this list");
+  await choose("Report this list’s name");
+  await fireEvent.press(screen.getByRole("radio", { name: "Sexual or violent" }));
+  await press("Send report");
+  await press("Done");
+  expect(reports()[0]?.body).toEqual({
+    reason: "sexual_or_violent",
+    personId: "sam",
+    listId: "open",
+  });
+  expect(screen).toHavePathname("/public/open");
 });

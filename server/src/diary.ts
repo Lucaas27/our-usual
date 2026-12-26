@@ -8,6 +8,7 @@ import {
 	mostEntries,
 	noteWritten,
 } from "./account-limits.ts";
+import { saveHeld } from "./held.ts";
 import { fileInLists, photoKeyOf } from "./list-entries.ts";
 import { notTooManyChanges, notTooManyPhotos } from "./not-too-often.ts";
 import { checkPhotos, noteUpload } from "./photo-checks.ts";
@@ -70,6 +71,7 @@ diary.post(
 		const after = await photosIn(c.env.DB, personId, changes);
 		const gone = [...before].filter((key) => !after.has(key));
 		if (gone.length > 0) {
+			await saveHeld(c.env, personId);
 			await deletePhotos(c.env.PHOTOS, gone);
 		}
 		c.executionCtx.waitUntil(checkPhotos(c.env));
@@ -133,6 +135,8 @@ diary.put(
 		if (!isJpeg(photo)) {
 			return c.json({ error: "not_a_photo" }, 400);
 		}
+		// It may replace one of the same name.
+		await saveHeld(c.env, c.get("personId"));
 		const before = await c.env.PHOTOS.head(key);
 		const now = await c.env.PHOTOS.put(key, photo);
 		await notePhoto(c.env.DB, ...place);

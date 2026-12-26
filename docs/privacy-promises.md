@@ -68,10 +68,11 @@ Read all of it before launch, and whenever a new company, a paid plan or a new k
 
 | The page says | It rests on |
 |---|---|
-| Deleting an account removes everything straight away | `/me/delete` in `server/src/accounts.ts`. Every table about a person must go with their row in `people`, and every file must be under `people/<person>/` |
+| Deleting an account removes everything straight away | `/me/delete` in `server/src/accounts.ts`. Every table about a person must go with their row in `people`, and every file must be under `people/<person>/`. The one exception is what the law makes us keep: the next line but three |
 | Scrambled codes of a deleted account's phones, up to a year | `deleted_sessions`, `sessionLasts` in `server/src/signed-in.ts`, and `forgetDeleted`, which the live server runs three times a day |
 | A banned person's scrambled sign-in, until the ban is lifted, and nothing for anyone else | `server/src/banned.ts` and its `BAN_KEY`. To lift it after they left: `let-back` in `docs/safety.md` |
 | The copy of a reported visit or profile goes within a day | `clearHandled` in `server/src/reports.ts`, three times a day, 20 at a time |
+| What we report to the National Crime Agency, for a year from the day it is sent, and the reference for five years, even if the account is deleted | `hold`, `sent` and `release` in `server/safety/`. `held_reports`, `held_things` and `held_files` point at no person, and the photos are under `held/`. `saveHeld` in `server/src/held.ts` copies them, and must run before any code deletes or replaces a file under `people/`. `clearHeld` lets go of it all. Holding anything for another reason needs a sentence first |
 | Safety copies, up to 30 days | The rules of the `tastediary-backups` bucket delete each after 29 days, and Cloudflare's own history of the database is no longer than 30. Photos are not copied |
 | Records of errors, up to 7 days | How long Cloudflare keeps the server's logs. Nothing passed to `console.error` may hold someone's words or an address of the map. A request's own address may be added to a line, so `server/src/log.ts` logs nothing for those that hold an invitation or a place searched. Don't send logs anywhere else |
 
