@@ -271,7 +271,7 @@ it("pictures a place with the first photo from its highest-scored visit that has
   visit(8, "best", "second");
   visit(5, "worse");
   await open("/");
-  await fireEvent.press(await screen.findByRole("button", { name: "Best" }));
+  await fireEvent.press(await screen.findByRole("button", { name: "Rating" }));
   expect(await screen.findAllByText("Test Café")).toHaveLength(2);
   const pictures = screen.root!.queryAll(({ type }) => type === "Image", {
     includeSelf: false,

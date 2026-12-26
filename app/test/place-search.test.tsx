@@ -180,7 +180,7 @@ it("offers a saved place once, with its score, and adds the visit to it", async 
   await fireEvent.press(screen.getByText("Test Café"));
   await press("8");
   await press("Save visit");
-  await press("Best");
+  await press("Rating");
   await fireEvent.press((await screen.findAllByText("Test Café"))[0]!);
   expect(await screen.findByText("2 visits")).toBeOnTheScreen();
 });

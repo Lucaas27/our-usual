@@ -1,5 +1,14 @@
 import { Link, useRouter } from "expo-router";
-import { CalendarDays, List, Map as MapIcon, Plus, Search } from "lucide-react-native";
+import {
+  ArrowDown,
+  ArrowUp,
+  CalendarDays,
+  List,
+  type LucideIcon,
+  Map as MapIcon,
+  Plus,
+  Search,
+} from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, SectionList, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -45,7 +54,7 @@ import { WantRow } from "../../ui/want-row";
 
 type Layout = "list" | "month" | "map";
 type Tab = "been" | "try";
-type Order = "latest" | "best";
+type Order = "latest" | "highest" | "lowest";
 
 export default function DiaryScreen() {
   const [view, setView] = useState<Layout>("list");
@@ -162,18 +171,22 @@ function Diary({
   const isTry = tab === "try";
   const isLatest = order === "latest";
   const [latest] = entries;
-  const [best] = places;
-  const photo = isTry ? undefined : isLatest ? latest?.visit.photos[0] : best && photosOf(best)[0];
+  const rated = useMemo(
+    () => (order === "lowest" ? [...places].reverse() : places),
+    [order, places],
+  );
+  const [top] = rated;
+  const photo = isTry ? undefined : isLatest ? latest?.visit.photos[0] : top && photosOf(top)[0];
   /** The place at the top of the screen. */
-  const lead = isTry ? undefined : isLatest ? latest?.place : best;
+  const lead = isTry ? undefined : isLatest ? latest?.place : top;
   // Big letters need the whole width, so the button goes below them.
   const isBigText = useWindowDimensions().fontScale > 1.2;
   const sections = useMemo(() => {
     const one = (data: Row[]) => [{ key: "all", title: undefined, count: data.length, data }];
     if (isTry) return one(wants.map((want) => ({ type: "want", want })));
     if (isLatest) return byMonth(entries);
-    return one(places.map((place) => ({ type: "place", place })));
-  }, [isTry, isLatest, wants, entries, places]);
+    return one(rated.map((place) => ({ type: "place", place })));
+  }, [isTry, isLatest, wants, entries, rated]);
   return (
     <>
       <StatusBarOverPicture isPast={isPast} />
@@ -232,8 +245,8 @@ function Diary({
               seat={
                 isTry ? (
                   <WantMark size={84} />
-                ) : latest && best ? (
-                  <ScoreCup score={isLatest ? latest.visit.score : best.score} size={92} />
+                ) : latest && top ? (
+                  <ScoreCup score={isLatest ? latest.visit.score : top.score} size={92} />
                 ) : undefined
               }
               left={
@@ -274,7 +287,7 @@ function Diary({
                     }}
                   />
                 </View>
-              ) : latest && best ? (
+              ) : latest && top ? (
                 isLatest ? (
                   <Lead
                     place={latest.place}
@@ -282,7 +295,7 @@ function Diary({
                     more={visitLine(latest.visit)}
                   />
                 ) : (
-                  <Lead place={best} text={placeLine(best)} />
+                  <Lead place={top} text={placeLine(top)} />
                 )
               ) : (
                 <PictureTitle title="Where did you last eat or drink?" />
@@ -320,26 +333,33 @@ function Diary({
 }
 
 function OrderPicker({ order, onOrder }: { order: Order; onOrder: (order: Order) => void }) {
+  const isLatest = order === "latest";
+  const isLowest = order === "lowest";
   return (
     <View style={{ flexDirection: "row", gap: 4, paddingHorizontal: 14, paddingBottom: 18 }}>
-      {(["latest", "best"] as const).map((option) => (
-        <OrderButton
-          key={option}
-          label={option === "latest" ? "Latest" : "Best"}
-          selected={order === option}
-          onPress={() => onOrder(option)}
-        />
-      ))}
+      <OrderButton label="Latest" selected={isLatest} onPress={() => onOrder("latest")} />
+      {/* Tapping it again turns the order round. */}
+      <OrderButton
+        label="Rating"
+        spoken={isLatest ? undefined : `Rating, ${order} first`}
+        icon={isLatest ? undefined : isLowest ? ArrowUp : ArrowDown}
+        selected={!isLatest}
+        onPress={() => onOrder(order === "highest" ? "lowest" : "highest")}
+      />
     </View>
   );
 }
 
 function OrderButton({
   label,
+  spoken = label,
+  icon: Icon,
   selected,
   onPress,
 }: {
   label: string;
+  spoken?: string;
+  icon?: LucideIcon;
   selected: boolean;
   onPress: () => void;
 }) {
@@ -347,6 +367,7 @@ function OrderButton({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={spoken}
       accessibilityState={{ selected }}
       onPress={onPress}
       style={[styles.order, { backgroundColor: selected ? colours.card : "transparent" }]}
@@ -354,6 +375,7 @@ function OrderButton({
       <Text weight={600} colour={selected ? colours.ink : colours.muted}>
         {label}
       </Text>
+      {Icon ? <Icon size={17} color={colours.ink} strokeWidth={2.4} /> : null}
     </Pressable>
   );
 }
@@ -483,7 +505,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  order: { minHeight: 44, paddingHorizontal: 14, borderRadius: 12, justifyContent: "center" },
+  order: {
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
   month: {
     flexDirection: "row",
     alignItems: "baseline",

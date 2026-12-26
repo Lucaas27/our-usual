@@ -104,13 +104,13 @@ describe("your lists", () => {
   it("is one tap from the diary, which stays as it was", async () => {
     saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 8 });
     await open("/");
-    await press("Best");
+    await press("Rating");
     await fireEvent.press(tab("My lists"));
     expect(screen).toHavePathname("/lists");
     expect(tab("My lists")).toBeSelected();
     await fireEvent.press(tab("Diary"));
     expect(screen).toHavePathname("/");
-    expect(button("Best")).toBeSelected();
+    expect(button("Rating, highest first")).toBeSelected();
   });
 
   it("has a search and a choice of whose once there are more than ten", async () => {

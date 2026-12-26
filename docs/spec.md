@@ -19,12 +19,12 @@ People who enjoy eating and drinking out and want their own record, not stranger
 ### 1. Diary (the first screen)
 
 - Two tabs: **Been** and **Want to try**.
-- Your latest visit, best place or "Where next?" fills the top of the screen, and the two tabs sit either side of its score. It is in the list below as well, with its photo.
+- Your latest visit, the first place by rating or "Where next?" fills the top of the screen, and the two tabs sit either side of its score. It is in the list below as well, with its photo.
 - **Been** opens on **Latest**: every visit by date, newest first and grouped by month, each on its own card with its photo (or the drawing for its kind of place), what you had, who with and the note.
-- **Best** shows each place once, with your best photo, score, last visit and distance. Highest score first.
+- **Rating** shows each place once, with your best photo, score and last visit. The highest score comes first, and tapping it again puts the lowest first.
 - **Month** is a calendar with your photos on the days you went out. A day with several visits shows how many. Tap a day to see its visits. The arrows or a swipe change the month, back to any month and up to this one. Places to try have no day, so that tab has no Month.
 - **Search**, at the top right, finds visits and places to try by place, kind, dish, person or note. It ignores capitals and accents, and runs on the phone. Visits with a dish you loved that matches come first.
-- Sort by score, nearest or most recent. Filter by kind and "good for".
+- Later: sort by nearest, and filter by kind and "good for".
 - **Kinds:** coffee, restaurant, pub or bar, bakery or dessert, and takeaway or street food. The app fills this in when it can, and you can change it.
 - The menu at the bottom has Diary, My lists, Public and Profile. An amber dot on My lists means something new there. In its middle, a **+** logs a visit from any of the four.
 - **Near you now:** if location is already allowed and somewhere you want to try is within about 15 minutes' walk, one line at the top of the diary says so and opens it. You can hide it for the day. It never asks for location, and there is no notification.
