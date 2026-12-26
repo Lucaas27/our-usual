@@ -1,6 +1,7 @@
 import { randomUUID } from "expo-crypto";
 import { useState } from "react";
-import { Linking, Pressable, StyleSheet, Switch, View } from "react-native";
+import { Pressable, StyleSheet, Switch, View } from "react-native";
+import { openPage } from "../link";
 import { rulesAddress } from "../rules";
 import { block, type Reason, reasons, report, type Reported } from "../safety";
 import { useTheme } from "../theme";
@@ -114,7 +115,7 @@ export function ReportSheet({
       </Text>
       <Pressable
         accessibilityRole="link"
-        onPress={() => void Linking.openURL(rulesAddress)}
+        onPress={() => void openPage(rulesAddress)}
         style={styles.rules}
       >
         <Text size={15} weight={600} colour={colours.accent}>

@@ -34,6 +34,8 @@ const longestPlace = 100;
 const mostDishes = 20;
 /** The app lets nobody type a longer one. */
 const longestDish = 100;
+/** Of different people, before a dish is offered, so that nobody can put words in front of strangers alone. */
+const enoughHadIt = 2;
 
 /** Whether the person in `who` is shown to person ?1 in the public list in `lists`. */
 const isShown = `lists.audience = 'public' AND who.joined_at IS NOT NULL
@@ -85,25 +87,48 @@ type FoundRow = {
 	photos: string;
 };
 
-/** Public lists by the visits that match, those with the most places first. */
+/**
+ * For each list, how many people outside it reacted to what was `found` in it. Each counts once,
+ * however much they react, and nobody in the list counts, so its people can't lift it themselves.
+ * `CROSS JOIN` makes the database start from what was found.
+ */
+const outsiders = `SELECT talk.list_id, count(DISTINCT talk.author_id) AS people
+	FROM found CROSS JOIN list_reactions AS talk ON talk.list_id = found.list_id
+		AND talk.person_id = found.person_id AND talk.entry_id = found.entry_id
+	WHERE ${isHeard} AND NOT EXISTS (SELECT 1 FROM list_people AS inside
+		WHERE inside.list_id = talk.list_id AND inside.person_id = talk.author_id
+			AND inside.joined_at IS NOT NULL)
+	GROUP BY talk.list_id`;
+
+/**
+ * What a list in a search is worth before its size counts: its places that more than one person has
+ * been to, and the people outside it who reacted. Invented visits add nothing to it. It is worked out
+ * from what was found and nothing else, so the order says nothing about visits that aren't public.
+ */
+const worth = `count(DISTINCT iif(found.place IN (SELECT place FROM found
+		WHERE place IS NOT NULL GROUP BY place HAVING count(DISTINCT person_id) > 1), found.place, NULL))
+	+ coalesce((SELECT outsiders.people FROM outsiders WHERE outsiders.list_id = lists.id), 0)`;
+
+/** Public lists by the visits that match, those with the most of `first` first, then of places. */
 const foundLists = (
 	matching: string,
-	{ photosFirst = "", ofOne = mostLists + 1 } = {},
-) => `WITH found AS (
+	{ photosFirst = "", ofOne = mostLists + 1, first = "0" } = {},
+) => `WITH found AS MATERIALIZED (
 		SELECT lists.id AS list_id, entry.person_id, entry.entry_id, entry.added_at,
 			coalesce(diary.body ->> '$.place.overtureId', lower(trim(diary.body ->> '$.place.name'))) AS place,
 			iif(${isPhotoWaiting}, NULL, diary.body ->> '$.photos[0]') AS photo
 		${shownVisits} ${matching}
-	)
-	SELECT * FROM (SELECT lists.id, lists.name, lists.owner_id, owner.name AS owner,
-		max(found.added_at) AS latest, row_number() OVER (PARTITION BY lists.owner_id
-			ORDER BY count(DISTINCT found.place) DESC, max(found.added_at) DESC, lists.id) AS nth,
+	), outsiders AS MATERIALIZED (${outsiders})
+	SELECT * FROM (SELECT *, row_number() OVER (PARTITION BY owner_id
+		ORDER BY worth DESC, places DESC, latest DESC, id) AS nth
+	FROM (SELECT lists.id, lists.name, lists.owner_id, owner.name AS owner,
+		max(found.added_at) AS latest, ${first} AS worth,
 		count(DISTINCT found.place) AS places,
 		(SELECT json_group_array(json_object('personId', person_id, 'id', entry_id, 'photo', photo))
 			FROM (SELECT * FROM found AS shot WHERE shot.list_id = lists.id AND photo IS NOT NULL
 				ORDER BY ${photosFirst} added_at DESC, entry_id LIMIT ${mostPhotos})) AS photos
 	FROM found JOIN lists ON lists.id = found.list_id JOIN people AS owner ON owner.id = lists.owner_id
-	GROUP BY lists.id) WHERE nth <= ${ofOne} ORDER BY places DESC, latest DESC, id
+	GROUP BY lists.id)) WHERE nth <= ${ofOne} ORDER BY worth DESC, places DESC, latest DESC, id
 	LIMIT ${mostLists + 1}`;
 
 const foundFrom = (rows: Array<FoundRow>) => ({
@@ -138,8 +163,8 @@ async function askedFrom(c: Context<SignedIn>): Promise<Record<string, string | 
 const smallBody = bodyLimit({ maxSize: 1024 });
 
 /**
- * Public lists with places around a town, those with the most first. The phone names the kinds, so a
- * kind that nobody uses finds nothing.
+ * Public lists with places around a town, by their `worth`. The phone names the kinds, so a kind that
+ * nobody uses finds nothing.
  */
 const findLists = async (c: Context<SignedIn>) => {
 	const asked = await askedFrom(c);
@@ -153,7 +178,7 @@ const findLists = async (c: Context<SignedIn>) => {
 			`AND diary.body ->> '$.place.position.latitude' BETWEEN ?2 AND ?3
 			AND diary.body ->> '$.place.position.longitude' BETWEEN ?4 AND ?5
 			AND (?6 IS NULL OR diary.body ->> '$.place.kind' = ?6)`,
-			{ ofOne: mostOfOne },
+			{ ofOne: mostOfOne, first: worth },
 		),
 	)
 		.bind(c.get("personId"), near.south, near.north, near.west, near.east, kind)
@@ -172,10 +197,11 @@ publicLists.get("/public/people/:person", async (c) => {
 	const isTheirs = `SELECT lists.id FROM lists JOIN list_people AS who ON who.list_id = lists.id
 		WHERE ${isShown} AND who.person_id = ?2`;
 	const person = await c.env.DB.prepare(
-		`SELECT name, ${face} FROM people WHERE id = ?2 AND EXISTS (${isTheirs})`,
+		`SELECT name, ${face}, strftime('%Y-%m', created_at, 'unixepoch') AS joinedIn
+		FROM people WHERE id = ?2 AND EXISTS (${isTheirs})`,
 	)
 		.bind(me, id)
-		.first<{ name: string | null; photo: string | null }>();
+		.first<{ name: string | null; photo: string | null; joinedIn: string }>();
 	if (!person) {
 		return c.json({ error: "no_person" }, 404);
 	}
@@ -188,12 +214,14 @@ publicLists.get("/public/people/:person", async (c) => {
 		id,
 		name: person.name && mild(person.name),
 		photo: person.photo && (await hashOf(person.photo)),
+		// Someone new who takes another's name and photo then looks new. The month is all that anyone needs.
+		joinedIn: person.joinedIn,
 		...foundFrom(results),
 	});
 });
 
 /**
- * What others had at a real place, by how many of them had it, for the phone to suggest. It says
+ * What at least two others had at a real place, by how many of them, for the phone to suggest. It says
  * nothing about who they are. The phone knows by itself what is in the lists this person is in.
  */
 const findDishes = async (c: Context<SignedIn>) => {
@@ -207,7 +235,7 @@ const findDishes = async (c: Context<SignedIn>) => {
 			AND diary.body ->> '$.place.overtureId' = ?2 AND entry.person_id <> ?1) AS had,
 			json_each(had.body, '$.dishes') AS dish
 		WHERE dish.type = 'text' AND trim(dish.value) <> '' AND length(dish.value) <= ${longestDish}
-		GROUP BY lower(trim(dish.value)) ORDER BY people DESC, name LIMIT ${mostDishes}`,
+		GROUP BY lower(trim(dish.value)) HAVING people >= ${enoughHadIt} ORDER BY people DESC, name LIMIT ${mostDishes}`,
 	)
 		.bind(c.get("personId"), place)
 		.all<{ name: string; people: number }>();

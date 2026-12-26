@@ -83,7 +83,13 @@ it("never shares a private note, a price, who was there, or anything it doesn't 
 		id: "name:café/bar",
 		kind: "want",
 		changedAt: 1,
-		body: { place, note: "Tell nobody", createdAt: "2026-12-01", lists: [list] },
+		body: {
+			place,
+			note: "Tell nobody",
+			link: "https://example.com/tell-nobody",
+			createdAt: "2026-12-01",
+			lists: [list],
+		},
 	};
 	await send(alex, visit("a", [list], 1, { mood: "Tell nobody" }), want);
 	for (const who of [alex, sam]) {
@@ -113,6 +119,7 @@ it("never shares a private note, a price, who was there, or anything it doesn't 
 				body: { place: { name, kind, address } },
 				comments: [],
 				reactions: [],
+				interested: [],
 			},
 		]);
 	}
@@ -162,7 +169,7 @@ const change = async (who: Person, list: string, audience: string) =>
 
 it("shows its owner only their own while the list is private, and the rest once it's shared again", async () => {
 	const { alex, sam, list } = await shared();
-	const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 7]);
+	const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 7, 0xff, 0xd9]);
 	const want = { id: "name:x", kind: "want", changedAt: 1, body: { place, lists: [list] } };
 	await send(alex, visit("a", [list]));
 	await send(sam, visit("b", [list], 1, { photos: ["p.jpg"] }), want);
@@ -260,7 +267,7 @@ it("deletes what was said about a visit when it is taken out", async () => {
 
 it("shows a photo only through a list that its visit is in", async () => {
 	const { alex, sam, eve, list } = await shared();
-	const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 7]);
+	const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 7, 0xff, 0xd9]);
 	await send(alex, visit("a", [list], 1, { photos: ["p.jpg"] }));
 	const photo = `/lists/${list}/people/${alex.id}/visits/a/photos/p.jpg`;
 	expect(await (await sam.call("GET", photo)).json()).toEqual({ error: "not_here_yet" });

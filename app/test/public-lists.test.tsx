@@ -365,12 +365,20 @@ describe("someone's profile", () => {
 
   it("opens from their public list, with the lists they show everyone", async () => {
     answers["GET /public/people/sam"] = () =>
-      Response.json({ id: "sam", name: "Sam", photo: "v1", lists: [found], more: false });
+      Response.json({
+        id: "sam",
+        name: "Sam",
+        photo: "v1",
+        joinedIn: "2026-12",
+        lists: [found],
+        more: false,
+      });
     await open("/public/flat");
     await press("Sam’s profile");
     expect(screen).toHavePathname("/person/sam");
     expect(await button("Best flat whites, Public, 8 places")).toBeOnTheScreen();
     expect(seat()).toBeOnTheScreen();
+    expect(screen.getByText("Joined December 2026")).toBeOnTheScreen();
     expect(screen.queryByText(/together/)).toBeNull();
     expect(screen.getByTestId("profile-picture", { includeHiddenElements: true })).toHaveProp(
       "source",
@@ -408,6 +416,8 @@ describe("someone's profile", () => {
     await press("Try again");
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(screen.getAllByRole("button", { name: /^Best flat whites/ })).toHaveLength(1);
+    // An older server doesn't say when they joined.
+    expect(screen.queryByText(/^Joined/)).toBeNull();
   });
 
   it("says so when there is nothing to see any more", async () => {

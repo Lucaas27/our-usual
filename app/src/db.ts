@@ -121,6 +121,10 @@ const migrations = [
   // that took it may be lost, so this one stops waiting in the end. See outbox.ts.
   `ALTER TABLE photo_jobs ADD COLUMN missing_since INTEGER;
   ALTER TABLE photo_jobs ADD COLUMN asked_at INTEGER;`,
+  // The web page where someone saw a place to try. Everything is asked for again, so that one saved
+  // on another phone moves here from what this version didn't know.
+  `ALTER TABLE wants ADD COLUMN link TEXT;
+  UPDATE account_here SET seen = 0;`,
 ];
 
 /** The server takes no visit or place to try that names more. */

@@ -30,6 +30,8 @@ Each of these also closes every other report of the same thing.
 
 Once two different people have reported a visit, its photos are hidden from everyone who isn't in the list. The same goes for someone's own photo once two people have reported them. They show again when the reports are closed. See [the decision](adr/2026-12-25-some-photos-wait.md).
 
+Someone can report a thing after they left the list, or were removed or blocked, because otherwise whoever posted it could stop the report that way. The server can't check whether they ever saw it, so it takes every report about someone who has an account, up to 10 a day from one person. If the thing isn't in that list when the report arrives, the report says **Gone** and holds no words, photos or place: a visit that left a list is its author's alone again. It may have been deleted, or never have been there, so don't act on one such report alone. Look at the other reports about the same person, then close it.
+
 Never edit someone's diary, and read only what the report is about.
 
 ## Stop someone

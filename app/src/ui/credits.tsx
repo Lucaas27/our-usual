@@ -3,7 +3,7 @@ import { type ReactNode, useState } from "react";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { apacheLicence } from "../apache-licence";
-import { openLink } from "../link";
+import { openPage } from "../link";
 import { useTheme } from "../theme";
 import { RoundButton } from "./button";
 import { Text } from "./text";
@@ -131,7 +131,7 @@ function CreditLink({ label, url }: { label: string; url: string }) {
   return (
     <Pressable
       accessibilityRole="link"
-      onPress={() => void openLink(url)}
+      onPress={() => void openPage(url)}
       style={{ minHeight: 44, justifyContent: "center" }}
     >
       <Text weight={600} colour={colours.accent}>

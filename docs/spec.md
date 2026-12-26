@@ -27,14 +27,17 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - Sort by score, nearest or most recent. Filter by kind, "good for" and "would go back".
 - **Kinds:** coffee, restaurant, pub or bar, bakery or dessert, and takeaway or street food. The app fills this in when it can, and you can change it.
 - The menu at the bottom has Diary, My lists, Public and Profile. An amber dot on My lists means something new there. In its middle, a **+** logs a visit from any of the four.
+- **Near you now:** if location is already allowed and somewhere you want to try is within about 15 minutes' walk, one line at the top of the diary says so and opens it. You can hide it for the day. It never asks for location, and there is no notification.
 - A List / Month / Map switch sits at the top left of the diary. The map shows score pins, and a different pin for "want to try". Under it is the chosen place, with its last visit and whether you'd go back. That answer comes from the last visit only, and is hidden if it has none.
 - **Other places on the map:** the map opens where you are, if you allow location. Close up, it also shows the real places around, with their names. Tap one to log a visit there or save it to try. A row of buttons shows only one kind of place, yours and others alike, until you tap it again or leave the map.
 - **Finding somewhere on the map:** type a town, an area, a postcode or a place's name, and the map goes there. A pin marks a full postcode. Towns and postcodes are found on the phone, without signal. The search in the list and calendar looks through your diary instead.
 
+- **Save from any app:** share a page, a link or a name to TasteDiary from another app, and "Add a place to try" opens with it. You pick the real place, or add it by hand. Its page then has "Where I saw this", which opens the link. The app never opens it by itself, and only you see it.
+
 ### 2. Log a visit
 
 - **Needed:** the place and a score from 1 to 10. After a whole number you can add one decimal, such as 9.2.
-- **Optional, on the same screen:** photos (up to 6), what you had (tap a dish that you, or people in your lists and in public lists, had there before, tap it on a photo of the menu, or type it), price, "Would I go back?" (yes or no), the date, who you were with, and a note for future you.
+- **Optional, on the same screen:** photos (up to 6), what you had (tap a dish that you, people in your lists, or at least two people in public lists had there before, tap it on a photo of the menu, or type it), price, "Would I go back?" (yes or no), the date, who you were with, and a note for future you.
 - The date starts as today. It can be any earlier day, never one still to come.
 - People are only names. You type a name once, and it's offered again, most recent first. The app never reads your contacts.
 - "Good for" tags (a date, a group, a quick bite, working, a special occasion) come later, with the filters.
@@ -74,9 +77,10 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - **Opening the link:** they see who invited them and to which list, sign in if they haven't, then join or say no. On an iPhone with the app, the link opens it straight away. Without the app, the link opens a web page that says how to get it.
 - **People you know:** anyone you share a list with now can be invited to another with one tap. The invitation waits in their lists until they accept it or say no.
 - The app never reads your contacts, and nobody can look you up.
-- **Public lists** are found by town and kind of place, on their own page in the menu. They also show on your profile. Anyone signed in can look, save a place to try, comment and react. Only the owner and the people they invite can add visits.
+- **Public lists** are found by town and kind of place, on their own page in the menu. They also show on your profile. Lists with places that several people have been to, and lists that people outside them reacted to, come first. Anyone signed in can look, save a place to try, comment and react. Only the owner and the people they invite can add visits.
 - **Going public is each person's own choice.** The owner is asked first, and told how many shared notes anyone could then read. Everyone else in the list stays hidden, with their visits, name and photo, until they say yes. They can change their mind, and are asked again if the list is made public a second time. Someone invited to a list that is already public is told before they join that everyone will see what they add, so they aren't asked again.
 - Everyone sees the comments and reactions on a public list, with the name and photo of whoever left them. What was said while the list was private stays between the people in it. So do places to try.
+- When a list stops being public, what people outside it said there is hidden from everyone. It comes back if the list is public again.
 - One person who isn't in the list can leave up to 20 comments on a visit.
 - Making a list private, or removing someone, works straight away.
 - **"Only me" pauses a list that others are in.** You see only what you put in it, and it goes from their phones. Everyone stays in it, and what they put in it comes back if you share it again.
@@ -86,13 +90,15 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - add their own visits and places to try
 - review a place someone else added, starting from "I've been too", with the place already filled in
 - comment on a visit, and react to it with one tap: 😋 🔥 😂 👀. Comments stay folded away until you tap the visit.
+- decide together: tap the star, **Interested**, on any place to try that they would go to. "Want to try" can then show only the places both of two people are interested in. With more people it shows who and how many, most first. Only the people in the list see this, also when it is public, and nobody is notified.
+- see how their tastes compare with one other person's: how many places they agree on, up to three biggest disagreements, and places the other loved (8 or more) that they haven't reviewed in the list, each with a button to save it to "Want to try". Two people agree when their scores are no more than 1 point apart. It takes three places that both reviewed, and uses only what is in that list.
 - see what's new from the others since they last looked.
 
 You can change or delete only your own visits and comments. A list's owner can take any visit or comment out of the list. That is for good: whoever's visit it was can't put it back in that list.
 
 **What others see:** the place, score, date, dishes, photos, and whether you'd go back. **Never** what you paid or who you were with. A visit's note is private too, unless you switch on **Share this note** for that visit. The switch shows once the visit has a note and is in a list.
 
-**Someone's profile:** tap a person to see their name, photo and the lists you're allowed to see. You can open the profile of anyone you share a list with, or whose public list you're looking at.
+**Someone's profile:** tap a person to see their name, photo and the lists you're allowed to see. You can open the profile of anyone you share a list with, or whose public list you're looking at. If they show themselves in a public list, it also says the month they joined.
 
 ### 5. Account and settings
 
@@ -112,11 +118,12 @@ You can change or delete only your own visits and comments. A list's owner can t
 - Signing out takes your diary off that phone and leaves it in your account. If something hasn't been saved yet, the app says so first.
 - Delete your account from inside the app. It erases your visits and photos from the account and the phone, for good.
 - One switch in Settings chooses between dark and light. It starts dark, and the phone remembers the choice.
+- **The app never sends you out of it for a web page.** The Terms and Conditions, the privacy policy and the pages behind the credits open over it. Only what you ask to open elsewhere does, such as a place in your maps app or an update in TestFlight.
 
 ### Location
 
 - The app explains in one line why it wants your location, then the phone asks.
-- It's used only to suggest and sort places, to show you on the map, and to open the diary's map where you are. We don't store where you are.
+- It's used only to suggest and sort places, to show you on the map, to open the diary's map where you are, and to say when a place you want to try is near. We don't store where you are.
 - If you refuse, everything still works by searching for a name, and the map opens on central Manchester.
 
 ### Rules

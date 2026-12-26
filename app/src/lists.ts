@@ -57,6 +57,8 @@ export type SharedEntry = {
   photosWait?: PhotosWait;
   comments: { id: string; personId: string; words: string; at: number }[];
   reactions: { personId: string; reaction: Reaction; at: number }[];
+  /** Who said "Interested" about a place to try. Missing from an answer kept by an older app. */
+  interested?: string[];
 };
 export type ListContent = {
   entries: SharedEntry[];
@@ -160,6 +162,7 @@ export function hidePerson(personId: string) {
           ...entry,
           comments: entry.comments.filter(isOther),
           reactions: entry.reactions.filter(isOther),
+          interested: entry.interested?.filter((one) => one !== personId),
         })),
         guests: content.guests && others(content.guests),
       } satisfies ListContent);
@@ -321,6 +324,17 @@ export async function react(entry: EntryAt, reaction: Reaction, isOn: boolean, a
   await hearAgain(entry.listId, as);
 }
 
+/**
+ * Says that this person would go to a place, or takes it back. Several people may have put it in the
+ * list: it is said about one of those, and taken back from every one it was said about.
+ */
+export async function sayInterested(listId: string, entries: SharedEntry[], isOn: boolean) {
+  for (const { personId, id } of entries) {
+    await ask(isOn ? "PUT" : "DELETE", `${entryPath({ listId, personId, id })}/interested`);
+  }
+  await refreshListContent(listId);
+}
+
 /** For an `Image`. The server gives a photo only to someone who may see it, so it needs the key. */
 const fromServer = (path: string) => ({
   uri: `${serverAddress}${path}`,
@@ -378,15 +392,29 @@ export async function findDishes(overtureId: string) {
   return isRecord(answer) && Array.isArray(answer.dishes) ? answer.dishes.filter(isDish) : [];
 }
 
+const isMonth = (value: unknown): value is string =>
+  typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+
 /** Someone with the public lists where they show themselves. Undefined if there are none. */
 export async function readPublicPerson(personId: string) {
   try {
-    const { id, name, photo, lists } = (await ask(
+    const { id, name, photo, joinedIn, lists } = (await ask(
       "GET",
       `/public/people/${encodeURIComponent(personId)}`,
-    )) as { id: string; name: string | null; photo: string | null; lists: RawFound[] };
+    )) as {
+      id: string;
+      name: string | null;
+      photo: string | null;
+      joinedIn?: unknown;
+      lists: RawFound[];
+    };
     const person: Member = { id, name: name ?? "Someone", photo, joined: true };
-    return { person, lists: lists.map(withOwner) };
+    return {
+      person,
+      /** The month they joined, such as 2026-12. */
+      joinedIn: isMonth(joinedIn) ? joinedIn : undefined,
+      lists: lists.map(withOwner),
+    };
   } catch (error) {
     if (error instanceof AccountProblem && error.reason === "no_person") return undefined;
     throw error;
@@ -432,6 +460,7 @@ type RawEntry = {
   photosWait?: PhotosWait;
   comments: SharedEntry["comments"];
   reactions: { personId: string; reaction: string; at: number }[];
+  interested?: string[];
 };
 
 /** Someone else's phone wrote what is in here, so it is checked like anything from outside. */
@@ -452,6 +481,7 @@ function entryFrom({ body, kind, ...raw }: RawEntry): SharedEntry | undefined {
     reactions: raw.reactions.filter((one): one is SharedEntry["reactions"][number] =>
       Object.hasOwn(reactions, one.reaction),
     ),
+    interested: raw.interested,
   };
   if (kind === "want") return entry;
   const visit = { ...body, id: raw.id, placeId: "shared", people: [], createdAt: "shared" };

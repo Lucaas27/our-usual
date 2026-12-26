@@ -160,7 +160,7 @@ it("leaves someone suspended their diary, and shows them nothing of anyone else'
 	await send(bad, "private", []);
 	await send(bad, "b", [his, hers], 2, { note: "Later" });
 	const photo = "/diary/visits/private/photos/p.jpg";
-	expect(await bad.status("PUT", photo, new Uint8Array([0xff, 0xd8, 0xff]))).toBe(204);
+	expect(await bad.status("PUT", photo, new Uint8Array([0xff, 0xd8, 0xff, 0xff, 0xd9]))).toBe(204);
 	expect(await bad.status("GET", photo)).toBe(200);
 	const { changes } = await (
 		await bad.call("GET", "/diary/changes?since=0")

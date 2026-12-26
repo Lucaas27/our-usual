@@ -58,6 +58,7 @@ article { border-top: 1px solid #8886; padding: 1rem 0; }
 h2 { margin-top: 2.5rem; }
 h3, p { margin: 0.2rem 0; }
 .quiet, span { opacity: 0.7; }
+a { overflow-wrap: anywhere; }
 .note { white-space: pre-wrap; margin: 0.6rem 0; }
 .photos { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.6rem; }
 img { height: 11rem; max-width: 100%; border-radius: 0.6rem; }
@@ -96,6 +97,7 @@ ${[...wants]
     (want) => `<article>
 ${about(want.placeId)}
 ${note(want.note)}
+${want.link ? `<p><span>Where I saw this:</span> <a href="${safe(want.link)}">${safe(want.link)}</a></p>` : ""}
 ${line("In my lists:", listNames(want.lists))}
 </article>`,
   )

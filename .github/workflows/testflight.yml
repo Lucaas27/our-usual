@@ -78,7 +78,11 @@ jobs:
       - run: npx expo prebuild --platform ios --no-install
       - name: Number the build
         # Apple refuses a number it has seen, so trying a run again needs a new one too.
-        run: /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" ios/TasteDiary/Info.plist
+        # The part in the share sheet must have the same one as the app around it.
+        run: |
+          for part in TasteDiary expo-sharing-extension; do
+            /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" "ios/$part/Info.plist"
+          done
       # Outside packages rarely change, so what was compiled from them is kept for the next build.
       # Only from exactly the same packages, so that nothing older ends up in a release.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -98,10 +102,13 @@ jobs:
       - name: Mark what the app may use
         # The real signing copies this list, such as Sign in with Apple, from the app. It holds no key.
         # Expo asks for Apple's test service for notifications, which can't reach a TestFlight app.
+        # The part in the share sheet has a list of its own, and goes first because it is inside the app.
         run: |
+          app="$RUNNER_TEMP/TasteDiary.xcarchive/Products/Applications/TasteDiary.app"
+          codesign --force --sign - --entitlements ios/expo-sharing-extension/expo-sharing-extension.entitlements \
+            "$app/PlugIns/expo-sharing-extension.appex"
           /usr/libexec/PlistBuddy -c "Set :aps-environment production" ios/TasteDiary/TasteDiary.entitlements
-          codesign --force --sign - --entitlements ios/TasteDiary/TasteDiary.entitlements \
-            "$RUNNER_TEMP/TasteDiary.xcarchive/Products/Applications/TasteDiary.app"
+          codesign --force --sign - --entitlements ios/TasteDiary/TasteDiary.entitlements "$app"
       - name: Check that it uses the live server
         # Nobody's diary may ever go to the test server, which can be emptied at any time. The second
         # address is only for the map, whose requests may not be recorded. See app/src/server.ts.
@@ -138,12 +145,17 @@ jobs:
         with:
           name: unsigned-app
           path: ${{ runner.temp }}
-      - name: Install the certificate and profile
+      - name: Install the certificate and profiles
         env:
           CERTIFICATE: ${{ secrets.IOS_CERTIFICATE_P12 }}
           CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
           PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE }}
+          SHARE_PROFILE: ${{ secrets.IOS_SHARE_PROVISIONING_PROFILE }}
         run: |
+          if [ -z "$SHARE_PROFILE" ]; then
+            echo "::error::IOS_SHARE_PROVISIONING_PROFILE is missing. See docs/testflight.md"
+            exit 1
+          fi
           umask 077
           keychain="$RUNNER_TEMP/signing.keychain-db"
           password="$(uuidgen)"
@@ -158,6 +170,7 @@ jobs:
           profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
           mkdir -p "$profiles"
           base64 --decode <<< "$PROFILE" > "$profiles/tastediary.mobileprovision"
+          base64 --decode <<< "$SHARE_PROFILE" > "$profiles/tastediary-share.mobileprovision"
       - name: Sign
         run: |
           tar -xzf "$RUNNER_TEMP/TasteDiary.tar.gz" -C "$RUNNER_TEMP"
@@ -172,7 +185,10 @@ jobs:
             <key>signingStyle</key><string>manual</string>
             <key>signingCertificate</key><string>Apple Distribution</string>
             <key>provisioningProfiles</key>
-            <dict><key>com.tastediary.app</key><string>TasteDiary App Store</string></dict>
+            <dict>
+              <key>com.tastediary.app</key><string>TasteDiary App Store</string>
+              <key>com.tastediary.app.share</key><string>TasteDiary Share App Store</string>
+            </dict>
             <key>manageAppVersionAndBuildNumber</key><false/>
           </dict>
           </plist>
@@ -189,6 +205,13 @@ jobs:
           grep "com.apple.developer.applesignin" "$RUNNER_TEMP/entitlements.plist" > /dev/null
           grep -F "applinks:tastediary.lucasgomes.dev" "$RUNNER_TEMP/entitlements.plist" > /dev/null
           test "$(/usr/libexec/PlistBuddy -c "Print :aps-environment" "$RUNNER_TEMP/entitlements.plist")" = production
+          share="$app/PlugIns/expo-sharing-extension.appex"
+          codesign -d --entitlements - --xml "$share" 2> /dev/null > "$RUNNER_TEMP/share-entitlements.plist"
+          grep "LT44KP8XJX.com.tastediary.app.share" "$RUNNER_TEMP/share-entitlements.plist" > /dev/null
+          # Without the same group on both, whatever is shared would never reach the app.
+          for part in entitlements share-entitlements; do
+            test "$(/usr/libexec/PlistBuddy -c "Print :com.apple.security.application-groups:0" "$RUNNER_TEMP/$part.plist")" = group.com.tastediary.app
+          done
       - name: Send to TestFlight
         env:
           KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}

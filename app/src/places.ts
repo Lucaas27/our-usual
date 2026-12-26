@@ -10,6 +10,7 @@ import {
 } from "./outbox";
 import { maxPhotos, deletePhoto, keepPhotos, photoUri } from "./photos";
 import type { Position } from "./squares";
+import { isWebLink } from "./web-link";
 
 export const kinds = ["Coffee", "Restaurant", "Pub or bar", "Bakery", "Takeaway"] as const;
 export type Kind = (typeof kinds)[number];
@@ -71,7 +72,12 @@ export type Place = OnList & {
 export type Entry = { visit: Visit; place: Place };
 
 /** Somewhere you want to try. A place is either this or a `Place` with visits, never both. */
-export type Want = OnList & { note?: string; lists: string[] };
+export type Want = OnList & {
+  note?: string;
+  /** The web page where you saw it. Nobody else ever gets it. */
+  link?: string;
+  lists: string[];
+};
 
 type VisitDetails = Omit<
   Visit,
@@ -207,14 +213,15 @@ function readPlaces(): { places: Place[]; entries: Entry[] } {
 /** Newest first. */
 const readWants = (): Want[] =>
   db
-    .getAllSync<PlaceColumns & { note: string | null; lists: string }>(
-      `SELECT wants.place_id, wants.note, wants.lists, ${placeColumns}
+    .getAllSync<PlaceColumns & { note: string | null; link: string | null; lists: string }>(
+      `SELECT wants.place_id, wants.note, wants.link, wants.lists, ${placeColumns}
        FROM wants JOIN places ON places.id = wants.place_id
        ORDER BY wants.created_at DESC, wants.rowid DESC`,
     )
     .map((row) => ({
       ...toOnList(row),
       note: row.note ?? undefined,
+      link: row.link ?? undefined,
       lists: toLists(row.lists),
     }));
 
@@ -334,21 +341,26 @@ const addPlace = (id: string, { name, kind, overtureId, address, position }: Pla
 /** Saves on this phone. Refuses a place that's already in either tab. */
 export function saveWant({
   note,
+  link,
   lists,
   ...place
-}: PlaceInfo & { note?: string; lists?: string[] }) {
+}: PlaceInfo & { note?: string; link?: string; lists?: string[] }) {
   if ([...places, ...wants].some((other) => samePlace(other, place))) {
     throw new Error("Already on the list");
   }
   const id = newId();
   db.withTransactionSync(() => {
     addPlace(id, place);
-    db.runSync("INSERT INTO wants (place_id, note, lists, changed_at) VALUES (?, ?, ?, ?)", [
-      id,
-      note?.trim() || null,
-      fromLists(lists),
-      noteChange("want", wantKey({ ...place, name: place.name.trim() })),
-    ]);
+    db.runSync(
+      "INSERT INTO wants (place_id, note, link, lists, changed_at) VALUES (?, ?, ?, ?, ?)",
+      [
+        id,
+        note?.trim() || null,
+        isWebLink(link) ? link : null,
+        fromLists(lists),
+        noteChange("want", wantKey({ ...place, name: place.name.trim() })),
+      ],
+    );
   });
   reloadPlaces();
 }

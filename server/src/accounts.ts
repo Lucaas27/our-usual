@@ -7,7 +7,7 @@ import { newSignInCode, readToken } from "./identity.ts";
 import type { Identity, Provider } from "./identity.ts";
 import { hashOf, newKey } from "./keys.ts";
 import { readRows } from "./list-entries.ts";
-import { notTooManyCodes, notTooOften } from "./not-too-often.ts";
+import { notTooManyCodes, notTooManyFaces, notTooOften } from "./not-too-often.ts";
 import { rulesVersion } from "./rules-page.ts";
 import { whyPhotosWait } from "./safety.ts";
 import { aDay, canProve, isJpeg, modelOf, noStore, sessionLasts, signedIn } from "./signed-in.ts";
@@ -254,6 +254,7 @@ accounts.get("/me/photo", signedIn, async (c) => {
 accounts.put(
 	"/me/photo",
 	signedIn,
+	notTooManyFaces,
 	bodyLimit({ maxSize: largestPhoto, onError: (c) => c.json({ error: "too_large" }, 413) }),
 	async (c) => {
 		const photo = new Uint8Array(await c.req.arrayBuffer());
@@ -278,14 +279,17 @@ accounts.delete("/me/photo", signedIn, async (c) => {
 });
 
 async function changePhoto(c: Context<SignedIn>, personId: string, name: string | null) {
-	const old = await photoOf(c.env.DB, personId);
-	const { meta } = await c.env.DB.prepare("UPDATE people SET photo = ? WHERE id = ?")
-		.bind(name, personId)
-		.run();
+	// In one step, so that of two photos at the same moment each sees the one before it. Otherwise one
+	// file would stay with nothing naming it.
+	const [before, changed] = await c.env.DB.batch<{ photo: string | null }>([
+		c.env.DB.prepare("SELECT photo FROM people WHERE id = ?").bind(personId),
+		c.env.DB.prepare("UPDATE people SET photo = ? WHERE id = ?").bind(name, personId),
+	]);
+	const old = before?.results[0]?.photo;
 	if (old) {
 		await c.env.PHOTOS.delete(old);
 	}
-	return meta.changes > 0;
+	return (changed?.meta.changes ?? 0) > 0;
 }
 
 async function photoOf(db: D1Database, personId: string) {

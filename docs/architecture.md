@@ -39,6 +39,8 @@ The live server answers at `tastediary.lucasgomes.dev` and at a `workers.dev` ad
 
 When the app starts it may have several things to say: this version is too old, the rules have to be accepted, the account was suspended, something went wrong last time, or a visit was left half-written. `app/src/ui/start-questions.ts` shows them in that order, one at a time, and never over a form someone is in, except for the first. Add anything new that opens by itself there.
 
+Something shared from another app opens before all of these, because the person is waiting for it. The rest wait until that screen closes.
+
 ## When something breaks
 
 - **A screen that can't be drawn** says so in its own place, with a way to try again. The menu and the other screens stay. The root layout sets this for every screen, in `app/src/app/_layout.tsx`.
@@ -66,6 +68,14 @@ The code is in `app/src/sign-in.ts` and `app/src/account.ts`, and in `server/src
 4. The visit, the place's details and the photos are saved together, or not at all.
 
 Closing a form with something in it asks first. A new visit is also kept as a draft while it is being written, in `app/src/draft.ts`, because iOS can end the app at any time. The next start offers it, and its photos stay until it is saved or thrown away. There is only ever one. Changes to a saved visit and new places to try aren't kept that way.
+
+## Saving a place from another app
+
+1. TasteDiary's part in the iPhone's share sheet leaves the text or link where only the app can read it, then opens the app. `expo-sharing` makes that part, and `app/plugins/share-from-other-apps.js` sets it up.
+2. `app/src/from-other-apps.ts` reads it once, on opening or coming back to the app, clears it, and opens `/want` with a name to search for and the link. Nothing fetches the shared page.
+3. The link is saved with the place to try as `link`, and syncs with it. It must pass `isWebLink` in `app/src/web-link.ts`.
+
+See [the decision](adr/2026-12-26-a-shared-page-is-kept-as-a-link.md).
 
 ## Saving to the account
 
@@ -102,15 +112,20 @@ The server keeps lists and who is in them. The app shows them to people with an 
 6. When someone leaves, their visits leave the list with them. The owner can also take out a single visit, and then it stays out for good.
 
 7. Comments and reactions belong to one visit in one list. They go when the visit leaves the list, or when whoever wrote them does.
+   - "Interested" is kept apart from reactions, in `list_interests` (`server/src/list-interests.ts`). Only people in the list can say it or see it, only about a place to try, and nobody is notified. The row hangs on the person's place in the list, so it goes however they leave.
 8. The server counts what others added since someone last looked. The phone sends back the time it got with the list, so nothing added in between is missed.
 
 9. The phone keeps the server's last answers in its `answers` table, so lists can be read without signal. `app/src/lists.ts` is the only file that asks. Another account on the same phone starts with none.
 
 `mayOpen` in `server/src/lists.ts` is the one rule for who can open a list. Beside it, `isPaused` leaves out what the others put in a list while it is "Only me". `inList` in `server/src/list-entries.ts` uses both.
 
+What people outside a list said there shows only while it is public. `isGuestGone` in `server/src/lists.ts` hides their comments and reactions from its people the rest of the time, and leaves them out of what is new. Nothing is deleted, so making the list public again brings them back.
+
 Everyone else finds public lists by town, in `app/src/app/public/`. The towns come with the app, in `app/src/towns.json`. The server's part is `server/src/public-lists.ts`, where `isShown` is the one rule for what they see: the owner's visits, those of anyone who agreed, and what was said about them while the list was public. They can comment and react too, through the same addresses as the people in the list (`server/src/list-talk.ts`). The phone never keeps these lists, so one that is made private is gone at once.
 
-Blocking, reporting and the softer words are in `server/src/safety.ts`, `server/src/reports.ts` and `server/src/mild-words.ts`. What we do about a report is a command in `server/safety/`: see [Reports](safety.md). The app asks for them in `app/src/safety.ts`, and takes someone who was blocked out of the lists it keeps. `areApart` also covers anyone we suspended. `signedIn` in `server/src/signed-in.ts` turns down everything they could change, except their own diary and leaving. Anything new that shows one person something of another's must use `areApart`, and `mild` too if everyone can read it. A photo that people outside a list can see must use `isWaiting`, which holds back those of new accounts and those that two people reported.
+A search around a town puts first the lists with the most places that more than one person has been to, plus the people outside the list who reacted, each counted once. The number of places only settles a tie, so invented visits don't lift a list. Both counts use only what whoever searches can see in public lists there (`worth` in `server/src/public-lists.ts`).
+
+Blocking, reporting and the softer words are in `server/src/safety.ts`, `server/src/reports.ts` and `server/src/mild-words.ts`. What we do about a report is a command in `server/safety/`: see [Reports](safety.md). The app asks for them in `app/src/safety.ts`, and takes someone who was blocked out of the lists it keeps. `areApart` also covers anyone we suspended. `signedIn` in `server/src/signed-in.ts` turns down everything they could change, except their own diary and leaving. Someone can still report what they can no longer see, because whoever posted it may have removed or blocked them. The answer never says whether it is there. Anything new that shows one person something of another's must use `areApart`, and `mild` too if everyone can read it. A photo that people outside a list can see must use `isWaiting`, which holds back those of new accounts and those that two people reported.
 
 ## The Terms and Conditions
 
@@ -127,7 +142,7 @@ Only that exact answer erases a diary, and only one that was in that account. An
 
 ## Notifications
 
-Settings has a switch for each kind (`app/src/notices.ts`), and the iPhone asks for permission at the first one. The phone sends Apple's address for it, and which kinds it wants, to `/me/device` (`server/src/notices.ts`), again at each start because Apple can change the address. The address belongs to the phone's sign-in, so signing out removes it. After an invitation, comment or reaction is saved, the server hands Apple a short notice for each phone that wants it. It names the person and the list, never what was said.
+Settings has a switch for each kind (`app/src/notices.ts`), and the iPhone asks for permission at the first one. The phone sends Apple's address for it, and which kinds it wants, to `/me/device` (`server/src/notices.ts`), again at each start because Apple can change the address. The address belongs to the phone's sign-in, so signing out removes it. After an invitation, comment or reaction is saved, the server hands Apple a short notice for each phone that wants it. It names the person and the list, never what was said. An invitation softens strong words in both, as public lists do. To keep to the limits for a day, `notice_counts` holds how many each person's doings sent another today, in UTC. Earlier days are deleted with the next notice, or by the check that runs three times a day.
 
 - Someone hears about a comment on their own visit, or on one they commented on before. The rules in "Lists" decide whether they may see it, and only then are they told.
 - Sending happens after the answer to the phone, and a problem there never undoes what was saved. Nothing is tried again.
@@ -176,10 +191,10 @@ See `docs/adr/2026-12-25-a-download-is-a-copy-to-keep.md`.
 
 ## Privacy
 
-The privacy policy is `server/src/privacy-page.ts`, at `/privacy` on the server. The app's Settings open it. Its sentences are promises, so when what is kept, shared or logged changes, change the page in the same pull request. [Privacy promises](privacy-promises.md) says what each one rests on.
+The privacy policy is `server/src/privacy-page.ts`, at `/privacy` on the server. The app's Settings open it over the app, as `openPage` in `app/src/link.ts` does for every web page. Its sentences are promises, so when what is kept, shared or logged changes, change the page in the same pull request. [Privacy promises](privacy-promises.md) says what each one rests on.
 
 - With an account, notes and the names of who was there are stored on the server too. Only that person can read them.
-- The app reads your location only while a screen needs it, and never saves it.
+- The app reads your location only while a screen needs it, and never saves it. The diary needs it to say which places to try are near (`app/src/nearby.ts`). That is worked out on the phone, and nothing is sent.
 - The server is asked for a square about 3 km across, never your exact position, at the address that keeps no record of which one.
 - The map comes from OpenFreeMap, which can see which area of the map you look at. The diary's map opens where you are, so it sees that too, without a name. The app draws it in its own colours, from `app/src/ui/map-style.ts`.
 
@@ -230,17 +245,20 @@ They are far above what anyone does by hand, and stop one person or script from 
 |---|---|
 | Visits and places to try in an account | 10,000, with 20 MB of text in all |
 | Photos in an account | 5,000, of 3 MB each |
+| Changes of someone's own photo | About 60 a minute, of 1 MB each |
 | Visits and places to try of one person in a list | 500 |
 | Saving to the account | About 60 batches of changes and 300 photos a minute, and 25,000 database rows a day |
-| Changes to lists, invitations, comments and reactions | About 60 a minute for each person |
+| Changes to lists, invitations, comments, reactions and "Interested" | About 60 a minute for each person |
 | Lists | 100 of your own, and 200 with those of others |
 | People in a list | 10, with those who were asked |
 | Unused links for a list | 20, for 14 days each |
 | Comments on a visit in a list | 200, of which the last 50 are for people in the list, and 20 from anyone else |
 | Reading public lists and the people in them | 120 a minute for each person, without the photos |
-| Lists of one person in a search around a town | 3, those with the most places |
+| Lists of one person in a search around a town | 3, those that come first |
 | Reports | 10 a day for each person. The same thing reported again by the same person counts as one. |
-| Notifications to one person about another | 5 a minute of each kind |
+| Notifications to one person about another | 5 a minute of each kind, and 20 a day in all |
+| Notifications to one person about everyone | 60 a day |
+| Notifications of an invitation to the same list | One a day |
 | Messages from Contact us | 3 a minute from one internet address, and 20 in all. What the first turns down doesn't count for the second. |
 | Codes for signing in | 10 a minute from one internet address |
 | Files of UK places | 300 a minute from one internet address. A move of the map asks for up to nine |

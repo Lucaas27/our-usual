@@ -83,16 +83,17 @@ export function useSharedList(listId: string) {
 
   const entries = content?.entries ?? nobody;
   const places = useMemo(() => groupPlaces(entries), [entries]);
-  const group = useMemo<Group>(
-    () => ({
+  const group = useMemo<Group>(() => {
+    const people = (list?.people ?? nobody).filter(({ joined }) => joined);
+    return {
       listId,
       me,
       ownerId: list?.ownerId,
-      people: (list?.people ?? nobody).filter(({ joined }) => joined),
+      people,
       guests: content?.guests,
       asOf: content?.asOf,
-    }),
-    [listId, me, list, content?.guests, content?.asOf],
-  );
+      isTogether: people.length > 1 && list?.audience !== "me",
+    };
+  }, [listId, me, list, content?.guests, content?.asOf]);
   return { list, content, places, group, problem, isGone, news, arrived, refresh };
 }

@@ -307,6 +307,7 @@ const words: Record<string, string> = {
   suspended: "Your account can’t share at the moment. Your profile says why.",
   too_many_reports:
     "You’ve sent a lot of reports today. Try again tomorrow, or write to us from Settings.",
+  nothing_there: "This couldn’t be reported. You can still write to us from Settings.",
   too_large: "That photo is too large. Try another.",
   not_a_photo: "That photo couldn’t be read. Try another.",
   list_full: "This list is full. It has room for ten people.",

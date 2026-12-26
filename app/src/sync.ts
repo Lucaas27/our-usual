@@ -438,11 +438,12 @@ function applyWant({ id, changedAt, body }: Change): string[] | undefined {
         removeUnusedPlaces();
       }
       db.runSync(
-        `INSERT INTO wants (place_id, note, lists, created_at, changed_at, unknown)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO wants (place_id, note, link, lists, created_at, changed_at, unknown)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [
           placeFinder().findOrAdd(want.place, changedAt),
           want.note ?? null,
+          want.link ?? null,
           fromLists(want.lists),
           want.createdAt,
           changedAt,

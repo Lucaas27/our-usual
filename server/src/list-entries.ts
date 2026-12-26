@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { mostInList } from "./account-limits.ts";
 import { hashOf } from "./keys.ts";
-import { isPaused, mayOpen } from "./lists.ts";
+import { isGuestGone, isPaused, mayOpen } from "./lists.ts";
 import { mild } from "./mild-words.ts";
 import { areApart, isKeptAway, isReported, isWaiting, whyPhotosWait } from "./safety.ts";
 import { noStore, signedIn } from "./signed-in.ts";
@@ -33,6 +33,7 @@ type Row = {
 	body: string;
 	comments: string;
 	reactions: string;
+	interested: string;
 	wait: string | null;
 	now: number;
 	audience: string;
@@ -52,6 +53,11 @@ export const saidAbout = (which = "") => `(SELECT json_group_array(json_object(
 	FROM list_reactions AS talk WHERE list_id = entry.list_id AND person_id = entry.person_id
 		AND entry_id = entry.entry_id AND NOT ${areApart("?1", "talk.author_id")}
 		${which}) AS reactions`;
+
+/** Who is interested in the entry in the outer query, without anyone that person ?1 is apart from. */
+const interestedIn = `(SELECT json_group_array(author_id ORDER BY author_id) FROM list_interests AS one
+	WHERE one.list_id = entry.list_id AND one.person_id = entry.person_id
+		AND one.entry_id = entry.entry_id AND NOT ${areApart("?1", "one.author_id")}) AS interested`;
 
 /** Everything said in any list, about any entry. */
 export const allTalk = `(SELECT list_id, person_id, entry_id, author_id, public FROM list_comments
@@ -80,18 +86,18 @@ listEntries.get("/lists/:list/entries", async (c) => {
 				iif(entry.person_id = ?1 AND lists.audience = 'public'
 					AND (lists.owner_id = ?1 OR author.shown = 1),
 					${whyPhotosWait("entry.person_id", "entry.entry_id")}, NULL) AS wait,
-				${saidAbout()} ${inList}
+				${saidAbout(`AND NOT ${isGuestGone("talk.author_id")}`)}, ${interestedIn} ${inList}
 				AND (entry.person_id, entry.entry_id) > (?3, ?4)
 			ORDER BY entry.person_id, entry.entry_id LIMIT ${page}`,
 		).bind(...bound, afterPerson, afterId),
-		// Their photos can be seen only for as long as the list is public.
+		// They, and what they said, show only for as long as the list is public.
 		c.env.DB.prepare(
-			`SELECT people.id, people.name, iif(lists.audience = 'public' AND NOT ${isWaiting("people.id")},
-				people.photo, NULL) AS photo
+			`SELECT people.id, people.name, iif(${isWaiting("people.id")}, NULL, people.photo) AS photo
 			FROM lists JOIN people ON people.id IN (
 				SELECT author_id FROM ${allTalk} AS talk
-				WHERE talk.list_id = lists.id AND NOT ${isPaused("talk.person_id")})
-			WHERE lists.id = ?2 AND ${mayOpen} AND NOT ${areApart("?1", "people.id")}
+				WHERE talk.list_id = lists.id)
+			WHERE lists.id = ?2 AND lists.audience = 'public' AND ${mayOpen}
+				AND NOT ${areApart("?1", "people.id")}
 				AND NOT EXISTS (SELECT 1 FROM list_people
 				WHERE list_id = lists.id AND person_id = people.id AND joined_at IS NOT NULL)`,
 		).bind(...bound),
@@ -103,7 +109,7 @@ listEntries.get("/lists/:list/entries", async (c) => {
 	const rows = entries?.results ?? [];
 	const isPublic = list?.results[0]?.audience === "public";
 	return c.json({
-		entries: rows.map(({ person_id, id, kind, added_at, body, wait, ...talk }) => ({
+		entries: rows.map(({ person_id, id, kind, added_at, body, wait, interested, ...talk }) => ({
 			personId: person_id,
 			id,
 			kind,
@@ -113,6 +119,8 @@ listEntries.get("/lists/:list/entries", async (c) => {
 			photosWait: wait ? readRows(wait) : undefined,
 			comments: isPublic ? mildComments(talk.comments) : readRows(talk.comments),
 			reactions: readRows(talk.reactions),
+			// Only places to try have any. Never add these to what people outside the list get.
+			interested: kind === "want" ? readRows(interested) : undefined,
 		})),
 		guests: await guestsFrom(guests?.results ?? []),
 		more: rows.length === page,

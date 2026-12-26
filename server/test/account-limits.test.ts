@@ -11,7 +11,7 @@ const visit = (id: string, changedAt = 1, body: object | null = {}) => ({
 	changedAt,
 	body: body && { score: 8, photos: [], ...body },
 });
-const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 1]);
+const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 1, 0xff, 0xd9]);
 const send = (who: Person, ...changes: Array<object>) =>
 	who.call("POST", "/diary/changes", { changes });
 const saved = async (who: Person) => {

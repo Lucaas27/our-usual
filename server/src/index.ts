@@ -5,9 +5,11 @@ import { contact } from "./contact.ts";
 import { diary } from "./diary.ts";
 import { joinPage } from "./join-page.ts";
 import { listEntries } from "./list-entries.ts";
+import { listInterests } from "./list-interests.ts";
 import { listTalk } from "./list-talk.ts";
 import { lists } from "./lists.ts";
-import { notices } from "./notices.ts";
+import { logProblem } from "./log.ts";
+import { forgetCounts, notices } from "./notices.ts";
 import { notTooManyPages } from "./not-too-often.ts";
 import { isOurOwn, onlyWhatMayBeRecorded } from "./own-address.ts";
 import { places } from "./places.ts";
@@ -63,6 +65,7 @@ app.route("/", rulesPage);
 app.route("/", accounts);
 app.route("/", lists);
 app.route("/", listEntries);
+app.route("/", listInterests);
 app.route("/", listTalk);
 app.route("/", publicLists);
 app.route("/", safety);
@@ -74,7 +77,7 @@ app.notFound((c) => c.json({ error: "not_found" }, 404));
 
 // The details go to our logs. The phone gets a plain answer with nothing private in it.
 app.onError((error, c) => {
-	console.error(error);
+	logProblem(c, error);
 	return c.json({ error: "server_error" }, 500);
 });
 
@@ -82,7 +85,7 @@ app.onError((error, c) => {
 const scheduled: ExportedHandlerScheduledHandler<Cloudflare.Env> = async (_controller, env) => {
 	await remindUs(env);
 	await clearHandled(env);
-	await forgetDeleted(env.DB).run();
+	await env.DB.batch([forgetDeleted(env.DB), forgetCounts(env.DB)]);
 };
 
 export default Object.assign(app, { scheduled });
