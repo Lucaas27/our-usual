@@ -26,6 +26,7 @@ TasteDiary is an iPhone-first app for logging the places you eat and drink. `doc
 - `cd place-data && npm run publish-places -- --dry-run`: build and check the place files without uploading them. Needs no key.
 - `cd app && npm run ios`: build and open on a simulated iPhone. Expo Go can't run it, because the map needs native code.
 - `cd app && npm run test:main-path` or `npm run test:upgrade`: try the real app on a simulated iPhone of its own. See `docs/testflight.md`.
+- `app/simulator/big-diary/run.sh`: measure the app with a very large made-up diary. See `docs/big-diary.md`.
 
 ## Gotchas
 
