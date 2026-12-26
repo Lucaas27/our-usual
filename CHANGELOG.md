@@ -1,5 +1,17 @@
 # What's new in TasteDiary
 
+## 1.26.0 (2026-12-26)
+
+### New
+
+- Fill in the place shared from Apple Maps
+- Fill in the place shared from a maps app
+
+### Fixed
+
+- Stop downloading the same map area twice when the map moves
+- Keep a shared link that has a space in it
+
 ## 1.25.0 (2026-12-26)
 
 ### New
