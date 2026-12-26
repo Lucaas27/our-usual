@@ -1,27 +1,25 @@
 import { Plus } from "lucide-react-native";
 import { type ReactNode, useDeferredValue, useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Keyboard, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { ratingOf } from "../dish-ratings";
 import type { DishIdeas } from "../dishes";
-import { sameName } from "../places";
+import { sameName } from "../names";
 import { useTheme } from "../theme";
 import { Button } from "./button";
-import { DishChip } from "./dish-chip";
+import { AddedDish, DishChip } from "./dish-chip";
+import { AskAboutDish, type Asked, type DraftDishes, maxDishes } from "./draft-dishes";
 import { ScanMenu } from "./menu-scanner";
 import { Sheet } from "./sheet";
 import { Text } from "./text";
 
-export const maxDishes = 20;
-
 /** Pick what you had from what you or others had there before, or type it. */
 export function DishSheet({
   dishes,
-  onDishes,
   onTotal,
   ideas: { mine, others },
   onClose,
 }: {
-  dishes: string[];
-  onDishes: (dishes: string[]) => void;
+  dishes: DraftDishes;
   /** What the dishes picked on a menu cost together. */
   onTotal: (pence: number) => void;
   ideas: DishIdeas;
@@ -31,46 +29,63 @@ export function DishSheet({
   const [text, setText] = useState("");
   // Typing goes ahead of the results, so no letter is lost.
   const looked = useDeferredValue(text).trim();
-  const isFull = dishes.length >= maxDishes;
+  /** `isLast` when Done was tapped, so that an answer closes this too. */
+  const [asked, setAsked] = useState<Asked & { isLast?: boolean }>();
+  const { names, isFull } = dishes;
   const isIdea = (name: string) => [...mine, ...others].some((idea) => sameName(idea.name, name));
   const wanted = looked.toLocaleLowerCase("en-GB");
   const matching = <T extends { name: string }>(some: T[]) =>
     some.filter(({ name }) => name.toLocaleLowerCase("en-GB").includes(wanted));
-  const typed = dishes.flatMap((name, index) => (isIdea(name) ? [] : [{ name, index }]));
+  const typed = names.flatMap((name, index) => (isIdea(name) ? [] : [{ name, index }]));
 
-  const add = (name = text) => {
-    setText("");
-    if (name.trim() && !isFull) onDishes([...dishes, name.trim()]);
+  const ask = (one: Asked & { isLast?: boolean }) => {
+    // It would cover the answers.
+    Keyboard.dismiss();
+    setAsked(one);
   };
-  const removeAt = (index: number) => onDishes(dishes.filter((_, other) => other !== index));
-  const pick = (name: string) => {
-    const index = dishes.findIndex((dish) => sameName(dish, name));
-    if (index >= 0) removeAt(index);
-    else add(name);
+  /** Nothing is added until there is an answer. What was typed stays until then. */
+  const add = (name = text, isLast = false) => {
+    if (name.trim() && !isFull) ask({ name: name.trim(), isNew: true, isLast });
+    else if (isLast) onClose();
+    else setText("");
   };
+  const added = (name: string, index: number, about?: string) => (
+    <AddedDish
+      // Two of the same dish are fine, and nothing else tells them apart.
+      key={`${index} ${name}`}
+      name={name}
+      about={about}
+      rating={ratingOf(dishes.ratings, name)}
+      onRate={() => ask({ name, isNew: false })}
+      onRemove={() => dishes.removeAt(index)}
+    />
+  );
   const idea = (name: string, about?: string) => {
-    const isPicked = dishes.some((dish) => sameName(dish, name));
+    const index = names.findIndex((dish) => sameName(dish, name));
+    if (index >= 0) return added(names[index]!, index, about);
     return (
       <DishChip
         key={name}
         name={name}
         about={about}
-        isPicked={isPicked}
-        disabled={isFull && !isPicked}
-        onPress={() => pick(name)}
+        isPicked={false}
+        disabled={isFull}
+        onPress={() => add(name)}
       />
     );
   };
-  const finish = () => {
-    add();
-    onClose();
-  };
+  const finish = () => add(text, true);
   const [myIdeas, otherIdeas] = [matching(mine), matching(others)];
 
   return (
     <Sheet
       title="What did you have?"
       onClose={finish}
+      // There is no time to ask, and what was typed must not be lost.
+      onLeave={() => {
+        if (text.trim() && !isFull) dishes.add(text.trim());
+        onClose();
+      }}
       footer={<Button label="Done" onPress={finish} style={{ borderRadius: 18 }} />}
     >
       <TextInput
@@ -102,17 +117,7 @@ export function DishSheet({
         </Pressable>
       ) : null}
       {typed.length > 0 ? (
-        <Group title="Added by you">
-          {typed.map(({ name, index }) => (
-            <DishChip
-              // Two of the same dish are fine, and nothing else tells them apart.
-              key={`${index} ${name}`}
-              name={name}
-              isPicked
-              onPress={() => removeAt(index)}
-            />
-          ))}
-        </Group>
+        <Group title="Added by you">{typed.map(({ name, index }) => added(name, index))}</Group>
       ) : null}
       {myIdeas.length > 0 ? (
         <Group title="You’ve had here">
@@ -128,16 +133,27 @@ export function DishSheet({
       ) : null}
       {wanted || isFull ? null : (
         <ScanMenu
-          room={maxDishes - dishes.length}
-          onAdd={(names, total) => {
-            const more = names.filter((name) => !dishes.some((dish) => sameName(dish, name)));
-            onDishes([...dishes, ...more]);
+          room={maxDishes - names.length}
+          onAdd={(found, total) => {
+            dishes.addAll(found.filter((name) => !names.some((dish) => sameName(dish, name))));
             if (total !== undefined) onTotal(total);
             onClose();
           }}
         />
       )}
       {isFull ? <Text colour={colours.muted}>That’s the most a visit can have.</Text> : null}
+      {asked ? (
+        <AskAboutDish
+          asked={asked}
+          dishes={dishes}
+          onDone={() => {
+            setAsked(undefined);
+            if (asked.isNew) setText("");
+            if (asked.isLast) onClose();
+          }}
+          onClose={() => setAsked(undefined)}
+        />
+      ) : null}
     </Sheet>
   );
 }

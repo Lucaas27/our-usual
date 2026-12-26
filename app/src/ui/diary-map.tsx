@@ -115,12 +115,6 @@ export function DiaryMap() {
             <SideFact label="Last visit" value={capital(dateName(last.visitedOn, "short"))} />
           ) : null
         }
-        right={
-          // Only what the last visit said, because an older answer may be out of date.
-          last?.wouldGoBack === undefined ? null : (
-            <SideFact end label="Would go back" value={last.wouldGoBack ? "Yes" : "No"} />
-          )
-        }
       >
         <RimCredit height={height} onPress={() => router.push("/credits")} />
       </RimWithSeat>

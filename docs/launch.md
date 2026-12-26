@@ -16,7 +16,7 @@ Everything that must happen before people the owner doesn't know can use TasteDi
 - [ ] The owner goes through their own checklist for the accounts behind the service.
 - [ ] Switch on the checks of shared photos, together with the privacy page that names them. See "Switching it on" in [Reports](safety.md#switching-it-on).
 - [ ] Try those checks with lawful pictures of adults that should be hidden, and of swimwear and bare arms that shouldn't.
-- [ ] Set up the private page for reports. See "Setting up the page" in [Reports](safety.md#setting-up-the-page).
+- [x] Set up the private page for reports. See "Setting up the page" in [Reports](safety.md#setting-up-the-page).
 - [ ] Decide who looks after reports and problems when the owner can't.
 
 ## 2. Tried on a real iPhone

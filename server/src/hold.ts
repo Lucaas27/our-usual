@@ -43,8 +43,7 @@ const seenByOthers = `'place', json_object('name', diary.body -> '$.place.name',
 		'kind', diary.body -> '$.place.kind', 'overtureId', diary.body -> '$.place.overtureId',
 		'address', diary.body -> '$.place.address', 'position', diary.body -> '$.place.position'),
 	'visitedOn', diary.body -> '$.visitedOn', 'score', diary.body -> '$.score',
-	'wouldGoBack', diary.body -> '$.wouldGoBack', 'dishes', diary.body -> '$.dishes',
-	'photos', diary.body -> '$.photos',
+	'dishes', diary.body -> '$.dishes', 'photos', diary.body -> '$.photos',
 	'note', iif(json_type(diary.body, '$.noteShared') = 'true', diary.body ->> '$.note', NULL)`;
 
 /** What a computer said of its photos. Others never saw one that is "waiting" or "flagged". */

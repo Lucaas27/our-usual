@@ -1,6 +1,8 @@
+import { type DishRating, type Rating, ratingOf, ratings } from "./dish-ratings";
 import { db, fromLists, mostLists, toLists } from "./db";
+import { plainName } from "./names";
 import { maxPhotos } from "./photos";
-import { type Kind, kinds, plainName } from "./places";
+import { type Kind, kinds, readDishRatings } from "./places";
 import { isWebLink } from "./web-link";
 
 // How places and visits are written outside this phone's database, in accounts. Those live for years, so never change what these fields mean. Only add to them.
@@ -18,12 +20,19 @@ export type SavedVisit = {
   placeId: string;
   visitedOn: string;
   score: number;
+  /** No longer asked or shown. What was said before is only kept, and passed on as it was. */
   wouldGoBack?: boolean;
   pricePence?: number;
   note?: string;
   /** Whether people in its lists may read the note. Missing means no. */
   noteShared?: boolean;
   dishes: string[];
+  /**
+   * How the dishes were, for their owner only. One for a dish that isn't on the visit any more means
+   * nothing: an older app took the dish off. Missing from what an older app saved. This one always
+   * says so, even when there are none, because the server keeps what isn't mentioned.
+   */
+  dishRatings?: DishRating[];
   people: string[];
   photos: string[];
   /** The IDs of the lists it is in. Missing from what was saved before there were any: in none. */
@@ -63,6 +72,7 @@ const knownInVisit: Record<keyof VisitBody, true> = {
   pricePence: true,
   noteShared: true,
   dishes: true,
+  dishRatings: true,
   people: true,
   photos: true,
 };
@@ -105,6 +115,7 @@ export function readRecords() {
     return (id: string) => found.get(id) ?? [];
   };
   const dishes = inOrder("dishes", "name");
+  const dishRatings = readDishRatings();
   const people = inOrder("companions", "name");
   const photos = inOrder("photos", "file");
   return {
@@ -154,6 +165,7 @@ export function readRecords() {
         note: row.note ?? undefined,
         noteShared: row.note_shared === 1 || undefined,
         dishes: dishes(row.id),
+        dishRatings: dishRatings(row.id),
         people: people(row.id),
         photos: photos(row.id),
         lists: toLists(row.lists),
@@ -268,7 +280,15 @@ export function insertRecord(
       unknown,
     ],
   );
-  const extras = { dishes: visit.dishes, companions: visit.people, photos: visit.photos };
+  visit.dishes.forEach((name, position) =>
+    db.runSync("INSERT INTO dishes (visit_id, position, name, rating) VALUES (?, ?, ?, ?)", [
+      visit.id,
+      position,
+      name,
+      ratingOf(visit.dishRatings ?? [], name) ?? null,
+    ]),
+  );
+  const extras = { companions: visit.people, photos: visit.photos };
   for (const [table, values] of Object.entries(extras)) {
     const column = table === "photos" ? "file" : "name";
     values.forEach((value, position) =>
@@ -287,6 +307,10 @@ export const isListOf = <T>(value: unknown, isOne: (item: unknown) => item is T)
   Array.isArray(value) && value.every(isOne);
 const isText = (value: unknown): value is string =>
   typeof value === "string" && value.trim() !== "" && value.length <= 2000;
+const isDishRating = (value: unknown): value is DishRating =>
+  isRecord(value) && isText(value.dish) && ratings.includes(value.rating as Rating);
+export const isDishRatings = (value: unknown): value is DishRating[] =>
+  isListOf(value, isDishRating);
 const isMissingOr = <T>(value: unknown, isOne: (item: unknown) => item is T) =>
   value === undefined || isOne(value);
 const isId = (value: unknown): value is string =>
@@ -330,6 +354,7 @@ export const isVisit = (value: unknown): value is SavedVisit =>
   isMissingOr(value.note, isText) &&
   (value.noteShared === undefined || typeof value.noteShared === "boolean") &&
   isListOf(value.dishes, isText) &&
+  isMissingOr(value.dishRatings, isDishRatings) &&
   isListOf(value.people, isText) &&
   isListOf(value.photos, isPhotoName) &&
   value.photos.length <= maxPhotos &&

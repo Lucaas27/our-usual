@@ -25,7 +25,10 @@ const page = 200;
 const aheadAtMost = 5 * 60 * 1000;
 
 type Kind = "visit" | "want";
-/** The phone writes this. The server reads only the names of the photos, and which lists it is in. */
+/**
+ * The phone writes this. The server reads only the names of the photos, which lists it is in, and
+ * whether it says how the dishes were.
+ */
 type Body = { photos?: Array<string>; lists?: Array<string> };
 /** One visit or place to try. A body of null means it was deleted. */
 type Change = { id: string; kind: Kind; changedAt: number; body: Body | null };
@@ -169,6 +172,15 @@ diary.get(photoPath, async (c) => {
 });
 
 /**
+ * What is kept of a change to something that is here already. An app from before dishes could be rated
+ * leaves the ratings out, because it doesn't know of them, or not yet. They then stay as they were. One
+ * that knows them always sends them, also when there are none.
+ */
+const withRatings = `iif(json_type(excluded.body, '$.dishRatings') IS NULL
+		AND json_type(diary.body, '$.dishRatings') IS NOT NULL AND excluded.body IS NOT NULL,
+	json_set(excluded.body, '$.dishRatings', diary.body -> '$.dishRatings'), excluded.body)`;
+
+/**
  * Does nothing if the account has no room for it. A change that makes something smaller, or deletes
  * it, always fits. So does deleting what the account never had, but then there's nothing to keep.
  *
@@ -191,7 +203,7 @@ const keep = (db: D1Database, personId: string, { id, kind, changedAt, body }: C
 						+ iif(old.id IS NULL, 200 + length(CAST(?2 AS BLOB)), 0)
 						+ coalesce(length(CAST(?4 AS BLOB)), 0) <= ${mostBytes})
 			ON CONFLICT (person_id, id) DO UPDATE
-			SET body = excluded.body, changed_at = excluded.changed_at, seq = excluded.seq
+			SET body = ${withRatings}, changed_at = excluded.changed_at, seq = excluded.seq
 			WHERE ?6 > diary.changed_at AND excluded.kind = diary.kind
 				AND (diary.kind = 'want' OR diary.body IS NOT NULL)
 			RETURNING seq`,

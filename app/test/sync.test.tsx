@@ -225,10 +225,10 @@ it("brings everything back on a new phone, photos included", async () => {
     place: cafe,
     score: 9.2,
     visitedOn: "2026-01-02",
-    wouldGoBack: false,
     pricePence: 1850,
     note: "Window seat",
     dishes: ["Ramen", "Gyoza"],
+    dishRatings: [{ dish: "Gyoza", rating: "not-again" }],
     people: ["Priya"],
     photos: [old.take("one"), old.take("two")],
   });
@@ -242,6 +242,9 @@ it("brings everything back on a new phone, photos included", async () => {
   const fresh = newPhone("sam");
   await fresh.sync();
   expect(diary(fresh)).toEqual(diary(old));
+  expect(visits(fresh).map(({ dishRatings }) => dishRatings)).toContainEqual([
+    { dish: "Gyoza", rating: "not-again" },
+  ]);
   expect(fresh.readRecords().places).toHaveLength(3);
   expect(wants(fresh)).toEqual(["Test Bakery"]);
   expect(fresh.readRecords().wants[0]!.note).toBe("Buns");
@@ -1106,6 +1109,19 @@ describe("details that a newer version of the app added", () => {
     expect(inAccount(id).body).toMatchObject({ link: "from a later version", score: 8 });
   });
 
+  it("become ratings once this version knows about them", async () => {
+    const { phone, id } = await visitFromNewer();
+    const kept = { dishRatings: [{ dish: "Ramen", rating: "loved" }], wouldGoBack: false };
+    Object.assign(inAccount(id).body, { dishes: ["Ramen"], ...kept });
+    Object.assign(inAccount(id), { changedAt: Date.now() + 1000, seq: 99 });
+    await phone.sync();
+    expect(visits(phone)[0]).toMatchObject(kept);
+    phone.changeVisit(id, { ...visits(phone)[0]!, score: 9, removedPhotos: [], newPhotos: [] });
+    await phone.sync();
+    // The old answer isn't shown any more. It goes back as it came, and nothing here deletes it.
+    expect(inAccount(id).body).toMatchObject({ ...kept, score: 9 });
+  });
+
   it("go when the newer version takes them away", async () => {
     const { phone, id } = await visitFromNewer();
     const { mood: _, ...rest } = inAccount(id).body;
@@ -1127,6 +1143,41 @@ describe("details that a newer version of the app added", () => {
     expect(inAccount(id).body).not.toHaveProperty("mood");
     expect(inAccount(id).body.place).not.toHaveProperty("cuisine");
   });
+});
+
+it("brings a rating, and taking it back, to the person's other phone", async () => {
+  const [one, two] = [newPhone("sam"), newPhone("sam")];
+  one.saveVisit({ place: cafe, score: 7, dishes: ["Ramen", "Tea"] });
+  await one.sync();
+  await two.sync();
+  const { id } = visits(one)[0]!;
+  one.rateDish(id, "Ramen", "loved");
+  expect(one.readStatus().unsent).toBe(1);
+  await one.sync();
+  await two.sync();
+  expect(visits(two)[0]).toMatchObject({
+    dishes: ["Ramen", "Tea"],
+    dishRatings: [{ dish: "Ramen", rating: "loved" }],
+    score: 7,
+  });
+  two.rateDish(id, "Ramen");
+  await two.sync();
+  await one.sync();
+  expect(visits(one)[0]).toMatchObject({ dishes: ["Ramen", "Tea"], dishRatings: [] });
+  // Said outright, because the server keeps the ratings that a change doesn't mention.
+  expect(server.rows.get(`sam/${id}`)?.body).toMatchObject({ dishRatings: [] });
+});
+
+it("passes over ratings that aren't ones", async () => {
+  const phone = newPhone("sam");
+  phone.saveVisit({ place: cafe, score: 7, dishes: ["Ramen"] });
+  await phone.sync();
+  const { id } = visits(phone)[0]!;
+  const row = server.rows.get(`sam/${id}`)!;
+  Object.assign(row.body, { dishRatings: [{ dish: "Ramen", rating: "superb" }] });
+  Object.assign(row, { changedAt: Date.now() + 1000, seq: 99 });
+  await phone.sync();
+  expect(visits(phone)[0]).toMatchObject({ dishes: ["Ramen"], dishRatings: [] });
 });
 
 it("takes the diary off the phone when signing out, and keeps it in the account", async () => {

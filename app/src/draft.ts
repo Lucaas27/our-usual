@@ -1,5 +1,6 @@
+import type { DishRating } from "./dish-ratings";
 import type { Kind } from "./places";
-import { isListOf, isRecord } from "./records";
+import { isDishRatings, isListOf, isRecord } from "./records";
 import { forgetSetting, readSetting, saveSetting } from "./settings";
 import type { PlaceChoice } from "./ui/place-picker";
 
@@ -21,8 +22,9 @@ export type Start = {
 
 export type WrittenVisit = {
   score?: number;
-  wouldGoBack?: boolean;
   dishes: string[];
+  /** Missing from one that an older version kept. */
+  dishRatings?: DishRating[];
   price: string;
   visitedOn: string;
   people: string[];
@@ -71,7 +73,10 @@ function isDraft(value: unknown): value is Draft & { layout: number } {
     isRecord(choice) &&
     isRecord(visit) &&
     [visit.price, visit.visitedOn, visit.note].every(isText) &&
-    [visit.dishes, visit.people, visit.ticked, visit.photos].every((list) => isListOf(list, isText))
+    [visit.dishes, visit.people, visit.ticked, visit.photos].every((list) =>
+      isListOf(list, isText),
+    ) &&
+    (visit.dishRatings === undefined || isDishRatings(visit.dishRatings))
   );
 }
 

@@ -80,6 +80,7 @@ export function makeDiary({ visits = 5000, places = 1500, wants = 150, photos = 
       left,
       number === visits - 1 ? left : Math.round((left / (visits - number)) * 2 * next()),
     );
+    const dishes = Array.from({ length: upTo(4) }, () => `${one(styles)} ${one(foods)}`);
     return {
       id: id("visit", number),
       kind: "visit",
@@ -88,12 +89,14 @@ export function makeDiary({ visits = 5000, places = 1500, wants = 150, photos = 
         place,
         visitedOn: createdAt.slice(0, 10),
         score: Math.round((4 + next() * 6) * 10) / 10,
-        ...(next() < 0.7 && { wouldGoBack: next() < 0.8 }),
         ...(next() < 0.5 && { pricePence: 300 + upTo(6000) }),
         ...(next() < 0.6 && {
           note: Array.from({ length: 5 + upTo(40) }, () => one(words)).join(" "),
         }),
-        dishes: Array.from({ length: upTo(4) }, () => `${one(styles)} ${one(foods)}`),
+        dishes,
+        dishRatings: [...new Set(dishes)]
+          .filter(() => next() < 0.7)
+          .map((dish) => ({ dish, rating: one(["loved", "loved", "ok", "not-again"]) })),
         people: [...new Set(Array.from({ length: upTo(4) }, () => one(names)))],
         photos: Array.from({ length: count }, () => `${id("photo", photo++)}.jpg`),
         lists: [],

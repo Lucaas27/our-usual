@@ -5,11 +5,20 @@ import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-cont
 import { useTheme } from "../theme";
 import { Text } from "./text";
 
-type Props = { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode };
+type Props = {
+  title: string;
+  /** A smaller line under the title. */
+  about?: string;
+  onClose: () => void;
+  /** When another screen opens under this, if closing would ask something. */
+  onLeave?: () => void;
+  children: ReactNode;
+  footer?: ReactNode;
+};
 
 /** A panel that comes up from the bottom, over a dimmed screen. Tapping outside closes it. */
 export function Sheet(props: Props) {
-  const { onClose } = props;
+  const { onClose, onLeave = onClose } = props;
   const pathname = usePathname();
   const under = useRef(pathname);
   // Something shared from another app, or an invitation link, can open a screen while this is up.
@@ -17,8 +26,8 @@ export function Sheet(props: Props) {
   useEffect(() => {
     if (under.current === pathname) return;
     under.current = pathname;
-    onClose();
-  }, [pathname, onClose]);
+    onLeave();
+  }, [pathname, onLeave]);
   return (
     <Modal transparent animationType="fade" onRequestClose={props.onClose}>
       <SafeAreaProvider>
@@ -28,7 +37,7 @@ export function Sheet(props: Props) {
   );
 }
 
-function Panel({ title, onClose, children, footer }: Props) {
+function Panel({ title, about, onClose, children, footer }: Props) {
   const { colours } = useTheme();
   const insets = useSafeAreaInsets();
   return (
@@ -41,6 +50,8 @@ function Panel({ title, onClose, children, footer }: Props) {
       />
       <View
         accessibilityViewIsModal
+        // The two-finger Z that closes things with VoiceOver, which can't reach the dimmed screen.
+        onAccessibilityEscape={onClose}
         style={[
           styles.panel,
           {
@@ -50,9 +61,12 @@ function Panel({ title, onClose, children, footer }: Props) {
           },
         ]}
       >
-        <Text accessibilityRole="header" weight={600} size={24}>
-          {title}
-        </Text>
+        <View style={{ gap: 2 }}>
+          <Text accessibilityRole="header" weight={600} size={24}>
+            {title}
+          </Text>
+          {about ? <Text colour={colours.muted}>{about}</Text> : null}
+        </View>
         <ScrollView
           keyboardShouldPersistTaps="handled"
           style={{ flexGrow: 0, flexShrink: 1 }}

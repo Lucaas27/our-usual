@@ -46,21 +46,24 @@ it("saves a visit to a new place, then shows it in the list and on its own page"
   await press("7.4");
   await press("9");
   await press("9.2");
-  await press("Yes");
+  expect(screen.queryByText("Would I go back?")).toBeNull();
   await press("Add a dish");
   await fireEvent.changeText(screen.getByLabelText("Dish"), "Miso ramen");
   await fireEvent(screen.getByLabelText("Dish"), "submitEditing", {
     nativeEvent: { text: "Miso ramen" },
   });
+  await press("Loved it");
   await fireEvent.changeText(screen.getByLabelText("Dish"), "Tea");
   await fireEvent(screen.getByLabelText("Dish"), "submitEditing", {
     nativeEvent: { text: "Tea" },
   });
+  await press("Add without rating");
   // The one in the sheet, not the one on the form behind it.
   await fireEvent.press(screen.getAllByRole("button", { name: "Remove Tea" }).at(-1)!);
   // Still being typed when Done is tapped.
   await fireEvent.changeText(screen.getByLabelText("Dish"), "Gyoza");
   await press("Done");
+  await press("Not again");
   await fireEvent.changeText(screen.getByLabelText("Price"), "lots");
   expect(screen.getByRole("button", { name: "Check the price to save" })).toBeDisabled();
   await fireEvent.changeText(screen.getByLabelText("Price"), "12.5");
@@ -71,10 +74,10 @@ it("saves a visit to a new place, then shows it in the list and on its own page"
   expect(screen.getByRole("tab", { name: "Been" })).toHaveAccessibilityValue({ text: "1 place" });
   expect(screen.getByText("Today\nMiso ramen, Gyoza")).toBeOnTheScreen();
   await fireEvent.press(screen.getAllByText("Test Noodle Bar")[0]!);
-  expect(await screen.findByText("Miso ramen, Gyoza")).toBeOnTheScreen();
+  expect(await screen.findByRole("button", { name: "Miso ramen, Loved it" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Gyoza, Not again" })).toBeOnTheScreen();
   expect(screen.getByText("£12.50")).toBeOnTheScreen();
   expect(screen.getByText("Sit at the counter")).toBeOnTheScreen();
-  expect(screen.getByText("Would go back")).toBeOnTheScreen();
   expect(screen.getAllByRole("image", { name: "9.2 out of 10" })).toHaveLength(2);
 });
 
@@ -211,7 +214,6 @@ it("changes a visit, starting from everything it has", async () => {
     place: { name: "Test Café", kind: "Coffee" },
     score: 6.5,
     visitedOn: "2020-01-02",
-    wouldGoBack: true,
     dishes: ["Tea"],
     people: ["Alex"],
     pricePence: 300,
@@ -221,17 +223,14 @@ it("changes a visit, starting from everything it has", async () => {
   await fireEvent.press((await screen.findAllByText("Test Café"))[0]!);
   await press(`Edit visit, ${dayName("2020-01-02")}`);
   expect(screen.getByRole("button", { name: "6.5" })).toBeSelected();
-  expect(screen.getByRole("button", { name: "Yes" })).toBeSelected();
   expect(screen.getByLabelText("Price").props.value).toBe("£3.00");
   expect(screen.getByRole("button", { name: "With, Alex" })).toBeOnTheScreen();
   await press("6.8");
-  await press("Yes");
   await press("Remove Tea");
   await fireEvent.changeText(screen.getByLabelText("Price"), "");
   await fireEvent.changeText(screen.getByLabelText("Note for future me"), "Quiet upstairs");
   await press("Save changes");
   expect(await screen.findByText("Quiet upstairs")).toBeOnTheScreen();
-  expect(screen.queryByText("Would go back")).toBeNull();
   expect(db.getAllSync("SELECT score, visited_on, price_pence FROM visits")).toEqual([
     { score: 6.8, visited_on: "2020-01-02", price_pence: null },
   ]);

@@ -90,6 +90,9 @@ it("adds the dishes tapped on a photo of the menu, and what they cost", async ()
   await press("Gyoza, £6.00");
   expect(screen.getByText("Total £19.50")).toBeOnTheScreen();
   await press("Add 2 dishes");
+  // Several at once are never asked about one by one.
+  expect(screen.queryByText("How was it?")).toBeNull();
+  expect(screen.getByText("Tap a dish to rate it")).toBeOnTheScreen();
   expect(screen.queryByText("What did you have?")).toBeNull();
   expect(screen.getByLabelText("Price").props.value).toBe("£19.50");
   expect(leftovers()).toEqual([]);

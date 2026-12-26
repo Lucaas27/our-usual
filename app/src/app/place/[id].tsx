@@ -7,7 +7,6 @@ import {
   capital,
   countOf,
   dateName,
-  dishesAt,
   photosOf,
   type Place,
   usePlaces,
@@ -16,6 +15,7 @@ import {
 import { onPicture, useTheme } from "../../theme";
 import { KindPicture } from "../../ui/kind-picture";
 import { KindTitle } from "../../ui/kind-title";
+import { DishesHad } from "../../ui/dishes-had";
 import { Photo } from "../../ui/photo";
 import { actionsHeight, PlaceActions } from "../../ui/place-actions";
 import {
@@ -75,7 +75,6 @@ function PlaceDetails({ place }: { place: Place }) {
   const height = insets.top + 310;
   const { isPast, onScroll } = usePastPicture(height);
   const hasPhotos = photosOf(place).length > 0;
-  const dishes = dishesAt(place).slice(0, 8);
   return (
     <>
       <StatusBarOverPicture isPast={isPast} />
@@ -115,38 +114,7 @@ function PlaceDetails({ place }: { place: Place }) {
           {countOf(visits.length, "visit")}
         </Text>
         <View style={styles.body}>
-          {dishes.length > 0 && visits.length > 1 ? (
-            <View style={{ gap: 12 }}>
-              <Text accessibilityRole="header" weight={600} size={20}>
-                What you ordered
-              </Text>
-              <View style={styles.dishes}>
-                {dishes.map(({ name, times }, index) => {
-                  // The usual, once there is one.
-                  const isTop = index === 0 && times > 1;
-                  const colour = isTop ? colours.onAccent : colours.ink;
-                  return (
-                    <View
-                      key={name}
-                      accessible
-                      accessibilityLabel={`${name}, ${countOf(times, "time")}`}
-                      style={[
-                        styles.dish,
-                        { backgroundColor: isTop ? colours.accent : colours.card },
-                      ]}
-                    >
-                      <Text weight={600} size={15} colour={colour} style={{ flexShrink: 1 }}>
-                        {name}
-                      </Text>
-                      <Text weight={500} size={15} colour={colour} style={{ opacity: 0.75 }}>
-                        {times}
-                      </Text>
-                    </View>
-                  );
-                })}
-              </View>
-            </View>
-          ) : null}
+          <DishesHad place={place} />
           <View>
             <Text accessibilityRole="header" weight={600} size={20} style={{ marginBottom: 16 }}>
               Your visits
@@ -205,17 +173,6 @@ function Photos({ place, height }: { place: Place; height: number }) {
 const styles = StyleSheet.create({
   missing: { flex: 1, justifyContent: "center", padding: 20 },
   body: { paddingHorizontal: 20, paddingTop: 26, gap: 32 },
-  dishes: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  dish: {
-    minHeight: 38,
-    maxWidth: "100%",
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
   counter: {
     position: "absolute",
     right: 16,

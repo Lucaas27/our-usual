@@ -1,3 +1,4 @@
+import { type Rating, ratingOf, ratingWords } from "./dish-ratings";
 import type { Download } from "./download";
 import type { Audience } from "./lists";
 import { countOf, listed, toDate, toPounds } from "./places";
@@ -30,6 +31,9 @@ const image = (path: string) => {
   const address = path.split("/").map(encodeURIComponent).join("/");
   return `<a href="${safe(address)}"><img loading="lazy" src="${safe(address)}" alt="${safe(path)}"></a>`;
 };
+
+const withWords = (dish: string, rating?: Rating) =>
+  rating ? `${dish} (${ratingWords[rating]})` : dish;
 
 /** The diary as a page that opens in any browser, with its photos in the folder beside it. */
 export function diaryPage({ madeOn, places, visits, wants, lists }: Download) {
@@ -78,8 +82,7 @@ ${newestFirst
 ${about(visit.placeId)}
 <p>${dayOf(visit.visitedOn)}</p>
 <p><strong>${visit.score} out of 10</strong></p>
-${line("Would go back:", visit.wouldGoBack === undefined ? "" : visit.wouldGoBack ? "Yes" : "No")}
-${line("Had:", visit.dishes.join(", "))}
+${line("Had:", visit.dishes.map((dish) => withWords(dish, ratingOf(visit.dishRatings ?? [], dish))).join(", "))}
 ${line("With:", listed(visit.people))}
 ${line("Paid:", visit.pricePence === undefined ? "" : toPounds(visit.pricePence))}
 ${note(visit.note)}

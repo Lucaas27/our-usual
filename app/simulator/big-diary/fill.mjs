@@ -42,11 +42,17 @@ for (const { id, kind, changedAt, body } of changes) {
       place_id: place.id,
       visited_on: body.visitedOn,
       score: body.score,
-      would_go_back: body.wouldGoBack === undefined ? null : Number(body.wouldGoBack),
       price_pence: body.pricePence ?? null,
       ...both,
     });
-    body.dishes.forEach((name, position) => put("dishes", { visit_id: id, position, name }));
+    body.dishes.forEach((name, position) =>
+      put("dishes", {
+        visit_id: id,
+        position,
+        name,
+        rating: body.dishRatings.find(({ dish }) => dish === name)?.rating ?? null,
+      }),
+    );
     body.people.forEach((name, position) => put("companions", { visit_id: id, position, name }));
     body.photos.forEach((file, position) => put("photos", { visit_id: id, position, file }));
   }

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { sameName, usePeople } from "../places";
+import { sameName } from "../names";
+import { usePeople } from "../places";
 import { useTheme } from "../theme";
 import { Button } from "./button";
 import { Sheet } from "./sheet";

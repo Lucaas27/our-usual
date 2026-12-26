@@ -1,4 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react";
+import { type DishRating, type Rating, ratingOf } from "./dish-ratings";
 import { db, fromLists, toLists, newId, whenOpen } from "./db";
 import {
   noteChange,
@@ -8,6 +9,7 @@ import {
   takeOffWants,
   wantKey,
 } from "./outbox";
+import { plainName, sameName } from "./names";
 import { maxPhotos, deletePhoto, keepPhotos, photoUri } from "./photos";
 import type { Position } from "./squares";
 import { isWebLink } from "./web-link";
@@ -30,9 +32,10 @@ export type Visit = {
   visitedOn: string;
   /** From 1 to 10, to one decimal place. */
   score: number;
-  wouldGoBack?: boolean;
   /** In the order they were added. */
   dishes: string[];
+  /** How those were that this person rated. Nobody else ever sees it. */
+  dishRatings: DishRating[];
   /** Who else was there. Only names, and only this person sees them. */
   people: string[];
   pricePence?: number;
@@ -81,11 +84,12 @@ export type Want = OnList & {
 
 type VisitDetails = Omit<
   Visit,
-  "id" | "visitedOn" | "photos" | "dishes" | "people" | "lists" | "noteShared"
+  "id" | "visitedOn" | "photos" | "dishes" | "dishRatings" | "people" | "lists" | "noteShared"
 > & {
   /** Today, unless it says otherwise. */
   visitedOn?: string;
   dishes?: string[];
+  dishRatings?: DishRating[];
   people?: string[];
   /** Left out, it stays as it was, and a new visit keeps its note private. */
   noteShared?: boolean;
@@ -140,20 +144,18 @@ type Row = PlaceColumns & {
   id: string;
   visited_on: string;
   score: number;
-  would_go_back: number | null;
   price_pence: number | null;
   note: string | null;
   note_shared: number;
   lists: string;
 };
 
-type Extras = Pick<Visit, "dishes" | "people" | "photos">;
+type Extras = Pick<Visit, "dishes" | "dishRatings" | "people" | "photos">;
 
 const toVisit = (row: Row, extras: Extras): Visit => ({
   id: row.id,
   visitedOn: row.visited_on,
   score: row.score,
-  wouldGoBack: row.would_go_back === null ? undefined : row.would_go_back === 1,
   pricePence: row.price_pence ?? undefined,
   note: row.note ?? undefined,
   noteShared: row.note_shared === 1,
@@ -172,6 +174,19 @@ function readByVisit(table: "dishes" | "companions" | "photos", column: "name" |
   return (visitId: string) => found.get(visitId) ?? [];
 }
 
+/** How the dishes on each visit were, by the visit's ID. */
+export function readDishRatings() {
+  const found = new Map<string, DishRating[]>();
+  for (const { visit_id, dish, rating } of db.getAllSync<DishRating & { visit_id: string }>(
+    "SELECT visit_id, name AS dish, rating FROM dishes WHERE rating IS NOT NULL ORDER BY position",
+  )) {
+    const rated = found.get(visit_id) ?? [];
+    // Two of the same dish say the same.
+    if (!ratingOf(rated, dish)) found.set(visit_id, [...rated, { dish, rating }]);
+  }
+  return (visitId: string) => found.get(visitId) ?? [];
+}
+
 const average = (scores: number[]) =>
   Math.round((scores.reduce((sum, score) => sum + score, 0) / scores.length) * 10) / 10;
 
@@ -186,6 +201,7 @@ function readPlaces(): { places: Place[]; entries: Entry[] } {
      ORDER BY visited_on DESC, visits.created_at DESC, visits.rowid DESC`,
   );
   const dishes = readByVisit("dishes", "name");
+  const dishRatings = readDishRatings();
   const people = readByVisit("companions", "name");
   const photos = readByVisit("photos", "file");
   const found = new Map<string, Place>();
@@ -194,6 +210,7 @@ function readPlaces(): { places: Place[]; entries: Entry[] } {
     let place = found.get(row.place_id);
     const visit = toVisit(row, {
       dishes: dishes(row.id),
+      dishRatings: dishRatings(row.id),
       people: people(row.id),
       photos: photos(row.id),
     });
@@ -289,27 +306,9 @@ export function usePeople() {
   return useMemo(() => peopleIn(all), [all]);
 }
 
-export const sameName = (a: string, b: string) => plainName(a) === plainName(b);
-
-/** What you've had there and how often, the most often first and then the most recent. */
-export function dishesAt(place: Place) {
-  const found = new Map<string, { name: string; times: number }>();
-  for (const name of place.visits.flatMap(({ dishes }) => dishes)) {
-    const dish = found.get(plainName(name));
-    if (dish) dish.times += 1;
-    else found.set(plainName(name), { name, times: 1 });
-  }
-  return [...found.values()].sort((a, b) => b.times - a.times);
-}
-
 /** A place's photos, those from its highest-scored visit first. */
 export const photosOf = (place: Place) =>
   [...place.visits].sort((a, b) => b.score - a.score).flatMap(({ photos }) => photos);
-
-/** What decides whether two names are the same. */
-export function plainName(name: string) {
-  return name.trim().toLocaleLowerCase("en-GB");
-}
 
 /**
  * Real places are the same only when their IDs are, because branches of a chain share a name.
@@ -457,7 +456,7 @@ export function changeVisit(id: string, visit: ChangedVisit) {
     db.withTransactionSync(() => {
       db.runSync(
         `UPDATE visits
-         SET visited_on = ?, score = ?, would_go_back = ?, price_pence = ?, note = ?,
+         SET visited_on = ?, score = ?, price_pence = ?, note = ?,
            note_shared = ?, lists = ?, changed_at = ?
          WHERE id = ?`,
         [...visitValues(visit, before.noteShared), fromLists(lists), noteChange("visit", id), id],
@@ -475,17 +474,45 @@ export function changeVisit(id: string, visit: ChangedVisit) {
   reloadPlaces();
 }
 
+/** Says how a dish on a saved visit was, or takes that back, and changes nothing else about it. */
+export function rateDish(visitId: string, dish: string, rating?: Rating) {
+  db.withTransactionSync(() => {
+    const same = db
+      .getAllSync<{ position: number; name: string }>(
+        "SELECT position, name FROM dishes WHERE visit_id = ?",
+        [visitId],
+      )
+      .filter(({ name }) => sameName(name, dish));
+    if (same.length === 0) throw new Error("No longer on the visit");
+    for (const { position } of same) {
+      db.runSync("UPDATE dishes SET rating = ? WHERE visit_id = ? AND position = ?", [
+        rating ?? null,
+        visitId,
+        position,
+      ]);
+    }
+    db.runSync("UPDATE visits SET changed_at = ? WHERE id = ?", [
+      noteChange("visit", visitId),
+      visitId,
+    ]);
+  });
+  reloadPlaces();
+}
+
 const visitValues = (visit: VisitDetails, wasShared = false) => [
   visit.visitedOn ?? today(),
   Math.round(visit.score * 10) / 10,
-  visit.wouldGoBack === undefined ? null : Number(visit.wouldGoBack),
   visit.pricePence ?? null,
   visit.note?.trim() || null,
   // Without a note there is nothing to share, and the next one starts private.
   Number(Boolean(visit.note?.trim()) && (visit.noteShared ?? wasShared)),
 ];
 
-function insertExtras(visitId: string, { dishes, people }: VisitDetails, files: string[]) {
+function insertExtras(
+  visitId: string,
+  { dishes, dishRatings = [], people }: VisitDetails,
+  files: string[],
+) {
   const insert = (table: string, column: string, values: string[]) =>
     values.forEach((value, position) =>
       db.runSync(`INSERT INTO ${table} (visit_id, position, ${column}) VALUES (?, ?, ?)`, [
@@ -495,7 +522,14 @@ function insertExtras(visitId: string, { dishes, people }: VisitDetails, files: 
       ]),
     );
   const names = (all: string[] = []) => all.map((name) => name.trim()).filter(Boolean);
-  insert("dishes", "name", names(dishes));
+  names(dishes).forEach((name, position) =>
+    db.runSync("INSERT INTO dishes (visit_id, position, name, rating) VALUES (?, ?, ?, ?)", [
+      visitId,
+      position,
+      name,
+      ratingOf(dishRatings, name) ?? null,
+    ]),
+  );
   insert("companions", "name", names(people));
   insert("photos", "file", files);
 }
@@ -522,9 +556,9 @@ function insertVisit(visit: NewVisit, files: string[]) {
     }
     takeOffWants(placeId);
     db.runSync(
-      `INSERT INTO visits (id, place_id, visited_on, score, would_go_back, price_pence, note,
-          note_shared, lists, changed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO visits (id, place_id, visited_on, score, price_pence, note, note_shared, lists,
+          changed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         visitId,
         placeId,

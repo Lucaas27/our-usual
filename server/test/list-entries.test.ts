@@ -77,7 +77,7 @@ it("shares a visit's note only while its author says so", async () => {
 	expect(await noteOf()).toEqual([undefined]);
 });
 
-it("never shares a private note, a price, who was there, or anything it doesn't know", async () => {
+it("never shares a private note, a price, who was there, whether they'd go back, or anything it doesn't know", async () => {
 	const { alex, sam, list } = await shared();
 	const want = {
 		id: "name:café/bar",
@@ -104,7 +104,6 @@ it("never shares a private note, a price, who was there, or anything it doesn't 
 					place: { name, kind, address },
 					visitedOn: "2026-12-20",
 					score: 9.4,
-					wouldGoBack: true,
 					dishes: ["Ramen"],
 					photos: [],
 				},
