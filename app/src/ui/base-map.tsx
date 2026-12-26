@@ -257,7 +257,7 @@ export function MapCredit({ onPress, bottom }: { onPress: () => void; bottom: nu
       hitSlop={12}
       style={[styles.credit, { bottom, backgroundColor: colours.float }]}
     >
-      <Text size={11} colour={colours.muted}>
+      <Text size={11} maxFontSizeMultiplier={1.3} colour={colours.muted}>
         © OpenMapTiles © OpenStreetMap
       </Text>
     </Pressable>
