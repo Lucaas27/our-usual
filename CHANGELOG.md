@@ -1,5 +1,22 @@
 # What's new in TasteDiary
 
+## 1.25.0 (2026-12-26)
+
+### New
+
+- Show a shared link at the top, and close a sheet that would hide what opens
+- See when places you want to try are a short walk away
+- Save a place to try by sharing it from any app
+- See how your tastes compare with someone in a list
+- Find the places everyone in a list would go to
+- Open invitation links straight in the app
+- Show the month someone joined on their profile
+
+### Fixed
+
+- Point failed reports to Settings
+- Open the terms, privacy policy and other web pages inside the app
+
 ## 1.24.0 (2026-12-25)
 
 ### New
