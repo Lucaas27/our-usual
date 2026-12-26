@@ -11,6 +11,7 @@ import {
 import { saveHeld } from "./held.ts";
 import { fileInLists, photoKeyOf } from "./list-entries.ts";
 import { notTooManyChanges, notTooManyPhotos } from "./not-too-often.ts";
+import { checkPhotos, noteUpload } from "./photo-checks.ts";
 import { canAcceptRules } from "./rules.ts";
 import { isJpeg, noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
@@ -73,6 +74,7 @@ diary.post(
 			await saveHeld(c.env, personId);
 			await deletePhotos(c.env.PHOTOS, gone);
 		}
+		c.executionCtx.waitUntil(checkPhotos(c.env));
 		const passedOver = changes.filter((_, index) => results[index]?.results.length === 0);
 		const { refused, late } = await whyPassedOver(c.env.DB, personId, passedOver);
 		if (refused.length > 0) {
@@ -135,13 +137,17 @@ diary.put(
 		}
 		// It may replace one of the same name.
 		await saveHeld(c.env, c.get("personId"));
-		await c.env.PHOTOS.put(key, photo);
+		const before = await c.env.PHOTOS.head(key);
+		const now = await c.env.PHOTOS.put(key, photo);
 		await notePhoto(c.env.DB, ...place);
+		const [personId, visitId, name] = place;
+		await noteUpload(c.env.DB, { personId, visitId, photo: name }, photo, { before, now });
 		// The visit may have been deleted while the photo was on its way.
 		if (!(await photoKey(c))) {
 			await c.env.PHOTOS.delete(key);
 			return c.json({ error: "no_photo" }, 404);
 		}
+		c.executionCtx.waitUntil(checkPhotos(c.env));
 		return c.body(null, 204);
 	},
 );

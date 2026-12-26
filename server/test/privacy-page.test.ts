@@ -42,6 +42,7 @@ it.each([
 	"a scrambled code of how you signed in stays after that, with the day you left, until we lift the ban.",
 	"The copy of a visit or profile goes within a day of us dealing with the report.",
 	"<strong>Child sexual abuse: if we have to report it to the National Crime Agency, we keep it, what we know about the account, and what it did in the two weeks before, for a year, even if the account is deleted.</strong> The law requires this. We keep the reference of the report for five years.",
+	"If someone reports that a child may be in danger, we keep a copy of what was reported and the account’s details for up to 7 days, even if the account is deleted, so that we can look into it.",
 	"<strong>Because the law tells us to:</strong> reporting the sexual abuse of children, and answering the authorities.",
 	"You can download your diary yourself, with its photos, in Settings.",
 	"Cloudflare keeps records of traffic to our server, with the address asked for and your internet address, for up to 31 days.",
@@ -49,6 +50,11 @@ it.each([
 	"We’ll confirm that we have your complaint within 30 days, and usually much sooner. We’ll look into it and tell you what we found.",
 	"it asks our server for an area about 3 km across, never your exact position. We keep no record of which one.",
 	"When you accept the Terms and Conditions, you also say that you’re 13 or over.",
+	"When you share a photo, or add one to your profile, a computer checks it for nudity and sexual content before other people can see it. Google does the check, and it may take place outside the UK. If a photo is flagged, other people can’t see it, and you can ask us to look again. The check can make mistakes. We also check photos you shared before this began. People can still see those until they are checked.",
+	"<strong>Google</strong> also checks photos you share, and your profile photo. We send only the photo, not your name. Google doesn’t store it or use it to train its systems.",
+	"The result of the check on each photo, and whether you asked us to look again.",
+	"A computer decides two things about you by itself. One is the photo check below. The other is whether your photos wait before everyone can see them in public lists.",
+	"The people in your lists still see them once they’ve been checked.",
 ])("promises: %s", async (sentence) => {
 	expect(await (await request("GET", "/privacy")).text()).toContain(sentence);
 });

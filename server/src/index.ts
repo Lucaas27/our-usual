@@ -14,6 +14,7 @@ import { logProblem } from "./log.ts";
 import { forgetCounts, notices } from "./notices.ts";
 import { notTooManyPages } from "./not-too-often.ts";
 import { isOurOwn, onlyWhatMayBeRecorded } from "./own-address.ts";
+import { checkOnTime, everyMinute, photoChecks } from "./photo-checks.ts";
 import { places } from "./places.ts";
 import { privacyPage } from "./privacy-page.ts";
 import { publicLists } from "./public-lists.ts";
@@ -74,6 +75,7 @@ app.route("/", listTalk);
 app.route("/", publicLists);
 app.route("/", safety);
 app.route("/", reports);
+app.route("/", photoChecks);
 app.route("/", contact);
 app.route("/", notices);
 
@@ -86,13 +88,30 @@ app.onError((error, c) => {
 });
 
 // `triggers` in cloudflare.config.ts says when.
-const scheduled: ExportedHandlerScheduledHandler<Cloudflare.Env> = async (_controller, env) => {
-	await remindUs(env);
-	// Before anything is cleared.
-	await saveHeld(env);
-	await clearHeld(env);
-	await clearHandled(env);
-	await env.DB.batch([forgetDeleted(env.DB), forgetCounts(env.DB)]);
+const scheduled: ExportedHandlerScheduledHandler<Cloudflare.Env> = async (controller, env) => {
+	if (controller.cron === everyMinute) {
+		return checkOnTime(env, controller.scheduledTime);
+	}
+	const problems: Array<unknown> = [];
+	for (const job of [
+		remindUs,
+		// Early, because the privacy policy says how long that stays at most.
+		clearHeld,
+		// `clearHandled` leaves alone what this couldn't copy.
+		saveHeld,
+		clearHandled,
+		() => env.DB.batch([forgetDeleted(env.DB), forgetCounts(env.DB)]),
+	]) {
+		// One that fails mustn't stop the others, today and every day after.
+		try {
+			await job(env);
+		} catch (error) {
+			problems.push(error);
+		}
+	}
+	if (problems.length > 0) {
+		throw new AggregateError(problems, "Part of the check failed");
+	}
 };
 
 export default Object.assign(app, { scheduled });

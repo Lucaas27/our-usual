@@ -1,3 +1,4 @@
+import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { expect, it } from "vite-plus/test";
 import app from "../src/index.ts";
@@ -27,6 +28,7 @@ async function person() {
 						: JSON.stringify(body),
 			},
 			env,
+			createExecutionContext(),
 		);
 	return {
 		id,

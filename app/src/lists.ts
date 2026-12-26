@@ -1,6 +1,13 @@
 import { randomUUID } from "expo-crypto";
 import { useSyncExternalStore } from "react";
-import { AccountProblem, call, type PhotosWait, readAccount, whenAccountChanges } from "./account";
+import {
+  AccountProblem,
+  call,
+  type HiddenPhoto,
+  type PhotosWait,
+  readAccount,
+  whenAccountChanges,
+} from "./account";
 import { db } from "./db";
 import { isListOf, isPlace, isRecord, isVisit, type SavedPlace, type SavedVisit } from "./records";
 import type { Kind } from "./places";
@@ -58,6 +65,8 @@ export type SharedEntry = {
   visit?: Pick<SavedVisit, "visitedOn" | "score" | "wouldGoBack" | "dishes" | "photos" | "note">;
   /** In a visit of one's own: why people outside the list don't see its photos yet. */
   photosWait?: PhotosWait;
+  /** In a visit of one's own: the photos that a check keeps from others, by their names. */
+  hiddenPhotos?: (HiddenPhoto & { photo: string })[];
   comments: { id: string; personId: string; words: string; at: number }[];
   reactions: { personId: string; reaction: Reaction; at: number }[];
   /** Who said "Interested" about a place to try. Missing from an answer kept by an older app. */
@@ -467,6 +476,7 @@ type RawEntry = {
   kind: string;
   body: unknown;
   photosWait?: PhotosWait;
+  hiddenPhotos?: SharedEntry["hiddenPhotos"];
   comments: SharedEntry["comments"];
   reactions: { personId: string; reaction: string; at: number }[];
   interested?: string[];
@@ -485,6 +495,7 @@ function entryFrom({ body, kind, ...raw }: RawEntry): SharedEntry | undefined {
     addedAt: raw.addedAt,
     place: shared,
     photosWait: raw.photosWait,
+    hiddenPhotos: raw.hiddenPhotos,
     comments: raw.comments,
     // A later version of the app may have more kinds.
     reactions: raw.reactions.filter((one): one is SharedEntry["reactions"][number] =>

@@ -1,6 +1,23 @@
-// Holding a report: what the law asks us to keep when we tell the National Crime Agency of child
-// sexual abuse, for a year from then. It is regulation 8 of SI 2026/268. `server/src/held.ts` copies the
-// photos, and lets go of all of it afterwards. docs/safety.md says when to use it.
+// Holding a report, in two sizes. `held.ts` copies the photos, and lets go of it all afterwards.
+//
+// By itself, for up to 7 days: when a report says that a child may be in danger, the server holds what
+// was reported and the account's details, so that nobody can delete them before we have looked.
+//
+// By hand, for a year: what the law asks us to keep when we tell the National Crime Agency of child
+// sexual abuse, by regulation 8 of SI 2026/268. That takes in the two weeks before. The commands in
+// `server/safety/` do it, and docs/safety.md says when.
+
+/**
+ * The privacy policy says up to 7 days. Letting go happens three times a day, at most 12 hours apart, so
+ * a day less leaves room for one of those to fail.
+ */
+const daysByItself = 6;
+
+/** Whether `held` is only held by itself. One that is held by hand lasts for longer than this. */
+export const isByItself = "(held.sent_at IS NULL AND held.until <= held.held_at + 7 * 86400)";
+
+/** The app never puts more than 6 in a visit, so this only stops someone from filling our storage. */
+const mostPhotosByItself = 20;
 
 /** From the two weeks before the thing was shared, and no more than that. */
 const inTime = (at: string) => `${at} BETWEEN held.shared_at - 14 * 86400 AND held.shared_at`;
@@ -13,8 +30,11 @@ const theirEntries = (more = "") => `FROM held_reports AS held
 		AND diary.body IS NOT NULL ${more}
 	WHERE held.id = ?1 AND (${inTime("entry.added_at")} OR ${inTime("diary.changed_at / 1000")})`;
 
+/** What is there already stays as it is, because the first copy is the closest to what was reported. */
 const hold = (what: string, body: string, from: string) =>
-	`INSERT INTO held_things (report_id, what, body) SELECT ?1, '${what}', ${body} ${from}`;
+	`INSERT INTO held_things (report_id, what, body) SELECT ?1, '${what}', ${body} ${from}
+		AND ${isByItself}
+		AND NOT EXISTS (SELECT 1 FROM held_things WHERE report_id = ?1 AND what = '${what}')`;
 
 const time = (seconds: string) => `datetime(${seconds}, 'unixepoch')`;
 
@@ -27,11 +47,29 @@ const seenByOthers = `'place', json_object('name', diary.body -> '$.place.name',
 	'photos', diary.body -> '$.photos',
 	'note', iif(json_type(diary.body, '$.noteShared') = 'true', diary.body ->> '$.note', NULL)`;
 
+/** What a computer said of its photos. Others never saw one that is "waiting" or "flagged". */
+const itsChecks = `(SELECT json_group_object(photo, concat_ws(', ', state, said)) FROM photo_checks
+	WHERE person_id = diary.person_id AND visit_id = diary.id)`;
+
 const visitPhoto = "'people/' || held.person_id || '/visits/' || diary.id || '/' || photo.value";
 const reportPhoto = "'people/' || held.person_id || '/reports/' || held.id || '/' || photo.value";
 
-/** Each takes the report's ID as ?1. They run together, so that a report is held whole or not at all. */
-export const holdSteps = [
+/** The copy that was made when it was reported, or else the photo itself. */
+const reportedPhotos = (
+	more = "",
+) => `INSERT INTO held_files (report_id, name, source, other_source)
+	SELECT held.id, 'reported-' || photo.value, ${reportPhoto},
+		iif(reports.entry_id IS NULL, people.photo,
+			'people/' || held.person_id || '/visits/' || reports.entry_id || '/' || photo.value)
+	FROM held_reports AS held JOIN reports ON reports.id = held.id
+		JOIN people ON people.id = held.person_id, json_each(reports.kept, '$.photos') AS photo
+	WHERE held.id = ?1 AND ${isByItself} ${more} ON CONFLICT DO NOTHING`;
+
+/**
+ * Holds a report by itself. Each step takes its ID as ?1. They run together, so that it is held whole or
+ * not at all. The days count from when it was sent.
+ */
+export const holdByItself = [
 	`INSERT INTO held_reports (id, person_id, shared_at, until)
 	SELECT reports.id, reports.person_id, min(reports.created_at, coalesce(
 			(SELECT created_at FROM list_comments WHERE id = reports.comment_id
@@ -40,8 +78,8 @@ export const holdSteps = [
 				JOIN diary ON diary.person_id = entry.person_id AND diary.id = entry.entry_id
 				WHERE entry.list_id = reports.list_id AND entry.person_id = reports.person_id
 					AND entry.entry_id = reports.entry_id AND reports.comment_id IS NULL),
-			reports.created_at)), unixepoch('now', '+1 year')
-	FROM reports WHERE id = ?1`,
+			reports.created_at)), reports.created_at + ${daysByItself} * 86400
+	FROM reports WHERE id = ?1 ON CONFLICT DO NOTHING`,
 	hold(
 		"report",
 		`json_object('reported', ${time("reports.created_at")}, 'shared', ${time("held.shared_at")},
@@ -64,6 +102,19 @@ export const holdSteps = [
 		`FROM held_reports AS held JOIN sessions ON sessions.person_id = held.person_id
 			WHERE held.id = ?1`,
 	),
+	reportedPhotos(`AND photo.key < ${mostPhotosByItself}`),
+	`INSERT INTO held_files (report_id, name, source)
+	SELECT held.id, 'profile.jpg', people.photo
+	FROM held_reports AS held JOIN people ON people.id = held.person_id
+	WHERE held.id = ?1 AND ${isByItself} AND people.photo IS NOT NULL ON CONFLICT DO NOTHING`,
+];
+
+/**
+ * Holds a report for a year, also one that was held by itself. That needs neither the report nor the
+ * account to be there still: what is gone by then is as it was. Holding it again changes nothing.
+ */
+export const holdSteps = [
+	...holdByItself,
 	// Who else is in each, by ID alone: the law asks for connections with other accounts.
 	hold(
 		"list",
@@ -79,7 +130,7 @@ export const holdSteps = [
 	hold(
 		"shared",
 		`json_object('id', diary.id, 'kind', diary.kind, 'listId', entry.list_id,
-			'added', ${time("entry.added_at")}, ${seenByOthers})`,
+			'added', ${time("entry.added_at")}, ${seenByOthers}, 'checks', ${itsChecks})`,
 		theirEntries(),
 	),
 	hold(
@@ -89,30 +140,24 @@ export const holdSteps = [
 		`FROM held_reports AS held JOIN list_comments AS talk ON talk.author_id = held.person_id
 			WHERE held.id = ?1 AND ${inTime("talk.created_at")}`,
 	),
-	// The copy that was made when it was reported, or else the photo itself.
-	`INSERT INTO held_files (report_id, name, source, other_source)
-	SELECT held.id, 'reported-' || photo.value, ${reportPhoto},
-		iif(reports.entry_id IS NULL, people.photo,
-			'people/' || held.person_id || '/visits/' || reports.entry_id || '/' || photo.value)
-	FROM held_reports AS held JOIN reports ON reports.id = held.id
-		JOIN people ON people.id = held.person_id, json_each(reports.kept, '$.photos') AS photo
-	WHERE held.id = ?1 ON CONFLICT DO NOTHING`,
-	// That copy goes a while after a report is closed, and the visit may still be there.
+	reportedPhotos(),
+	// That copy goes a while after a report is closed, and the visit may still be there. Not when it was
+	// held before that, because that has the photos from then.
 	`INSERT INTO held_files (report_id, name, source)
 	SELECT held.id, 'reported-' || photo.value, ${visitPhoto}
 	FROM held_reports AS held JOIN reports ON reports.id = held.id AND reports.kept IS NULL
 			AND reports.comment_id IS NULL
 		JOIN diary ON diary.person_id = held.person_id AND diary.id = reports.entry_id,
 		json_each(diary.body, '$.photos') AS photo
-	WHERE held.id = ?1 ON CONFLICT DO NOTHING`,
+	WHERE held.id = ?1 AND ${isByItself} AND (SELECT body ->> '$.seen' FROM held_things
+		WHERE report_id = ?1 AND what = 'report') IS NULL ON CONFLICT DO NOTHING`,
 	// Not those of the visit that was reported, so that there is only one copy of them.
 	`INSERT INTO held_files (report_id, name, source)
 	SELECT held.id, 'shared-' || diary.id || '-' || photo.value, ${visitPhoto}
 	${theirEntries("JOIN json_each(diary.body, '$.photos') AS photo")}
-		AND diary.id IS NOT (SELECT entry_id FROM reports WHERE id = ?1)
+		AND diary.id IS NOT (SELECT entry_id FROM reports WHERE id = ?1) AND ${isByItself}
 	ON CONFLICT DO NOTHING`,
-	`INSERT INTO held_files (report_id, name, source)
-	SELECT held.id, 'profile.jpg', people.photo
-	FROM held_reports AS held JOIN people ON people.id = held.person_id
-	WHERE held.id = ?1 AND people.photo IS NOT NULL`,
+	// Last, because every step above only adds to what is held by itself.
+	`UPDATE held_reports AS held SET until = unixepoch('now', '+1 year')
+	WHERE id = ?1 AND ${isByItself}`,
 ];

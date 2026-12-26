@@ -42,17 +42,21 @@ Never edit someone's diary, and read only what the report is about.
 
 ## Child sexual abuse
 
+**The server holds urgent reports by itself first.** When someone reports that a child may be in danger, it keeps what was reported and the account's details at once, for up to 7 days, even if the account is deleted. That gives you time to look. It isn't enough for the law, so if this may be the sexual abuse of a child, hold it by hand as below. If the email says that it isn't held, or `reports` does, hold it before anything else.
+
+If the account is deleted before you look, the report goes with it, and `npm run safety live reports` shows what is held instead. `hold`, `held`, `sent` and `release` still work with the same ID.
+
 UK law asks us to report it to the National Crime Agency, and to keep what we reported. If a child is in danger now, call 999 first. Then, in this order:
 
 1. **Hide it.** `npm run safety live ban PERSON`. Nobody else sees anything of theirs from then on.
-2. **Hold it.** `npm run safety live hold REPORT`. The server keeps the report, what it is about, the account, and what the account did in the two weeks before the thing was shared, with its photos. It stays when the report is closed, when something is changed or deleted, and when the account is deleted. The app can't show any of it. The photos are copied from one place on the server to another within a day, and before anything of theirs can be deleted, so none of it comes to your Mac.
+2. **Hold it.** `npm run safety live hold REPORT`. The server keeps the report, what it is about, the account, and what the account did in the two weeks before the thing was shared, with its photos. What was held by itself stays as it was, and this adds to it. It stays when the report is closed, when something is changed or deleted, and when the account is deleted. The app can't show any of it. The photos are copied from one place on the server to another within a day, and before anything of theirs can be deleted, so none of it comes to your Mac.
 3. **Report it** to the Agency. `npm run safety live held REPORT` shows what is held, in words. Don't download the photos for this: ask the Agency how it wants to receive them.
-4. **Write down the reference,** on the same day. `npm run safety live sent REPORT REFERENCE`. The year counts from then. Use it again to correct the reference.
-5. **Close the report.** `npm run safety live close REPORT`. What is held stays.
+4. **Write down the reference,** on the same day. `npm run safety live sent REPORT REFERENCE`. The year counts from then. If you forgot to hold it, this does that too. Use it again to correct the reference.
+5. **Close the report.** `npm run safety live close REPORT`. What is held by hand stays.
 
 Don't tell the person why, unless the Agency says that you may.
 
-`npm run safety live holds` shows everything that is held, and until when. If it turns out that you didn't have to report it, `npm run safety live release REPORT` stops holding it, and it is deleted within a day. Otherwise it goes by itself: a year after you sent it, or after you held it if you never did. The reference stays for five years. On the test server nothing goes by itself.
+`npm run safety live holds` shows everything that is held, whether by itself or by hand, and until when. What is held by itself goes after 6 days, at the next of three checks a day, so that it is gone within 7 even if one check fails. Closing the report doesn't end it sooner, and `release` does. If it turns out that you didn't have to report it, `npm run safety live release REPORT` stops holding it, and it is deleted within a day. Otherwise it goes by itself: a year after you sent it, or after you held it if you never did. The reference stays for five years. On the test server nothing goes by itself.
 
 ## Stop someone
 
@@ -67,3 +71,36 @@ The list of reports names the person each is about, and how many there have been
 Nobody else sees anything they shared, and their lists close to everyone else in them. They see nothing of others either. Their diary still works, and they can take it with them or delete their account. The app tells them the next time it opens. When it is lifted, everything comes back as it is in their diary by then, so look at what they changed if that matters.
 
 Someone suspended can delete their account and start again. Someone banned can't, as long as the server has its `BAN_KEY` (see "Secrets" in [the architecture](architecture.md)). When they delete it, the server keeps a scrambled code of how they signed in, and nothing else. If one of them should come back after all, `npm run safety live banned` shows those codes with the day each account was deleted, and `npm run safety live let-back SIGN-IN` removes one. Nothing says whose it was, so ask the person for the day. See [the decision](adr/2026-12-25-someone-suspended-keeps-their-diary.md).
+
+## Photos that a computer hid
+
+When this is on, Google looks at each photo before others can see it. See [the decision](adr/2026-12-26-a-computer-checks-shared-photos.md). It can be wrong, so someone whose photo was hidden can ask us to look again. Their message arrives like any other, and names the photo.
+
+| Command | What it does |
+|---|---|
+| `npm run safety live photos` | Shows the photos someone asked about, with Google's answer and the `KEY` to see each. |
+| `npm run safety live show-photo PHOTO` | Lets others see it. Only that very picture: another one in its place is checked again. |
+| `npm run safety live keep-hidden PHOTO` | Leaves it hidden, and takes it off the list. |
+| `npm run safety live check-photos on` | Starts checking. `off` stops it: what waits shows at once, and what was hidden stays hidden. |
+
+Look only at a photo that someone asked about. Answer their message by email. A photo in swimwear may be hidden by mistake.
+
+**If a photo may show the sexual abuse of a child, don't open, download, copy or send it,** and leave it hidden. Go to [Child sexual abuse](#child-sexual-abuse).
+
+### Switching it on
+
+1. The privacy page says that Google checks shared photos. It is only true while this is on, so switch it on right after that page goes live, and change the page before switching it off for good.
+2. The server has its `GOOGLE_VISION_KEY` (see "Secrets" in [the architecture](architecture.md)). Without it every new photo waits.
+3. Do all of this on `test` first. Share a photo of food there, and see it arrive for someone else.
+4. `npm run safety live check-photos on`
+
+### "Shared photos are waiting to be checked"
+
+This email comes once, when a photo has waited for an hour. It goes on trying by itself. Look for "A photo wasn’t checked" in the server's logs in Cloudflare:
+
+| It says | What it means |
+|---|---|
+| Nothing | The month's limit was reached, or the key is missing. The limit is `PHOTO_CHECKS_A_MONTH` in `server/cloudflare.config.ts`, and a new month starts by itself. |
+| `http_400` or `http_403` | Google refused the key: it was deleted, isn't allowed to use Cloud Vision, or billing stopped. |
+| `http_429` | Too many at once. Wait. |
+| `http_5…`, `google_…` or `unknown` | Google has a problem. Wait, or look at `https://status.cloud.google.com`. |

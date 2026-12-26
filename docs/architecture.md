@@ -127,6 +127,8 @@ A search around a town puts first the lists with the most places that more than 
 
 Blocking, reporting and the softer words are in `server/src/safety.ts`, `server/src/reports.ts` and `server/src/mild-words.ts`. What we do about a report is a command in `server/safety/`: see [Reports](safety.md). The app asks for them in `app/src/safety.ts`, and takes someone who was blocked out of the lists it keeps. `areApart` also covers anyone we suspended. `signedIn` in `server/src/signed-in.ts` turns down everything they could change, except their own diary and leaving. Someone can still report what they can no longer see, because whoever posted it may have removed or blocked them. The answer never says whether it is there. Anything new that shows one person something of another's must use `areApart`, and `mild` too if everyone can read it. A photo that people outside a list can see must use `isWaiting`, which holds back those of new accounts and those that two people reported.
 
+Anything that gives one person a photo of another's, or its name, must also use the rule in `server/src/photo-checks.ts`. When checks are on, others get only photos that Google has cleared, and a photo's author gets `hiddenPhotos` or `photoHidden`, which say why others don't see it. Triggers note each photo that others could see in `photo_checks`, and it is checked after the answer to the phone, or by the job that runs every minute on the live server. The test server has no such job, so there a photo that couldn't be checked waits until someone saves something. Checks are off until `check-photos` switches them on: see [Reports](safety.md) and [the decision](adr/2026-12-26-a-computer-checks-shared-photos.md).
+
 ## The Terms and Conditions
 
 The code calls the Terms and Conditions the rules. They are a page on the server, `/terms` (`server/src/rules-page.ts`). `/me` says which version someone still has to accept, and the app's `/rules` screen sends their yes to `/me/rules`. `server/src/rules.ts` refuses what they can't do in public before that, and the app then opens the screen. See [the decision](adr/2026-12-25-rules-come-before-public.md), and [old versions](old-versions.md) for those that can't ask.
@@ -151,7 +153,7 @@ Settings has a switch for each kind (`app/src/notices.ts`), and the iPhone asks 
 
 ## Writing to us
 
-The form in Settings sends to `/contact` (`server/src/contact.ts`), which emails it to us and keeps nothing. New reports send an email too, without what was said. The live server looks three times a day for a report that has waited two days, and reminds us once a day at most (`remindUs` in `server/src/reports.ts`). Until a report is handled, it keeps what others could see of the visit it is about, with copies of the photos under `people/<person>/reports/`. The same job then lets go of them. What the law makes us keep for longer is held apart, under `held/` and in tables that don't go with the account: see `server/src/held.ts`. `server/src/mail.ts` sends both, through Cloudflare. It is free, because it only writes to our own inbox, which was confirmed by hand. Writing to anyone else needs Cloudflare's paid plan. Emails from the test server come from "TasteDiary test".
+The form in Settings sends to `/contact` (`server/src/contact.ts`), which emails it to us and keeps nothing. New reports send an email too, without what was said. The live server looks three times a day for a report that has waited two days, and reminds us once a day at most (`remindUs` in `server/src/reports.ts`). Until a report is handled, it keeps what others could see of the visit it is about, with copies of the photos under `people/<person>/reports/`. The same job then lets go of them. A copy of an urgent report, for up to 7 days, and what the law makes us keep for longer are held apart, under `held/` and in tables that don't go with the account: see `server/src/held.ts`. `server/src/mail.ts` sends both, through Cloudflare. It is free, because it only writes to our own inbox, which was confirmed by hand. Writing to anyone else needs Cloudflare's paid plan. Emails from the test server come from "TasteDiary test".
 
 `tastediary@lucasgomes.dev` is forwarded to the same inbox by Cloudflare's Email Routing on that domain.
 
@@ -163,6 +165,7 @@ The form in Settings sends to `/contact` (`server/src/contact.ts`), which emails
 | `CONTACT_INBOX` | The inbox for messages and reports. It is somebody's own address, so it is never in the code. |
 | `APNS_PRIVATE_KEY` | The key for sending notifications, used only in `server/src/apns.ts` |
 | `BAN_KEY` | Any long random text. It scrambles the sign-ins of banned people who delete their account (`server/src/banned.ts`). The server works without it, and then a ban ends with the account. A new key forgets the old bans, so don't change it. |
+| `GOOGLE_VISION_KEY` | An API key that may only use Google's Cloud Vision API, used only in `server/src/photo-judge-google.ts`. A different one on each server. The server works without it while photo checks are off. Once they are on, new photos wait without it. |
 
 The two servers have different Apple keys, named in `server/cloudflare.config.ts`. The test one's notification key reaches only Apple's test service and this app. Never put a live key on the test server: it runs pull requests before anyone has read them. Apple allows two Sign in with Apple keys for each app and both are in use, so to replace the live one, revoke the test one first.
 
@@ -248,6 +251,7 @@ They are far above what anyone does by hand, and stop one person or script from 
 |---|---|
 | Visits and places to try in an account | 10,000, with 20 MB of text in all |
 | Photos in an account | 5,000, of 3 MB each |
+| Photos that Google looks at | 5,000 in a calendar month for everyone together, and 200 on the test server, on the same bill. Then new ones wait until the next month |
 | Changes of someone's own photo | About 60 a minute, of 1 MB each |
 | Visits and places to try of one person in a list | 500 |
 | Saving to the account | About 60 batches of changes and 300 photos a minute, and 25,000 database rows a day |

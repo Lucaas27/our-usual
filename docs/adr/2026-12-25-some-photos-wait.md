@@ -15,6 +15,6 @@ One report isn't enough, because one person could then hide anyone's photos. Two
 
 ## Rejected
 
-- **Checking photos with an outside service.** It would send people's photos to another company.
+- **Checking photos with an outside service.** It would send people's photos to another company. A day later we [decided to](2026-12-26-a-computer-checks-shared-photos.md) after all, beside what is here.
 - **Hiding the whole visit.** Its words are softened already, and a comment about it would vanish too.
 - **Checking photos in private lists.** People who know each other are left alone, as with words.

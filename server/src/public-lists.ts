@@ -7,13 +7,13 @@ import {
 	forOthers,
 	guestsFrom,
 	mildComments,
-	photoKeyOf,
 	readRows,
 	saidAbout,
 } from "./list-entries.ts";
 import type { Speaker } from "./list-entries.ts";
 import { mild } from "./mild-words.ts";
 import { notTooMuchReading } from "./not-too-often.ts";
+import { coverFor, faceFor, hiddenIn, openPhoto, photosFor } from "./photo-checks.ts";
 import { areApart, isKeptAway, isWaiting, whyPhotosWait } from "./safety.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
@@ -70,7 +70,7 @@ const speakers = `SELECT talk.author_id FROM ${allTalk} AS talk
 
 const isPhotoWaiting = isWaiting("entry.person_id", "entry.entry_id");
 /** The photo of the person in `people`, once person ?1 may see it. */
-const face = `iif(${isWaiting("people.id")}, NULL, people.photo) AS photo`;
+const face = `iif(${isWaiting("people.id")}, NULL, ${faceFor("?1")}) AS photo`;
 
 export const publicLists = new Hono<SignedIn>();
 publicLists.use("/public/*", noStore, signedIn, notTooMuchReading);
@@ -119,7 +119,7 @@ const foundLists = (
 ) => `WITH found AS MATERIALIZED (
 		SELECT lists.id AS list_id, entry.person_id, entry.entry_id, ${addedIn} AS added_in,
 			coalesce(diary.body ->> '$.place.overtureId', lower(trim(diary.body ->> '$.place.name'))) AS place,
-			iif(${isPhotoWaiting}, NULL, diary.body ->> '$.photos[0]') AS photo
+			iif(${isPhotoWaiting}, NULL, ${coverFor("?1")}) AS photo
 		${shownVisits} ${matching}
 	), outsiders AS MATERIALIZED (${outsiders})
 	SELECT * FROM (SELECT *, row_number() OVER (PARTITION BY owner_id
@@ -264,7 +264,7 @@ publicLists.get("/public/lists/:list", async (c) => {
 		).bind(me, id),
 		c.env.DB.prepare(
 			`SELECT diary.person_id, diary.id, diary.body,
-				${isPhotoWaiting} AS hidden,
+				iif(${isPhotoWaiting}, '[]', ${photosFor("?1")}) AS photos, ${hiddenIn("?1")} AS hidden,
 				iif(entry.person_id = ?1, ${whyPhotosWait("entry.person_id", "entry.entry_id")}, NULL) AS wait,
 				${saidAbout(`AND ${isHeard}`)}
 			${shownVisits} AND lists.id = ?2 AND (entry.person_id, entry.entry_id) > (?3, ?4)
@@ -300,8 +300,9 @@ publicLists.get("/public/lists/:list", async (c) => {
 			kind: "visit",
 			// Most visits are added that same day. The phone sorts by a number, so it gets one.
 			addedAt: 0,
-			body: { ...forOutsiders(String(row.body)), ...(row.hidden && { photos: [] }) },
+			body: { ...forOutsiders(String(row.body)), photos: readRows(String(row.photos)) },
 			photosWait: row.wait ? readRows(String(row.wait)) : undefined,
+			hiddenPhotos: row.hidden === "[]" ? undefined : readRows(String(row.hidden)),
 			comments: mildComments(String(row.comments)),
 			reactions: withoutTimes(String(row.reactions)),
 		})),
@@ -329,14 +330,15 @@ function withoutTimes(text: string) {
 }
 
 publicLists.get("/public/lists/:list/people/:person/photo", async (c) => {
+	const [me, personId] = [c.get("personId"), c.req.param("person")];
 	const photo = await c.env.DB.prepare(
 		`SELECT photo FROM people WHERE id = ?3 AND NOT ${isWaiting("people.id")} AND (id IN (${speakers}) OR EXISTS (
 			SELECT 1 FROM lists JOIN list_people AS who ON who.list_id = lists.id
 			WHERE ${isShown} AND lists.id = ?2 AND who.person_id = ?3))`,
 	)
-		.bind(c.get("personId"), c.req.param("list"), c.req.param("person"))
+		.bind(me, c.req.param("list"), personId)
 		.first<string>("photo");
-	const file = photo && (await c.env.PHOTOS.get(photo));
+	const file = photo && (await openPhoto(c.env, me, { personId, visitId: "", photo }));
 	return file ? c.body(file.body, 200, jpeg) : c.json(noPhoto, 404);
 });
 
@@ -349,7 +351,9 @@ publicLists.get("/public/lists/:list/people/:person/visits/:visit/photos/:photo"
 	)
 		.bind(c.get("personId"), list, person, visit, photo)
 		.first();
-	const file = found && (await c.env.PHOTOS.get(photoKeyOf(person, visit, photo)));
+	const file =
+		found &&
+		(await openPhoto(c.env, c.get("personId"), { personId: person, visitId: visit, photo }));
 	return file ? c.body(file.body, 200, jpeg) : c.json(noPhoto, 404);
 });
 

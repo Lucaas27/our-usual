@@ -14,6 +14,8 @@ Everything that must happen before people the owner doesn't know can use TasteDi
 - [ ] Measure how the app copes with a very large diary, and fix what is too slow.
 - [ ] Choose the Cloudflare plan for launch.
 - [ ] The owner goes through their own checklist for the accounts behind the service.
+- [ ] Switch on the checks of shared photos, together with the privacy page that names them. See "Switching it on" in [Reports](safety.md#switching-it-on).
+- [ ] Try those checks with lawful pictures of adults that should be hidden, and of swimwear and bare arms that shouldn't.
 - [ ] Decide who looks after reports and problems when the owner can't.
 
 ## 2. Tried on a real iPhone
