@@ -189,17 +189,20 @@ export function noteChange(kind: Kind, id: string, { after = 0 } = {}) {
 
 /** Somewhere you've been, or no longer want to go. */
 export function takeOffWants(placeId: string) {
-  const [want] = readWantRows().filter(({ place_id }) => place_id === placeId);
+  const [want] = readWantRows(placeId);
   if (!want) return;
   noteChange("want", want.key, { after: want.changed_at });
   db.runSync("DELETE FROM wants WHERE place_id = ?", [placeId]);
 }
 
-export const readWantRows = () =>
+/** All of them, or the one for a place. */
+export const readWantRows = (placeId?: string) =>
   db
     .getAllSync<{ place_id: string; changed_at: number; name: string; overture_id: string | null }>(
       `SELECT wants.place_id, wants.changed_at, places.name, places.overture_id
-       FROM wants JOIN places ON places.id = wants.place_id`,
+       FROM wants JOIN places ON places.id = wants.place_id
+       ${placeId === undefined ? "" : "WHERE wants.place_id = ?"}`,
+      placeId === undefined ? [] : [placeId],
     )
     .map((row) => ({
       ...row,

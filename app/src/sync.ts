@@ -337,8 +337,10 @@ async function fetchChanges(check: () => void) {
     const page = (await response.json()) as { changes: Change[]; next: number; more: boolean };
     check();
     const gone: string[] = [];
+    places = undefined;
     db.withTransactionSync(() => {
       for (const change of page.changes) gone.push(...take(change, seen));
+      if (page.changes.length > 0) removeUnusedPlaces();
       setAccountHere({ personId, seen: page.next });
     });
     // Only once nothing on this phone uses them.
@@ -356,6 +358,13 @@ async function fetchChanges(check: () => void) {
 }
 
 /**
+ * One look at the places here serves a whole page of changes, or a long diary would be read again
+ * for each visit in it. Undefined once a place has gone, so that the next change looks again.
+ */
+let places: ReturnType<typeof placeFinder> | undefined;
+const knownPlaces = () => (places ??= placeFinder());
+
+/**
  * Makes one change from the account here too, or leaves everything as it was and remembers to ask
  * for it again. One that this phone can't take mustn't hold up the rest. Gives the names of photos
  * that are no longer used.
@@ -368,6 +377,8 @@ function take(change: Change, since: number): string[] {
   } catch (error) {
     console.error(error);
     db.execSync("ROLLBACK TO one_change");
+    // It may know a place that is no longer here.
+    places = undefined;
   }
   db.execSync("RELEASE one_change");
   if (gone) forgetUnread(change.id);
@@ -401,9 +412,12 @@ function applyVisit({ id, changedAt, body }: Change): string[] | undefined {
   const before = db
     .getAllSync<{ file: string }>("SELECT file FROM photos WHERE visit_id = ?", [id])
     .map(({ file }) => file);
+  const [old] = db.getAllSync<{ place_id: string }>("SELECT place_id FROM visits WHERE id = ?", [
+    id,
+  ]);
   db.runSync("DELETE FROM visits WHERE id = ?", [id]);
   if (visit) {
-    const placeId = placeFinder().findOrAdd(visit.place, changedAt);
+    const placeId = knownPlaces().findOrAdd(visit.place, changedAt);
     // The same as logging a visit: somewhere you've been is no longer somewhere to try.
     takeOffWants(placeId);
     insertRecord(visit, placeId, changedAt, unknownIn("visit", body as VisitBody));
@@ -411,7 +425,7 @@ function applyVisit({ id, changedAt, body }: Change): string[] | undefined {
       visit.photos.filter((name) => !before.includes(name) && !new File(photoUri(name)).exists),
     );
   }
-  removeUnusedPlaces();
+  if (old) removeIfUnused(old.place_id);
   return before.filter((name) => !visit?.photos.includes(name));
 }
 
@@ -421,7 +435,7 @@ function applyWant({ id, changedAt, body }: Change): string[] | undefined {
   const old = readWantRows().find(({ key }) => key === id);
   if (old) db.runSync("DELETE FROM wants WHERE place_id = ?", [old.place_id]);
   if (want) {
-    const known = placeFinder().find(want.place);
+    const known = knownPlaces().find(want.place);
     const twin = readWantRows().find(({ place_id }) => place_id === known);
     const isVisited =
       known !== undefined &&
@@ -435,13 +449,13 @@ function applyWant({ id, changedAt, body }: Change): string[] | undefined {
       if (twin) {
         takeOffWants(twin.place_id);
         // So that the place is added again with the spelling that the key was made from.
-        removeUnusedPlaces();
+        removeIfUnused(twin.place_id);
       }
       db.runSync(
         `INSERT INTO wants (place_id, note, link, lists, created_at, changed_at, unknown)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [
-          placeFinder().findOrAdd(want.place, changedAt),
+          knownPlaces().findOrAdd(want.place, changedAt),
           want.note ?? null,
           want.link ?? null,
           fromLists(want.lists),
@@ -452,10 +466,20 @@ function applyWant({ id, changedAt, body }: Change): string[] | undefined {
       );
     }
   }
-  removeUnusedPlaces();
+  if (old) removeIfUnused(old.place_id);
   return [];
 }
 
+function removeIfUnused(placeId: string) {
+  const { changes } = db.runSync(
+    `DELETE FROM places WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM visits WHERE place_id = ?1)
+       AND NOT EXISTS (SELECT 1 FROM wants WHERE place_id = ?1)`,
+    [placeId],
+  );
+  if (changes > 0) places = undefined;
+}
+
+/** Any that nothing uses, whatever left them. It looks at every place, so once for each page. */
 const removeUnusedPlaces = () =>
   db.runSync(
     "DELETE FROM places WHERE id NOT IN (SELECT place_id FROM visits UNION SELECT place_id FROM wants)",
