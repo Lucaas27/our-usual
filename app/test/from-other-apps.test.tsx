@@ -66,6 +66,17 @@ describe("what was shared", () => {
       },
     ],
     [
+      "a place in Apple Maps, before its short link",
+      [
+        url("https://maps.apple.com/place?name=Fish%20%26%20Chips%20%2B&coordinate=53.4,-2.2"),
+        url("https://maps.apple/p/madeup"),
+      ],
+      {
+        text: "Fish & Chips +",
+        link: "https://maps.apple.com/place?name=Fish%20%26%20Chips%20%2B&coordinate=53.4,-2.2",
+      },
+    ],
+    [
       "a pin without a name",
       [url("https://maps.apple.com/?q=53.4,-2.2")],
       { link: "https://maps.apple.com/?q=53.4,-2.2" },

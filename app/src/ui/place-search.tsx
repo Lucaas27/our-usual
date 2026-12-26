@@ -125,7 +125,7 @@ export function PlaceSearch({
     {
       you: "near you",
       chosen: "in the area you chose",
-      shared: "near the place you shared",
+      shared: "near there",
       Manchester: "near central Manchester",
     }[area.around];
 

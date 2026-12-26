@@ -134,7 +134,7 @@ it("puts the name in the search, around the pin, and keeps the pin for a place a
     "value",
     "Test Bakery",
   );
-  expect(screen.getByText("Places near the place you shared")).toBeOnTheScreen();
+  expect(screen.getByText("Places near there")).toBeOnTheScreen();
   expect(await screen.findAllByText("Test Bakery")).toHaveLength(2);
   await press("Add “Test Bakery” by hand");
   await press("Bakery");
