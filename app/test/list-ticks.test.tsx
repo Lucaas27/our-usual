@@ -114,7 +114,9 @@ describe("a visit", () => {
     // Someone who was only asked isn't in it yet.
     expect(box(/^Us, With Sam$/)).not.toBeChecked();
     expect(box(/^Flat whites, Only you$/)).not.toBeChecked();
-    expect(screen.getByText(/Never the price or who was there/)).toBeOnTheScreen();
+    expect(
+      screen.getByText(/Never the price, who was there or how you rated a dish/),
+    ).toBeOnTheScreen();
     await press("Save visit");
     expect(savedVisits().map(({ lists: ids }) => ids)).toEqual([[], []]);
   });

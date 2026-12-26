@@ -2,7 +2,7 @@
 
 - **Step:** live
 - **Latest on TestFlight:** v1.27.0, since 26 December 2026. The owner has tested v1.23.0 on an iPhone. What is still to try from later versions is in [Before launch](launch.md#2-tried-on-a-real-iphone).
-- **Change in progress:** a rating for each dish, Loved it, OK or Not again, in place of "Would I go back?". It is on the branch `dish-ratings`.
+- **Change in progress:** a rating for each dish, Loved it, OK or Not again, in place of "Would I go back?" (pull request 134). It goes in the first TestFlight build after v1.27.0. Once that is on the owner's phone, a follow-up deletes the old answers, which the owner approved.
 - **Next:** what is left in [Before launch](launch.md). The trade mark search comes first there, because the final address and the store page wait for the name.
 - **Small changes to the diary:** sort by rating, highest or lowest first, which replaces the "would go back" filter. The owner asked for it on 26 December 2026. Suggested with it: sort by what is nearest, and filter the list by kind, as the map already can.
 - **Suggested, for the owner to confirm:** call Public "Discover" in the menu, and drop "good for" tags. The spec still lists the tags.
