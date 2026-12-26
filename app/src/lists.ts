@@ -380,15 +380,29 @@ export async function findDishes(overtureId: string) {
   return isRecord(answer) && Array.isArray(answer.dishes) ? answer.dishes.filter(isDish) : [];
 }
 
+const isMonth = (value: unknown): value is string =>
+  typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+
 /** Someone with the public lists where they show themselves. Undefined if there are none. */
 export async function readPublicPerson(personId: string) {
   try {
-    const { id, name, photo, lists } = (await ask(
+    const { id, name, photo, joinedIn, lists } = (await ask(
       "GET",
       `/public/people/${encodeURIComponent(personId)}`,
-    )) as { id: string; name: string | null; photo: string | null; lists: RawFound[] };
+    )) as {
+      id: string;
+      name: string | null;
+      photo: string | null;
+      joinedIn?: unknown;
+      lists: RawFound[];
+    };
     const person: Member = { id, name: name ?? "Someone", photo, joined: true };
-    return { person, lists: lists.map(withOwner) };
+    return {
+      person,
+      /** The month they joined, such as 2026-12. */
+      joinedIn: isMonth(joinedIn) ? joinedIn : undefined,
+      lists: lists.map(withOwner),
+    };
   } catch (error) {
     if (error instanceof AccountProblem && error.reason === "no_person") return undefined;
     throw error;

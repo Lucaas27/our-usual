@@ -12,7 +12,7 @@ import {
   readPublicPerson,
   useLists,
 } from "../../lists";
-import { countOf } from "../../places";
+import { countOf, toDate } from "../../places";
 import { block, leaveBehind } from "../../safety";
 import { onPicture, useTheme } from "../../theme";
 import { useConfirm } from "../../ui/confirm";
@@ -125,6 +125,9 @@ export default function PersonScreen() {
           </Text>
         ) : null}
         <View style={styles.page}>
+          {person && open?.joinedIn ? (
+            <Text colour={colours.muted}>{joinedName(open.joinedIn)}</Text>
+          ) : null}
           {together.length + found.length > 0 ? (
             <View style={{ gap: 18 }}>
               <Text accessibilityRole="header" weight={600} size={20}>
@@ -194,6 +197,10 @@ export default function PersonScreen() {
   );
 }
 
+/** "Joined December 2026", always with the year. */
+const joinedName = (month: string) =>
+  `Joined ${toDate(`${month}-01`).toLocaleDateString("en-GB", { month: "long", year: "numeric" })}`;
+
 /** One of their own photos, from a list this phone has opened or from a public one. */
 function photoOf(
   personId: string,
@@ -217,5 +224,5 @@ function photoOf(
 }
 
 const styles = StyleSheet.create({
-  page: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 24 },
+  page: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 24, gap: 18 },
 });

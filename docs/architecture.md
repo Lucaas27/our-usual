@@ -103,9 +103,13 @@ The server keeps lists and who is in them. The app shows them to people with an 
 
 `mayOpen` in `server/src/lists.ts` is the one rule for who can open a list. Beside it, `isPaused` leaves out what the others put in a list while it is "Only me". `inList` in `server/src/list-entries.ts` uses both.
 
+What people outside a list said there shows only while it is public. `isGuestGone` in `server/src/lists.ts` hides their comments and reactions from its people the rest of the time, and leaves them out of what is new. Nothing is deleted, so making the list public again brings them back.
+
 Everyone else finds public lists by town, in `app/src/app/public/`. The towns come with the app, in `app/src/towns.json`. The server's part is `server/src/public-lists.ts`, where `isShown` is the one rule for what they see: the owner's visits, those of anyone who agreed, and what was said about them while the list was public. They can comment and react too, through the same addresses as the people in the list (`server/src/list-talk.ts`). The phone never keeps these lists, so one that is made private is gone at once.
 
-Blocking, reporting and the softer words are in `server/src/safety.ts`, `server/src/reports.ts` and `server/src/mild-words.ts`. What we do about a report is a command in `server/safety/`: see [Reports](safety.md). The app asks for them in `app/src/safety.ts`, and takes someone who was blocked out of the lists it keeps. `areApart` also covers anyone we suspended. `signedIn` in `server/src/signed-in.ts` turns down everything they could change, except their own diary and leaving. Anything new that shows one person something of another's must use `areApart`, and `mild` too if everyone can read it. A photo that people outside a list can see must use `isWaiting`, which holds back those of new accounts and those that two people reported.
+A search around a town puts first the lists with the most places that more than one person has been to, plus the people outside the list who reacted, each counted once. The number of places only settles a tie, so invented visits don't lift a list. Both counts use only what whoever searches can see in public lists there (`worth` in `server/src/public-lists.ts`).
+
+Blocking, reporting and the softer words are in `server/src/safety.ts`, `server/src/reports.ts` and `server/src/mild-words.ts`. What we do about a report is a command in `server/safety/`: see [Reports](safety.md). The app asks for them in `app/src/safety.ts`, and takes someone who was blocked out of the lists it keeps. `areApart` also covers anyone we suspended. `signedIn` in `server/src/signed-in.ts` turns down everything they could change, except their own diary and leaving. Someone can still report what they can no longer see, because whoever posted it may have removed or blocked them. The answer never says whether it is there. Anything new that shows one person something of another's must use `areApart`, and `mild` too if everyone can read it. A photo that people outside a list can see must use `isWaiting`, which holds back those of new accounts and those that two people reported.
 
 ## The Terms and Conditions
 
@@ -122,7 +126,7 @@ Only that exact answer erases a diary, and only one that was in that account. An
 
 ## Notifications
 
-Settings has a switch for each kind (`app/src/notices.ts`), and the iPhone asks for permission at the first one. The phone sends Apple's address for it, and which kinds it wants, to `/me/device` (`server/src/notices.ts`), again at each start because Apple can change the address. The address belongs to the phone's sign-in, so signing out removes it. After an invitation, comment or reaction is saved, the server hands Apple a short notice for each phone that wants it. It names the person and the list, never what was said.
+Settings has a switch for each kind (`app/src/notices.ts`), and the iPhone asks for permission at the first one. The phone sends Apple's address for it, and which kinds it wants, to `/me/device` (`server/src/notices.ts`), again at each start because Apple can change the address. The address belongs to the phone's sign-in, so signing out removes it. After an invitation, comment or reaction is saved, the server hands Apple a short notice for each phone that wants it. It names the person and the list, never what was said. An invitation softens strong words in both, as public lists do. To keep to the limits for a day, `notice_counts` holds how many each person's doings sent another today, in UTC. Earlier days are deleted with the next notice, or by the check that runs three times a day.
 
 - Someone hears about a comment on their own visit, or on one they commented on before. The rules in "Lists" decide whether they may see it, and only then are they told.
 - Sending happens after the answer to the phone, and a problem there never undoes what was saved. Nothing is tried again.
@@ -225,6 +229,7 @@ They are far above what anyone does by hand, and stop one person or script from 
 |---|---|
 | Visits and places to try in an account | 10,000, with 20 MB of text in all |
 | Photos in an account | 5,000, of 3 MB each |
+| Changes of someone's own photo | About 60 a minute, of 1 MB each |
 | Visits and places to try of one person in a list | 500 |
 | Saving to the account | About 60 batches of changes and 300 photos a minute, and 25,000 database rows a day |
 | Changes to lists, invitations, comments and reactions | About 60 a minute for each person |
@@ -233,9 +238,11 @@ They are far above what anyone does by hand, and stop one person or script from 
 | Unused links for a list | 20, for 14 days each |
 | Comments on a visit in a list | 200, of which the last 50 are for people in the list, and 20 from anyone else |
 | Reading public lists and the people in them | 120 a minute for each person, without the photos |
-| Lists of one person in a search around a town | 3, those with the most places |
+| Lists of one person in a search around a town | 3, those that come first |
 | Reports | 10 a day for each person. The same thing reported again by the same person counts as one. |
-| Notifications to one person about another | 5 a minute of each kind |
+| Notifications to one person about another | 5 a minute of each kind, and 20 a day in all |
+| Notifications to one person about everyone | 60 a day |
+| Notifications of an invitation to the same list | One a day |
 | Messages from Contact us | 3 a minute from one internet address, and 20 in all. What the first turns down doesn't count for the second. |
 | Codes for signing in | 10 a minute from one internet address |
 | Files of UK places | 300 a minute from one internet address. A move of the map asks for up to nine |

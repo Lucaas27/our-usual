@@ -40,6 +40,14 @@ export const mayOpen = `(lists.owner_id = ?1 OR (lists.audience <> 'me'
  */
 export const isPaused = (who: string) => `(lists.audience = 'me' AND ${who} <> lists.owner_id)`;
 
+/**
+ * Whether what `who` said in the list in `lists` waits until it is public again. They aren't in it, and
+ * can no longer open it to take their words back, so the people in it don't see them either.
+ */
+export const isGuestGone = (who: string) => `(lists.audience <> 'public' AND NOT EXISTS (
+	SELECT 1 FROM list_people AS inside WHERE inside.list_id = lists.id
+		AND inside.person_id = ${who} AND inside.joined_at IS NOT NULL))`;
+
 /** Whether the list in `lists` has room. Those who were asked count too. */
 const hasRoom = `(SELECT count(*) FROM list_people WHERE list_id = lists.id) < ${mostPeople}`;
 
@@ -60,13 +68,15 @@ const newIn = (
 	WHERE added.list_id = lists.id AND added.${who} <> ?1 AND NOT ${areApart("?1", `added.${who}`)} ${more}
 		AND NOT ${isPaused("added.person_id")} AND added.${at} > coalesce(me.seen_at, me.joined_at))`;
 
+const isTold = `AND NOT ${isGuestGone("added.author_id")}`;
+
 /**
  * How much others have added to the list in `lists` since person ?1 last looked. Each kind is counted
  * by itself, because the database would read all of them for everyone if they were joined first.
  */
 const news = `coalesce((SELECT ${newIn("list_entries", "person_id", "added_at", "AND added.taken_out = 0")}
-		+ ${newIn("list_comments", "author_id", "created_at")}
-		+ ${newIn("list_reactions", "author_id", "created_at")}
+		+ ${newIn("list_comments", "author_id", "created_at", isTold)}
+		+ ${newIn("list_reactions", "author_id", "created_at", isTold)}
 	FROM list_people AS me WHERE me.list_id = lists.id AND me.person_id = ?1), 0)`;
 
 /** How many links to the list in `lists` nobody has used. Only its owner, person ?1, hears of them. */

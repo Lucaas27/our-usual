@@ -327,7 +327,7 @@ it("never takes a sign-in away from another account", async () => {
 	expect((await signIn("apple", "taker")).profile.id).toBe(profile.id);
 });
 
-const jpeg = (last: number) => new Uint8Array([0xff, 0xd8, 0xff, last]);
+const jpeg = (last: number) => new Uint8Array([0xff, 0xd8, 0xff, last, 0xff, 0xd9]);
 it("keeps one photo of a person, and removes the old file", async () => {
 	const { key, profile } = await signIn("apple", "photo");
 	const files = async () => (await env.PHOTOS.list({ prefix: `people/${profile.id}/` })).objects;
@@ -342,6 +342,47 @@ it("keeps one photo of a person, and removes the old file", async () => {
 
 	expect(await (await call("DELETE", "/me/photo", key)).json()).toMatchObject({ photo: null });
 	expect(await files()).toHaveLength(0);
+});
+
+it("leaves no file behind when two photos arrive at the same moment", async () => {
+	const { key, profile } = await signIn("apple", "two-photos");
+	const put = env.PHOTOS.put.bind(env.PHOTOS);
+	const { promise: both, resolve: goOn } = Promise.withResolvers<void>();
+	let kept = 0;
+	// Neither goes on until both files are there.
+	vi.spyOn(env.PHOTOS, "put").mockImplementation(async (...file: Parameters<typeof put>) => {
+		const saved = await put(...file);
+		kept += 1;
+		if (kept === 2) {
+			goOn();
+		}
+		await both;
+		return saved;
+	});
+	const answers = await Promise.all([1, 2].map((n) => call("PUT", "/me/photo", key, jpeg(n))));
+	expect(answers.map(({ status }) => status)).toEqual([200, 200]);
+	const { objects } = await env.PHOTOS.list({ prefix: `people/${profile.id}/` });
+	expect(objects).toHaveLength(1);
+	expect((await call("GET", "/me/photo", key)).status).toBe(200);
+});
+
+it("slows down someone who changes their photo too often", async () => {
+	const { key } = await signIn("apple", "many-photos");
+	const limit = vi.spyOn(env.CHANGE_LIMIT, "limit").mockResolvedValue({ success: false });
+	expect((await call("PUT", "/me/photo", key, jpeg(1))).status).toBe(429);
+	limit.mockRestore();
+	expect((await call("PUT", "/me/photo", key, jpeg(1))).status).toBe(200);
+});
+
+it("takes a photo only when it is all there", async () => {
+	const { key } = await signIn("apple", "half-photo");
+	const status = async (...bytes: Array<number>) =>
+		(await call("PUT", "/me/photo", key, new Uint8Array(bytes))).status;
+	expect(await status(0xff, 0xd8, 0xff, 1, 2)).toBe(400);
+	expect(await status(0xff, 0xd8, 0xff)).toBe(400);
+	expect(await status(0xff, 0xd8, 0xff, 0xd9)).toBe(400);
+	expect(await status(1, 0xd8, 0xff, 1, 0xff, 0xd9)).toBe(400);
+	expect(await status(0xff, 0xd8, 0xff, 1, 0xff, 0xd9, 0, 0)).toBe(200);
 });
 
 it("refuses a photo that is too large or isn't a photo", async () => {

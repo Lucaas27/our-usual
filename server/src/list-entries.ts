@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { mostInList } from "./account-limits.ts";
 import { hashOf } from "./keys.ts";
-import { isPaused, mayOpen } from "./lists.ts";
+import { isGuestGone, isPaused, mayOpen } from "./lists.ts";
 import { mild } from "./mild-words.ts";
 import { areApart, isKeptAway, isReported, isWaiting, whyPhotosWait } from "./safety.ts";
 import { noStore, signedIn } from "./signed-in.ts";
@@ -80,18 +80,18 @@ listEntries.get("/lists/:list/entries", async (c) => {
 				iif(entry.person_id = ?1 AND lists.audience = 'public'
 					AND (lists.owner_id = ?1 OR author.shown = 1),
 					${whyPhotosWait("entry.person_id", "entry.entry_id")}, NULL) AS wait,
-				${saidAbout()} ${inList}
+				${saidAbout(`AND NOT ${isGuestGone("talk.author_id")}`)} ${inList}
 				AND (entry.person_id, entry.entry_id) > (?3, ?4)
 			ORDER BY entry.person_id, entry.entry_id LIMIT ${page}`,
 		).bind(...bound, afterPerson, afterId),
-		// Their photos can be seen only for as long as the list is public.
+		// They, and what they said, show only for as long as the list is public.
 		c.env.DB.prepare(
-			`SELECT people.id, people.name, iif(lists.audience = 'public' AND NOT ${isWaiting("people.id")},
-				people.photo, NULL) AS photo
+			`SELECT people.id, people.name, iif(${isWaiting("people.id")}, NULL, people.photo) AS photo
 			FROM lists JOIN people ON people.id IN (
 				SELECT author_id FROM ${allTalk} AS talk
-				WHERE talk.list_id = lists.id AND NOT ${isPaused("talk.person_id")})
-			WHERE lists.id = ?2 AND ${mayOpen} AND NOT ${areApart("?1", "people.id")}
+				WHERE talk.list_id = lists.id)
+			WHERE lists.id = ?2 AND lists.audience = 'public' AND ${mayOpen}
+				AND NOT ${areApart("?1", "people.id")}
 				AND NOT EXISTS (SELECT 1 FROM list_people
 				WHERE list_id = lists.id AND person_id = people.id AND joined_at IS NOT NULL)`,
 		).bind(...bound),
