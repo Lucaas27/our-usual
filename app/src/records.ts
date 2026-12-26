@@ -20,8 +20,6 @@ export type SavedVisit = {
   placeId: string;
   visitedOn: string;
   score: number;
-  /** No longer asked or shown. What was said before is only kept, and passed on as it was. */
-  wouldGoBack?: boolean;
   pricePence?: number;
   note?: string;
   /** Whether people in its lists may read the note. Missing means no. */
@@ -64,10 +62,12 @@ const knownInPlace: Record<keyof SavedPlace, true> = {
 };
 const knownInBoth = { place: true, note: true, lists: true, createdAt: true } as const;
 const knownInWant: Record<keyof WantBody, true> = { ...knownInBoth, link: true };
-const knownInVisit: Record<keyof VisitBody, true> = {
+const knownInVisit: Record<keyof VisitBody | "wouldGoBack", true> = {
   ...knownInBoth,
   visitedOn: true,
   score: true,
+  // No longer asked, and the answers are deleted. Known only so that one that still comes in is passed
+  // over, not kept as a newer version's.
   wouldGoBack: true,
   pricePence: true,
   noteShared: true,
@@ -148,7 +148,6 @@ export function readRecords() {
         place_id: string;
         visited_on: string;
         score: number;
-        would_go_back: number | null;
         price_pence: number | null;
         note: string | null;
         note_shared: number;
@@ -160,7 +159,6 @@ export function readRecords() {
         placeId: row.place_id,
         visitedOn: row.visited_on,
         score: row.score,
-        wouldGoBack: row.would_go_back === null ? undefined : row.would_go_back === 1,
         pricePence: row.price_pence ?? undefined,
         note: row.note ?? undefined,
         noteShared: row.note_shared === 1 || undefined,
@@ -262,15 +260,14 @@ export function insertRecord(
 ) {
   db.runSync(
     `INSERT INTO visits
-       (id, place_id, visited_on, score, would_go_back, price_pence, note, note_shared, lists,
-        created_at, changed_at, unknown)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, place_id, visited_on, score, price_pence, note, note_shared, lists, created_at,
+        changed_at, unknown)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       visit.id,
       placeId,
       visit.visitedOn,
       visit.score,
-      visit.wouldGoBack === undefined ? null : Number(visit.wouldGoBack),
       visit.pricePence ?? null,
       visit.note ?? null,
       Number(visit.noteShared ?? false),
@@ -348,7 +345,6 @@ export const isVisit = (value: unknown): value is SavedVisit =>
   isId(value.placeId) &&
   isDay(value.visitedOn) &&
   isBetween(value.score, 1, 10) &&
-  (value.wouldGoBack === undefined || typeof value.wouldGoBack === "boolean") &&
   (value.pricePence === undefined ||
     (Number.isInteger(value.pricePence) && isBetween(value.pricePence, 0, 1e9))) &&
   isMissingOr(value.note, isText) &&
