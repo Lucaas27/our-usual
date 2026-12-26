@@ -12,6 +12,8 @@ Read all of it before launch, and whenever a new company, a paid plan or a new k
 | When they accepted the Terms and Conditions, and which version | `/me/rules` in `server/src/accounts.ts`, and `rules_version` and `rules_accepted_at` in `people` |
 | Your phone's code for notifications goes when they are all off, or on signing out | `server/src/notices.ts`, and `devices`, which goes with the session |
 | The model of each signed-in device and the day it was last used, until it signs out or a year without use | `model` and `last_used_at` in `sessions`. `modelOf` in `server/src/signed-in.ts` takes the model and nothing else, never the name someone gave their phone |
+| How many notifications each person's activity sends someone, for a day | `notice_counts`, `mostFromOne`, `mostToOne` and `forgetCounts` in `server/src/notices.ts`. It keeps who, whom and a number, never what was said, and deletes earlier days |
+| Unused invitation links, as scrambled codes, for one person once and 14 days, up to 20 per list | `list_links` stores only `code_hash`; `linkLasts` and `mostLinks` in `server/src/lists.ts` set the limits |
 | That we stopped someone, and when | `suspensions`. Only a command in `server/safety/` writes there |
 | A report keeps the words, and what others could see of a visit or profile with its photos | `keepWhatItIsAbout` in `server/src/reports.ts`, through `forOthers`. A new field that others can see is then kept too |
 | One thing a computer decides: which photos wait. Three days, two people, until a person has looked | `whyPhotosWait`, `newFor` and `enoughReports` in `server/src/safety.ts`. Anything else that is decided about a person by itself needs a sentence first |
@@ -33,6 +35,7 @@ Read all of it before launch, and whenever a new company, a paid plan or a new k
 | Prices, who was there and unshared notes stay with the person | `forOthers` in `server/src/list-entries.ts` picks what others get, one field at a time. The link that a place to try was saved from isn't one of them |
 | Someone's visits show in another person's public list only if they agree | `shown` in `list_people`, and `shownVisits` in `server/src/public-lists.ts` |
 | Name and photo show with a comment or reaction on a public list | `speakers` in `server/src/public-lists.ts` |
+| People in a list see its places to try and who is interested in them, and nobody outside does | Lists hold a choice from each person's diary (`docs/adr/2026-12-24-a-list-is-a-choice-from-the-diary.md`). `server/src/public-lists.ts` shows no places to try |
 | The month someone joined shows on their profile in public lists | `/public/people/:person` in `server/src/public-lists.ts`, only for someone shown in a public list. It sends the month and never the day |
 | We look at entries only to act on a report, fix a problem or obey the law | Habit: `docs/safety.md`. Read only what the report is about |
 
@@ -42,6 +45,7 @@ Read all of it before launch, and whenever a new company, a paid plan or a new k
 |---|---|
 | We don't store where someone is, and keep no record of the area they looked at | `app/src/search-area.ts` and `app/src/squares.ts` ask for a square of about 3 km. `invocationLogs`, `traces` and `issues` are off in `server/cloudflare.config.ts`. `/places` stays on an address where Cloudflare keeps no record of requests, so don't move it to our own domain or behind another service |
 | Hidden details, such as where a photo was taken, are removed | `preparePhoto` in `app/src/photos.ts` draws every photo again. Tests on a computer can't prove it: on a simulated iPhone, save a photo that has a location and read the saved file. Do it before launch and after each update of the image library |
+| A place to try being near is worked out on the phone | `app/src/nearby.ts` compares saved places with the phone's position and sends nothing |
 | Photos of menus are never sent | `app/src/menu.ts` and `app/modules/menu-reader/` read them on the phone |
 
 ## Other companies
