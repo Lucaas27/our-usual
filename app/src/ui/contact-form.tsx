@@ -16,6 +16,7 @@ export function ContactForm({
   details,
   withDetails = false,
   onSent,
+  about = "",
 }: {
   onClose: () => void;
   /** What went wrong, from `describeError`. It goes only while its switch is on. */
@@ -23,10 +24,12 @@ export function ContactForm({
   /** Whether the switch starts on, for someone who has just said yes. */
   withDetails?: boolean;
   onSent?: () => void;
+  /** What the message starts with, for them to add to or change. */
+  about?: string;
 }) {
   const { colours } = useTheme();
   const { busy, problem, run } = useWork();
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(about);
   const [email, setEmail] = useState("");
   const [isSent, setIsSent] = useState(false);
   const [isAdding, setIsAdding] = useState(withDetails);
