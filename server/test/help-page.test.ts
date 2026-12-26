@@ -36,6 +36,7 @@ it.each([
 	'<a href="https://www.beateatingdisorders.org.uk/">',
 	"within 3 to 5 business days",
 	"“A child may be in danger”",
+	"“Ask us to look again”",
 	"mailto:tastediary@lucasgomes.dev",
 	'<a href="/terms">',
 	'<a href="/privacy">',

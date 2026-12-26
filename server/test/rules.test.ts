@@ -70,6 +70,7 @@ it.each([
 	"This includes supporting terrorism.",
 	"Anything that encourages or teaches suicide, self-harm or an eating disorder,",
 	"and report it to the National Crime Agency, as the law requires.",
+	"A computer checks shared photos and profile photos for nudity before other people see them. If yours is hidden, you can ask us to look again.",
 	"A new account’s photos wait three days before everyone can see them.",
 	"you may have the right to take us to court for breaking our agreement with you.",
 ])("says: %s", async (sentence) => {
