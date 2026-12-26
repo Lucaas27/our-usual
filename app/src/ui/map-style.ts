@@ -249,3 +249,15 @@ function style(colour: typeof dark): StyleSpecification {
 const styles = { dark: style(dark), light: style(light) };
 
 export const mapStyle = (isDark: boolean) => styles[isDark ? "dark" : "light"];
+
+const withoutWords = ({ layers, ...rest }: StyleSpecification): StyleSpecification => ({
+  ...rest,
+  layers: layers.filter(
+    (layer) =>
+      layer.type !== "symbol" &&
+      !("source-layer" in layer && layer["source-layer"] === "transportation"),
+  ),
+});
+const plain = { dark: withoutWords(styles.dark), light: withoutWords(styles.light) };
+/** Only land and water, for a map with names of its own. */
+export const plainMapStyle = (isDark: boolean) => plain[isDark ? "dark" : "light"];

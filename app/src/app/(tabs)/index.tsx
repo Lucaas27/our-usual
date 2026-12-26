@@ -27,6 +27,7 @@ import {
   visitLine,
   type Want,
 } from "../../places";
+import { type DiaryAsk, useDiaryAsk } from "../../diary-ask";
 import { type Nearby, useNearbyWants } from "../../nearby";
 import { onPicture, useTheme } from "../../theme";
 import { DiaryMap } from "../../ui/diary-map";
@@ -68,6 +69,15 @@ export default function DiaryScreen() {
   const isOverPicture = view === "list" && !isPast;
   const nearby = useNearbyWants();
 
+  const ask = useDiaryAsk();
+  const [shown, setShown] = useState<DiaryAsk>({ turn: 0 });
+  if (ask.turn !== shown.turn) {
+    setShown(ask);
+    setTab("been");
+    setView(ask.towns ? "map" : "month");
+    backToTop();
+  }
+
   // Offered once. After that it waits in the profile.
   useEffect(() => {
     if (readSetting("sign-in-offered") || readAccount()) return;
@@ -90,9 +100,9 @@ export default function DiaryScreen() {
           nearby={nearby}
         />
       ) : view === "month" ? (
-        <MonthView />
+        <MonthView key={shown.turn} start={shown.month} />
       ) : (
-        <DiaryMap />
+        <DiaryMap key={shown.turn} towns={shown.towns} />
       )}
       <View pointerEvents="box-none" style={[styles.top, { top: insets.top + 4 }]}>
         {/* Places to try have no day, so they have no month either. */}
@@ -103,6 +113,8 @@ export default function DiaryScreen() {
           onChange={(next) => {
             if (next === view) return;
             setView(next);
+            // From here on it opens as it always does.
+            setShown({ turn: shown.turn });
             backToTop();
           }}
         />

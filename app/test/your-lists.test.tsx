@@ -105,12 +105,31 @@ describe("your lists", () => {
     saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 8 });
     await open("/");
     await press("Rating");
-    await fireEvent.press(tab("My lists"));
+    await fireEvent.press(tab("Discover"));
     expect(screen).toHavePathname("/lists");
+    expect(tab("Discover")).toBeSelected();
     expect(tab("My lists")).toBeSelected();
     await fireEvent.press(tab("Diary"));
     expect(screen).toHavePathname("/");
     expect(button("Rating, highest first")).toBeSelected();
+  });
+
+  it("shares Discover with the public lists, which opens on the one you used last", async () => {
+    await open("/");
+    await fireEvent.press(tab("Discover"));
+    await fireEvent.press(tab("Public lists"));
+    expect(screen).toHavePathname("/public");
+    expect(tab("Discover")).toBeSelected();
+    // Already there.
+    await fireEvent.press(tab("Discover"));
+    expect(screen).toHavePathname("/public");
+    await fireEvent.press(tab("Diary"));
+    await fireEvent.press(tab("Discover"));
+    expect(screen).toHavePathname("/public");
+    await fireEvent.press(tab("My lists"));
+    await fireEvent.press(tab("Diary"));
+    await fireEvent.press(tab("Discover"));
+    expect(screen).toHavePathname("/lists");
   });
 
   it("has a search and a choice of whose once there are more than ten", async () => {
@@ -144,7 +163,7 @@ describe("your lists", () => {
     lists = [listOf("us", "Us", { people: [alex, member("sam", "Sam")], news: 2 })];
     await signedIn();
     await open("/");
-    expect(await screen.findByRole("tab", { name: "My lists, something new" })).toBeOnTheScreen();
+    expect(await screen.findByRole("tab", { name: "Discover, something new" })).toBeOnTheScreen();
   });
 
   it("logs a visit from any page under the menu, and comes back to it", async () => {

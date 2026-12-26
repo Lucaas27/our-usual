@@ -26,7 +26,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - **Search**, at the top right, finds visits and places to try by place, kind, dish, person or note. It ignores capitals and accents, and runs on the phone. Visits with a dish you loved that matches come first.
 - Later: sort by nearest, and filter by kind and "good for".
 - **Kinds:** coffee, restaurant, pub or bar, bakery or dessert, and takeaway or street food. The app fills this in when it can, and you can change it.
-- The menu at the bottom has Diary, My lists, Discover and Profile. An amber dot on My lists means something new there. In its middle, a **+** logs a visit from any of the four.
+- The menu at the bottom has Diary, Discover, Taste and Profile. **Discover** has two tabs, My lists and Public lists, and opens on the one you used last. An amber dot on it means something new in your lists. In the middle of the menu, a **+** logs a visit from any of the four.
 - **Near you now:** if location is already allowed and somewhere you want to try is within about 15 minutes' walk, one line at the top of the diary says so and opens it. You can hide it for the day. It never asks for location, and there is no notification.
 - A List / Month / Map switch sits at the top left of the diary. The map shows score pins, and a different pin for "want to try". Under it is the chosen place, with its last visit.
 - **Other places on the map:** the map opens where you are, if you allow location. Close up, it also shows the real places around, with their names. Tap one to log a visit there or save it to try. A row of buttons shows only one kind of place, yours and others alike, until you tap it again or leave the map.
@@ -65,7 +65,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 
 - Everything you log goes in **My diary**, which only you ever see. A list is a choice of visits and places to try from it, such as "Us" or "Best flat whites". One visit can be in several lists, or in none.
 - A visit is shared only when you put it in a list. The visit form offers your lists, and none is ticked for you. With more than five, it offers the three you used last, and a sheet to find any other by its name or by who is in it.
-- **My lists** puts the ones with something new first, then those you used last. With more than ten, it has a search, and buttons for yours and those shared with you.
+- **My lists**, under Discover, puts the ones with something new first, then those you used last. With more than ten, it has a search, and buttons for yours and those shared with you.
 
 **Who can see a list.** Its owner chooses, and can change it at any time:
 
@@ -80,7 +80,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - **Opening the link:** they see who invited them and to which list, sign in if they haven't, then join or say no. On an iPhone with the app, the link opens it straight away. Without the app, the link opens a web page that says how to get it.
 - **People you know:** anyone you share a list with now can be invited to another with one tap. The invitation waits in their lists until they accept it or say no.
 - The app never reads your contacts, and nobody can look you up.
-- **Public lists** are found by town and kind of place, on **Discover** in the menu. They also show on your profile. Lists with places that several people have been to, and lists that people outside them reacted to, come first. Anyone signed in can look, save a place to try, comment and react. Only the owner and the people they invite can add visits.
+- **Public lists** are found by town and kind of place, under **Discover** in the menu. They also show on your profile. Lists with places that several people have been to, and lists that people outside them reacted to, come first. Anyone signed in can look, save a place to try, comment and react. Only the owner and the people they invite can add visits.
 - **People outside a public list see the month of each visit,** such as "December 2026", and never the day. The people in the list see the day.
 - **Going public is each person's own choice.** The owner is asked first, and told how many shared notes anyone could then read. Everyone else in the list stays hidden, with their visits, name and photo, until they say yes. They can change their mind, and are asked again if the list is made public a second time. Someone invited to a list that is already public is told before they join that everyone will see what they add, so they aren't asked again.
 - Everyone sees the comments and reactions on a public list, with the name and photo of whoever left them. What was said while the list was private stays between the people in it. So do places to try.
@@ -104,7 +104,20 @@ You can change or delete only your own visits and comments. A list's owner can t
 
 **Someone's profile:** tap a person to see their name, photo and the lists you're allowed to see. You can open the profile of anyone you share a list with, or whose public list you're looking at. If they show themselves in a public list, it also says the month they joined.
 
-### 5. Account and settings
+### 5. Taste
+
+What your diary says about you. The phone works it out from your own visits, and only you see it.
+
+- It needs five visits. Before that, the page says how many are to go.
+- It opens on the latest year with at least five visits. With visits in more than one year, you can pick another, or all time.
+- **At the top:** the score you give on average, how many visits, and how many places were new to you.
+- **Dishes you love:** up to three you marked as loved, those you had most often first. A dish you have since rated lower isn't one of them. It is hidden while there are none.
+- **Your habits:** the place you go back to most, the kind of place you go out to most, and who is with you most often.
+- **A year in meals:** a picture for each month up to now, with the best photo from it and how many visits. The busiest month stands out, unless more than two share it. A month opens in the diary's calendar. Below it is how many visits were to each kind of place.
+- **Where you’ve been:** a circle for each town on a map that doesn't move, with how many places. Towns too close to tell apart share one. Below it are the towns with the best place in each, five at first. A town opens on the diary's map.
+- A town is the biggest one whose area a place is in, so Soho counts as London. A place abroad, or one with no position, isn't in a town, and the page says how many there are.
+
+### 6. Account and settings
 
 - **One page to sign in or sign up,** with Apple or Google. There are no passwords. The first time, it makes an account; after that, it opens the one you have.
 - **The Terms and Conditions** come first for a new account: one screen to accept them and say that you are 13 or over. Accounts from before them are asked once. Saying no keeps the diary and private lists as they are, and only stops things in public.

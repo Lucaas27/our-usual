@@ -14,9 +14,9 @@ import { Text } from "./text";
 /** The first seven characters of a day, "2026-12", name its month. */
 const monthOf = (day: string) => day.slice(0, 7);
 
-/** A calendar with your photos on the days you went out. */
-export function MonthView() {
-  const [month, setMonth] = useState(() => monthOf(today()));
+/** A calendar with your photos on the days you went out. It opens at `start`, like 2026-12, or now. */
+export function MonthView({ start }: { start?: string }) {
+  const [month, setMonth] = useState(() => start ?? monthOf(today()));
   const [tapped, setTapped] = useState<string>();
   const { colours } = useTheme();
   const insets = useSafeAreaInsets();
