@@ -224,7 +224,7 @@ export function SharedReview({
                 label={`More about ${name}’s ${visit ? `visit, ${day}` : "wish to go"}`}
                 choices={[
                   {
-                    text: visit ? "Report this visit" : "Report this",
+                    text: visit ? "Report this visit" : "Report this place to try",
                     onPress: () =>
                       setReporting({
                         title: visit ? `Report ${name}’s visit` : `Report what ${name} added`,

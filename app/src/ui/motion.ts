@@ -9,5 +9,8 @@ AccessibilityInfo.isReduceMotionEnabled()
   .then(note)
   .catch(() => undefined);
 
+/** Whether things may slide about, which they may not with Reduce Motion on. */
+export const mayMove = () => !isReduced;
+
 /** How long a map takes to move, in milliseconds. No time at all with Reduce Motion on. */
 export const moveTime = () => (isReduced ? 0 : 600);

@@ -22,6 +22,7 @@ import {
   useLists,
 } from "../../lists";
 import { countOf, listed, useEntries } from "../../places";
+import { leaveBehind } from "../../safety";
 import { useTheme } from "../../theme";
 import { AboveKeyboard } from "../../ui/above-keyboard";
 import { Button, RoundButton } from "../../ui/button";
@@ -32,6 +33,7 @@ import { useFreshLists } from "../../ui/fresh-lists";
 import { ListsNeedAccount } from "../../ui/lists-need-account";
 import { PersonLink } from "../../ui/person-link";
 import { TextButton } from "../../ui/place-search";
+import { ReportSheet } from "../../ui/report-sheet";
 import { Text } from "../../ui/text";
 import { useWork } from "../../ui/work";
 
@@ -451,6 +453,8 @@ function SomeoneElsesList({ list, me, onLeaving }: { list: SharedList; me: strin
   const router = useRouter();
   const confirm = useConfirm();
   const { busy, problem, run } = useWork();
+  const [isReporting, setIsReporting] = useState(false);
+  const owner = list.people.find((person) => person.id === list.ownerId);
   const askToLeave = () =>
     confirm(
       `Leave “${list.name}”?`,
@@ -500,7 +504,28 @@ function SomeoneElsesList({ list, me, onLeaving }: { list: SharedList; me: strin
         They see the visits you put in this list, but never your prices or who you were with. They
         see a visit’s note only if you share it.
       </Text>
-      <Danger label="Leave list" busy={busy} onPress={askToLeave} />
+      <View>
+        <TextButton label="Report this list’s name" onPress={() => setIsReporting(true)} />
+        <Danger label="Leave list" busy={busy} onPress={askToLeave} />
+      </View>
+      {isReporting ? (
+        <ReportSheet
+          title={`Report “${list.name}”`}
+          name={owner?.name ?? "Someone"}
+          what={{ personId: list.ownerId, listId: list.id }}
+          onClose={() => setIsReporting(false)}
+          onSent={(isBlocked) => {
+            setIsReporting(false);
+            if (!isBlocked) return;
+            // Blocking its owner took this person out of the list.
+            onLeaving(list);
+            run(async () => {
+              await leaveBehind(list.ownerId);
+              router.dismissTo("/lists");
+            });
+          }}
+        />
+      ) : null}
     </Page>
   );
 }

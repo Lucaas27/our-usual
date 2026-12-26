@@ -27,6 +27,7 @@ export function DaySheet({
   const year = month.getFullYear();
   const index = month.getMonth();
   const isThisMonth = year === now.getFullYear() && index === now.getMonth();
+  const move = (by: number) => setMonth(new Date(year, index + by, 1));
   const pick = (next: string) => {
     onDay(next);
     onClose();
@@ -54,19 +55,15 @@ export function DaySheet({
         <Text accessibilityLiveRegion="polite" weight={600} size={17} style={{ flex: 1 }}>
           {month.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}
         </Text>
-        <RoundButton
-          label="Previous month"
-          icon={ChevronLeft}
-          onPress={() => setMonth(new Date(year, index - 1, 1))}
-        />
+        <RoundButton label="Previous month" icon={ChevronLeft} onPress={() => move(-1)} />
         <RoundButton
           label="Next month"
           icon={ChevronRight}
           disabled={isThisMonth}
-          onPress={() => setMonth(new Date(year, index + 1, 1))}
+          onPress={() => move(1)}
         />
       </View>
-      <MonthGrid month={month}>
+      <MonthGrid month={month} isLast={isThisMonth} onMove={move} steadyRow={dayHeight}>
         {(value, date) => {
           const selected = value === day;
           const disabled = value > today();
@@ -99,9 +96,11 @@ export function DaySheet({
   );
 }
 
+const dayHeight = 46;
+
 const styles = StyleSheet.create({
   month: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 },
-  day: { width: seventh, height: 46, alignItems: "center", justifyContent: "center" },
+  day: { width: seventh, height: dayHeight, alignItems: "center", justifyContent: "center" },
   mark: {
     width: 42,
     height: 42,

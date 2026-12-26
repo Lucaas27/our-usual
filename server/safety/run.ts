@@ -14,6 +14,8 @@ const query = async (database: string, steps: Array<Step>) => {
 		execFileSync("npx", ["cf", "d1", "query", database, "--batch", JSON.stringify(steps)], {
 			cwd: import.meta.dirname,
 			encoding: "utf8",
+			// What is held of one report can be long.
+			maxBuffer: 256 * 1024 * 1024,
 			stdio: ["ignore", "pipe", "inherit"],
 		}),
 	);

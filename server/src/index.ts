@@ -3,6 +3,7 @@ import { appLinks } from "./app-links.ts";
 import { accounts, forgetDeleted } from "./accounts.ts";
 import { contact } from "./contact.ts";
 import { diary } from "./diary.ts";
+import { clearHeld, saveHeld } from "./held.ts";
 import { helpPage } from "./help-page.ts";
 import { joinPage } from "./join-page.ts";
 import { listEntries } from "./list-entries.ts";
@@ -87,6 +88,9 @@ app.onError((error, c) => {
 // `triggers` in cloudflare.config.ts says when.
 const scheduled: ExportedHandlerScheduledHandler<Cloudflare.Env> = async (_controller, env) => {
 	await remindUs(env);
+	// Before anything is cleared.
+	await saveHeld(env);
+	await clearHeld(env);
 	await clearHandled(env);
 	await env.DB.batch([forgetDeleted(env.DB), forgetCounts(env.DB)]);
 };

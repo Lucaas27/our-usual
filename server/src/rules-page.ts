@@ -62,7 +62,7 @@ ${look}
 <p>An honest low score is fine, and so is saying why.</p>
 
 <h2>What we do about it</h2>
-<p>You can report a visit, a comment or a person in the app, with the three dots beside them. We look at every report within 3 to 5 business days. We look first at reports that a child may be in danger. Our <a href="/help">help and safety</a> page shows you how to report, block and stop sharing.</p>
+<p>You can report a visit, a comment, a place to try, the name of a list or a person in the app. We look at every report within 3 to 5 business days. We look first at reports that a child may be in danger. Our <a href="/help">help and safety</a> page shows you how to report, block and stop sharing.</p>
 <ul>
 <li>We remove what breaks these terms. If it looks illegal, we remove it as soon as we know about it.</li>
 <li>We can suspend or ban the account it came from. How serious it is, and whether it happened before, decides which.</li>

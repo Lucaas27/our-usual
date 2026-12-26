@@ -22,7 +22,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - Your latest visit, best place or "Where next?" fills the top of the screen, and the two tabs sit either side of its score. It is in the list below as well, with its photo.
 - **Been** opens on **Latest**: every visit by date, newest first and grouped by month, each on its own card with its photo (or the drawing for its kind of place), what you had, who with and the note.
 - **Best** shows each place once, with your best photo, score, last visit and distance. Highest score first.
-- **Month** is a calendar with your photos on the days you went out. A day with several visits shows how many. Tap a day to see its visits. Places to try have no day, so that tab has no Month.
+- **Month** is a calendar with your photos on the days you went out. A day with several visits shows how many. Tap a day to see its visits. The arrows or a swipe change the month, back to any month and up to this one. Places to try have no day, so that tab has no Month.
 - **Search**, at the top right, finds visits and places to try by place, kind, dish, person or note. It ignores capitals and accents, and runs on the phone.
 - Sort by score, nearest or most recent. Filter by kind, "good for" and "would go back".
 - **Kinds:** coffee, restaurant, pub or bar, bakery or dessert, and takeaway or street food. The app fills this in when it can, and you can change it.
@@ -186,7 +186,7 @@ OpenStreetMap is used for the map only. Its place data would bring share-alike r
 Apple requires these of any app where people see each other's words. The owner asked for them on 24 December 2026.
 
 - **Blocking** works both ways. Neither sees the other's lists, visits, comments, reactions or profile. They leave each other's lists, with everything they added there. In someone else's list both stay, without seeing each other. Whoever is blocked isn't told. Unblocking puts nobody back into a list.
-- **Reporting** a comment, a visit or a person hides that comment or visit from whoever reported it, at once. `docs/safety.md` says how reports are looked at. The app promises that we look as soon as possible. Whoever reports can block the person in the same step.
+- **Reporting** works for a comment, a visit, a place to try, a list's name or a person. It hides that comment, visit or place from whoever reported it, at once. There are five reasons, with "A child may be in danger" first, and room to add something. `docs/safety.md` says how reports are looked at. The app promises that we look within 3 to 5 business days, says what can happen and names places that help. Whoever reports can block the person in the same step.
 - **We can suspend or ban someone.** Nobody else then sees what they shared, and they see nothing of others. Their diary still works and saves, and they can delete their account. The app tells them.
 - **Some photos wait** before people outside a public list see them: all of an account's in its first three days, and those that two different people reported, until we have looked. The people in the list see them all the same, and the app tells their author why.
 - **The worst swear words lose a letter** in public lists, as in "shi*", and slurs lose nearly all of theirs. Nothing is turned down. Lists for chosen people, and names of places and dishes, stay as written.
