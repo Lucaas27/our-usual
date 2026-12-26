@@ -184,3 +184,17 @@ it("shows banned sign-ins, and lets one back", async () => {
 	expect((await type("live let-back abc")).isDone).toBe(true);
 	expect((await type("live banned")).text).toBe("There are none.");
 });
+
+it("says when a reported thing was gone, and never deletes someone else's comment", async () => {
+	const { alex, kim, sam, us, visit, comment } = await shared();
+	const wrong = await report(alex, { ...comment, personId: kim.id });
+	expect((await type("live reports")).text).toContain("Gone:");
+	expect((await type(`live delete-comment ${wrong}`)).text).toContain("gone already");
+	expect(await inside(sam, us)).toMatchObject([{ comments: [{ id: comment.commentId }] }]);
+	await env.DB.prepare("DELETE FROM reports").run();
+	await report(alex, { ...visit, entryId: "nothing" });
+	expect((await type("live reports")).text).toContain("Gone:");
+	await env.DB.prepare("DELETE FROM reports").run();
+	await report(alex, visit);
+	expect((await type("live reports")).text).not.toContain("Gone:");
+});

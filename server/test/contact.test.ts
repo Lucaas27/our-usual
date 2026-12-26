@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import app from "../src/index.ts";
-import { join, mail, person, testEnv } from "./people.ts";
+import { mail, person, testEnv } from "./people.ts";
 
 beforeEach(() => {
 	mail.mockReset().mockResolvedValue({ messageId: "m" });
@@ -84,7 +84,6 @@ it("says when it wasn't sent, and logs nothing about whoever wrote", async () =>
 it("tells us about a report once, without what was said, and keeps it if that fails", async () => {
 	vi.spyOn(console, "error").mockImplementation(() => undefined);
 	const [alex, sam] = [await person("Alex"), await person("Sam")];
-	await join(alex, await sam.link(await sam.make()));
 	const report = { reason: "spam", personId: sam.id };
 	mail.mockRejectedValueOnce(new Error("no"));
 	expect(await alex.status("PUT", "/reports/mail-1", report)).toBe(204);

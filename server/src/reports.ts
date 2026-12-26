@@ -1,11 +1,8 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { forOthers, inList, photoKeyOf } from "./list-entries.ts";
-import { isGuestGone, knows } from "./lists.ts";
+import { forOthers, photoKeyOf } from "./list-entries.ts";
 import { mailProblem, mailUs } from "./mail.ts";
-import { isHeard, isShown, shownVisits } from "./public-lists.ts";
-import { areApart } from "./safety.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
@@ -31,51 +28,15 @@ const isKnown = `EXISTS (SELECT 1 FROM reports AS known WHERE known.reporter_id 
 	AND known.person_id = ?4 AND known.entry_id IS ?6 AND known.comment_id IS ?7
 	AND (known.handled_at IS NULL OR known.entry_id IS NOT NULL))`;
 
-/** The visit `entry` of `person` in list ?2, if person ?1 can see it, from inside the list or outside. */
-const visitIn = (inside: string, outside = inside) => `EXISTS (SELECT 1 ${inList} ${inside})
-	OR EXISTS (SELECT 1 ${shownVisits} AND lists.id = ?2 ${outside})`;
-
-/** Whether person ?1 can see comment ?5, by ?3, on the visit ?4 in list ?2. */
-const seesComment = `SELECT 1 FROM list_comments AS talk WHERE talk.id = ?5 AND talk.list_id = ?2
-	AND talk.author_id = ?3 AND talk.entry_id = ?4 AND NOT ${areApart("?1", "talk.author_id")}
-	AND (${visitIn(
-		`AND entry.person_id = talk.person_id AND entry.entry_id = talk.entry_id
-			AND NOT ${isGuestGone("talk.author_id")}`,
-		`AND entry.person_id = talk.person_id AND entry.entry_id = talk.entry_id AND ${isHeard}`,
-	)})`;
-
-/** Whether person ?1 can see the visit ?4 of ?3 in list ?2. */
-const seesVisit = `SELECT 1 WHERE ${visitIn("AND entry.person_id = ?3 AND entry.entry_id = ?4")}`;
-
-/**
- * Whether person ?1 can see who ?2 is: they share a list, or ?2 shows themselves in a public one, said
- * something there, or invited them.
- */
-const seesPerson = `SELECT 1 WHERE ${knows}
-	OR EXISTS (SELECT 1 FROM list_people AS who JOIN lists ON lists.id = who.list_id
-		WHERE who.person_id = ?2 AND ${isShown})
-	OR EXISTS (SELECT 1 FROM list_comments AS talk WHERE talk.author_id = ?2 AND ${isHeard}
-		AND EXISTS (SELECT 1 ${shownVisits} AND lists.id = talk.list_id
-			AND entry.person_id = talk.person_id AND entry.entry_id = talk.entry_id))
-	OR EXISTS (SELECT 1 FROM list_people AS asked JOIN lists ON lists.id = asked.list_id
-		WHERE asked.person_id = ?1 AND asked.joined_at IS NULL AND lists.owner_id = ?2
-			AND lists.audience <> 'me' AND NOT ${areApart("?1", "?2")})`;
-
-/** Knowing the IDs of something isn't enough to report it. Someone must still be able to see it. */
-async function maySee(db: D1Database, me: string, sent: Sent) {
-	const { personId, listId, entryId, commentId } = sent;
-	const found =
-		listId && entryId && commentId
-			? db.prepare(seesComment).bind(me, listId, personId, entryId, commentId)
-			: listId && entryId
-				? db.prepare(seesVisit).bind(me, listId, personId, entryId)
-				: db.prepare(seesPerson).bind(me, personId);
-	return (await found.first()) !== null;
-}
-
 /**
  * Reports a comment, a visit or a person. The words are copied from what the server has, so that
  * nobody can report something that wasn't said.
+ *
+ * It never asks whether the reporter can see the thing now. Someone could otherwise post abuse, then
+ * remove or block whoever it was aimed at, or take it away, and be safe from a report. Nothing here
+ * remembers who once saw what, so the server can't tell a stranger from someone who was removed. The
+ * IDs are long and random, so whoever has them almost surely saw it. A thing that is gone, or never
+ * was, gets the same answer as one that is there, and the report then says that nothing was found.
  */
 reports.put("/reports/:report", bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
 	const id = c.req.param("report");
@@ -98,28 +59,25 @@ reports.put("/reports/:report", bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
 	if ((today ?? 0) >= mostReportsADay) {
 		return c.json({ error: "too_many_reports" }, 429);
 	}
-	if (!(await maySee(c.env.DB, me, sent))) {
-		return c.json({ error: "nothing_there" }, 404);
-	}
-	const what = commentId
+	const words = commentId
 		? `SELECT words FROM list_comments WHERE id = ?7 AND author_id = ?4 AND list_id = ?5
 			AND entry_id = ?6`
 		: entryId
-			? `SELECT iif(diary.body ->> '$.noteShared', diary.body ->> '$.note', NULL) AS words
+			? `SELECT iif(diary.body ->> '$.noteShared', diary.body ->> '$.note', NULL)
 				FROM list_entries JOIN diary USING (person_id) WHERE diary.id = entry_id
-				AND person_id = ?4 AND list_id = ?5 AND entry_id = ?6 AND ?7 IS NULL`
-			: `SELECT name AS words FROM people WHERE id = ?4 AND ?5 IS NULL AND ?6 IS NULL
-				AND ?7 IS NULL`;
+				AND person_id = ?4 AND list_id = ?5 AND entry_id = ?6`
+			: "people.name";
 	const { meta } = await c.env.DB.prepare(
 		`INSERT INTO reports (id, reporter_id, reason, person_id, list_id, entry_id, comment_id, words)
-		SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, found.words FROM (${what}) AS found
-		WHERE ?4 <> ?2 AND NOT ${isKnown}
+		SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, (${words}) FROM people
+		WHERE people.id = ?4 AND ?4 <> ?2 AND NOT ${isKnown}
 		ON CONFLICT (id) DO NOTHING`,
 	)
 		.bind(...bound)
 		.run();
 	if (!meta.changes) {
-		// The same report may have arrived twice at the same moment.
+		// The same report may have arrived twice at the same moment. Otherwise it is about themselves, or
+		// about nobody who has an account.
 		return (await isSentAlready(c, bound))
 			? c.body(null, 204)
 			: c.json({ error: "nothing_there" }, 404);
@@ -154,12 +112,16 @@ const keptPhoto = (personId: string, reportId: string, name: string) =>
  * Copies what others could see of a reported visit, or the photo of a reported person. The photos are
  * copies, because their author could put another picture under the same name. A comment is only words,
  * and the report has those already.
+ *
+ * A visit that isn't in that list any more is its author's alone again, so nothing of it is copied.
  */
 async function keepWhatItIsAbout(env: Cloudflare.Env, id: string) {
 	const about = await env.DB.prepare(
 		`SELECT reports.person_id AS personId, reports.entry_id AS entryId, diary.body, people.photo
 		FROM reports JOIN people ON people.id = reports.person_id
-		LEFT JOIN diary ON diary.person_id = reports.person_id AND diary.id = reports.entry_id
+		LEFT JOIN list_entries AS entry ON entry.list_id = reports.list_id
+			AND entry.person_id = reports.person_id AND entry.entry_id = reports.entry_id
+		LEFT JOIN diary ON diary.person_id = entry.person_id AND diary.id = entry.entry_id
 		WHERE reports.id = ? AND comment_id IS NULL`,
 	)
 		.bind(id)
@@ -261,22 +223,17 @@ type SentReport = {
 	commentId?: unknown;
 };
 
-type Sent = {
-	reason: string;
-	personId: string;
-	listId?: string;
-	entryId?: string;
-	commentId?: string;
-};
-
-function reportFrom(sent: unknown): Sent | undefined {
+function reportFrom(sent: unknown) {
 	const { reason, personId, listId, entryId, commentId }: SentReport =
 		typeof sent === "object" && sent !== null ? { ...sent } : {};
 	if (
 		typeof reason !== "string" ||
 		!reasons.has(reason) ||
 		typeof personId !== "string" ||
-		!(isIdOrNone(listId) && isIdOrNone(entryId) && isIdOrNone(commentId))
+		!(isIdOrNone(listId) && isIdOrNone(entryId) && isIdOrNone(commentId)) ||
+		// A visit is always in a list, and a comment is always about a visit.
+		!listId !== !entryId ||
+		(commentId && !entryId)
 	) {
 		return undefined;
 	}

@@ -168,7 +168,7 @@ it("hides what someone reported from them only, and keeps what it said", async (
 	]);
 });
 
-it("turns down reports that make no sense, of nothing, of oneself or too many", async () => {
+it("turns down reports that make no sense, of nobody, of oneself or too many", async () => {
 	const { alex, sam, list } = await together();
 	const good = { reason: "other", personId: sam.id };
 	expect(await report(alex, { ...good, reason: "bored" })).toBe(400);
@@ -176,8 +176,9 @@ it("turns down reports that make no sense, of nothing, of oneself or too many", 
 	expect(await report(alex, { ...good, listId: 3 })).toBe(400);
 	expect(await report(alex, { ...good, personId: "nobody" })).toBe(404);
 	expect(await report(alex, { ...good, personId: alex.id })).toBe(404);
-	expect(await report(alex, { ...good, listId: list, entryId: "a" })).toBe(404);
-	expect(await report(alex, { ...good, listId: list, entryId: "s", commentId: "x" })).toBe(404);
+	expect(await report(alex, { ...good, listId: list })).toBe(400);
+	expect(await report(alex, { ...good, entryId: "s" })).toBe(400);
+	expect(await report(alex, { ...good, commentId: "x" })).toBe(400);
 	expect(await alex.status("PUT", `/blocks/${alex.id}`)).toBe(404);
 	expect(await alex.status("PUT", "/blocks/nobody")).toBe(404);
 	await env.DB.prepare(
