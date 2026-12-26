@@ -35,8 +35,15 @@ export const canProve = (c: Context) => c.req.header("Can-Prove") === "yes";
 export const modelOf = (c: Context) =>
 	/^[ -~]{1,60}$/.exec(c.req.header("Device-Model")?.trim() ?? "")?.[0] ?? null;
 
-/** Lets a request through only with the key of a signed-in phone, and says whose it is. */
+/**
+ * Lets a request through only with the key of a signed-in phone, and says whose it is. Every file with
+ * private routes asks for this itself, so that none depends on another. Only the first of them in a
+ * request looks the key up, because nothing else ever sets `keyHash`.
+ */
 export const signedIn: MiddlewareHandler<SignedIn> = async (c, next) => {
+	if (c.get("keyHash")) {
+		return next();
+	}
 	const key = /^Bearer ([\w-]{43})$/.exec(c.req.header("Authorization") ?? "")?.[1];
 	const keyHash = key && (await hashOf(key));
 	const session =
