@@ -31,7 +31,6 @@ export function MonthView() {
   const move = (by: number) =>
     setMonth(monthOf(today(new Date(first.getFullYear(), first.getMonth() + by, 1))));
   const thisMonth = monthOf(today());
-  const oldest = monthOf(entries.at(-1)?.visit.visitedOn ?? today());
   return (
     <>
       <StatusBarOverPicture isPast />
@@ -63,12 +62,7 @@ export function MonthView() {
               style={{ paddingHorizontal: 14 }}
             />
           )}
-          <RoundButton
-            label="Previous month"
-            icon={ChevronLeft}
-            disabled={month <= oldest}
-            onPress={() => move(-1)}
-          />
+          <RoundButton label="Previous month" icon={ChevronLeft} onPress={() => move(-1)} />
           <RoundButton
             label="Next month"
             icon={ChevronRight}
@@ -76,7 +70,7 @@ export function MonthView() {
             onPress={() => move(1)}
           />
         </View>
-        <MonthGrid month={first}>
+        <MonthGrid month={first} isLast={month >= thisMonth} onMove={move}>
           {(day, date) => (
             <Day
               day={day}

@@ -1,13 +1,21 @@
 import { File, Paths } from "expo-file-system";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
-import { Alert, AppState, Dimensions } from "react-native";
+import { AccessibilityInfo, Alert, AppState, Dimensions } from "react-native";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { db } from "../src/db";
 import { dayName, reloadPlaces, saveVisit, saveWant, today } from "../src/places";
 
 const open = (initialUrl: string) => renderRouter("./src/app", { initialUrl });
 const press = async (name: string) => fireEvent.press(await screen.findByRole("button", { name }));
+/** Slides a finger this far across the calendar. To the right goes back in time. */
+const swipeMonth = async (across: number) =>
+  act(() =>
+    fireGestureHandler(
+      getByGestureTestId("month-swipe"),
+      [0, across / 2, across].map((translationX) => ({ translationX })),
+    ),
+  );
 
 beforeEach(() => {
   db.execSync("DELETE FROM visits; DELETE FROM wants; DELETE FROM places;");
@@ -154,7 +162,15 @@ it("logs a visit for an earlier day, and never for one still to come", async () 
   await press("When, Today");
   expect(screen.getByRole("button", { name: dayName("2026-03-11") })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Next month" })).toBeDisabled();
+  // Every month is as tall as one of six weeks, so the buttons stay under the finger.
+  const spare = () => screen.queryByTestId("spare-weeks")?.props.style.height ?? 0;
+  expect(spare()).toBe(0);
   await press("Previous month");
+  expect(spare()).toBe(46);
+  await press("Next month");
+  // There is no month after this one to swipe to.
+  await swipeMonth(-200);
+  await swipeMonth(200);
   await press(dayName("2026-02-28"));
   await press(`When, ${dayName("2026-02-28", "short")}`);
   await press("Yesterday");
@@ -481,7 +497,7 @@ describe("the diary", () => {
     expect(screen.getAllByText("Coffee, 2 January 2020")).toHaveLength(2);
   });
 
-  it("shows a month, the visits of a day, and never goes past either end", async () => {
+  it("shows a month, the visits of a day, and never goes past this month", async () => {
     saveVisit({ place: cafe, score: 6 });
     const now = new Date();
     const back = new Date(now.getFullYear(), now.getMonth() - 1, 15);
@@ -498,12 +514,37 @@ describe("the diary", () => {
     expect(await screen.findByRole("button", { name: "Today, 1 visit" })).toBeSelected();
     expect(screen.getByRole("button", { name: "Next month" })).toBeDisabled();
     await press("Previous month");
-    expect(screen.getByRole("button", { name: "Previous month" })).toBeDisabled();
     expect(texts(/^Test/)).toEqual(["Test Bakery"]);
     await press(`${dayName(day)}, 2 visits`);
     expect(texts(/^Test/)).toEqual(["Test Pub", "Test Café"]);
     await press("Today");
     expect(await screen.findByRole("button", { name: "Today, 1 visit" })).toBeSelected();
+  });
+
+  it("changes month by button and by swipe, also with visits in this month only", async () => {
+    jest.useFakeTimers({
+      now: new Date(2027, 0, 10, 12),
+      doNotFake: ["setTimeout", "setInterval", "setImmediate"],
+    });
+    const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+    saveVisit({ place: cafe, score: 6 });
+    await open("/");
+    await press("Month");
+    expect(await screen.findByRole("header", { name: "January" })).toBeOnTheScreen();
+    await press("Previous month");
+    expect(screen.getByRole("header", { name: "December 2026" })).toBeOnTheScreen();
+    expect(screen.getByText("Nothing logged this month.")).toBeOnTheScreen();
+    expect(said).toHaveBeenLastCalledWith("December 2026");
+    await swipeMonth(200);
+    expect(screen.getByRole("header", { name: "November 2026" })).toBeOnTheScreen();
+    await swipeMonth(-200);
+    await swipeMonth(-200);
+    expect(screen.getByRole("header", { name: "January" })).toBeOnTheScreen();
+    // Too short a slide, and one past this month, both change nothing.
+    await swipeMonth(20);
+    await swipeMonth(-200);
+    expect(screen.getByRole("header", { name: "January" })).toBeOnTheScreen();
+    jest.useRealTimers();
   });
 
   it("has no month for places to try, because they have no day", async () => {
