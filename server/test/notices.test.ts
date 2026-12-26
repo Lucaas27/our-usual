@@ -1,6 +1,8 @@
+import { createExecutionContext, createScheduledController } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
-import { join, person } from "./people.ts";
+import app from "../src/index.ts";
+import { join, person, testEnv } from "./people.ts";
 import type { Person } from "./people.ts";
 
 type Sent = {
@@ -193,4 +195,76 @@ it("doesn't let one person make a phone buzz all day", async () => {
 		await sam.status("DELETE", `${visit}/reactions/yum`);
 	}
 	expect(sent).toHaveLength(5);
+});
+
+/** Lets everything through the limit for a minute, so that only those for a day are left. */
+const noMinuteLimit = () =>
+	vi.spyOn(testEnv.NOTICE_LIMIT, "limit").mockResolvedValue({ success: true });
+const yesterday = () => env.DB.prepare("UPDATE notice_counts SET day = day - 1").run();
+
+it("sends at most 20 a day from one person to another, of every kind together", async () => {
+	noMinuteLimit();
+	const [alex, sam, kim] = [await withPhone("Alex"), await person("Sam"), await person("Kim")];
+	const list = await alex.make();
+	await join(sam, await alex.link(list));
+	await join(kim, await alex.link(list));
+	const visit = await visitIn(list, alex);
+	for (let n = 0; n < 12; n += 1) {
+		expect(await say(sam, visit)).toBe(204);
+		expect(await sam.status("PUT", `${visit}/reactions/yum`)).toBe(204);
+		await sam.status("DELETE", `${visit}/reactions/yum`);
+	}
+	expect(sent).toHaveLength(20);
+	// Everyone else still gets through, and so does Sam the next day.
+	sent = [];
+	await say(kim, visit);
+	expect(heard()).toEqual([[alex.token, "Kim commented on your visit"]]);
+	await yesterday();
+	await say(sam, visit);
+	expect(sent).toHaveLength(2);
+	// Only today's counts are kept.
+	const counts = env.DB.prepare("SELECT count(*) AS n FROM notice_counts");
+	expect(await counts.first("n")).toBe(1);
+	await yesterday();
+	await app.scheduled(createScheduledController(), testEnv, createExecutionContext());
+	expect(await counts.first("n")).toBe(0);
+});
+
+it("sends at most 60 a day to one person, whoever they are from", async () => {
+	noMinuteLimit();
+	const [alex, sam] = [await withPhone("Alex"), await person("Sam")];
+	const list = await alex.make();
+	await join(sam, await alex.link(list));
+	const visit = await visitIn(list, alex);
+	const others = [await person("One"), await person("Two"), await person("Three")];
+	await env.DB.batch(
+		others.map(({ id }) =>
+			env.DB.prepare(
+				"INSERT INTO notice_counts (to_id, day, from_id, sent) VALUES (?, unixepoch() / 86400, ?, ?)",
+			).bind(alex.id, id, id === others[0]?.id ? 19 : 20),
+		),
+	);
+	await say(sam, visit);
+	await say(sam, visit);
+	expect(sent).toHaveLength(1);
+});
+
+it("tells someone of an invitation to the same list once a day, with softer names", async () => {
+	noMinuteLimit();
+	const [alex, sam] = [await person("Shit Alex"), await withPhone("Sam")];
+	await join(sam, await alex.link(await alex.make()));
+	const [list, other] = [await alex.make("Shit pubs"), await alex.make("Cafés")];
+	const ask = async (to: string) => {
+		expect(await alex.status("PUT", `/lists/${to}/people/${sam.id}`)).toBe(204);
+		expect(await alex.status("DELETE", `/lists/${to}/people/${sam.id}`)).toBe(204);
+	};
+	await ask(list);
+	await ask(list);
+	expect(heard()).toEqual([[sam.token, "Shi* Alex invited you to this list"]]);
+	expect(sent[0]?.notice.aps.alert.title).toBe("Shi* pubs");
+	await ask(other);
+	expect(sent).toHaveLength(2);
+	await yesterday();
+	await ask(list);
+	expect(sent).toHaveLength(3);
 });

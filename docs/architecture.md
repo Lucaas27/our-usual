@@ -126,7 +126,7 @@ Only that exact answer erases a diary, and only one that was in that account. An
 
 ## Notifications
 
-Settings has a switch for each kind (`app/src/notices.ts`), and the iPhone asks for permission at the first one. The phone sends Apple's address for it, and which kinds it wants, to `/me/device` (`server/src/notices.ts`), again at each start because Apple can change the address. The address belongs to the phone's sign-in, so signing out removes it. After an invitation, comment or reaction is saved, the server hands Apple a short notice for each phone that wants it. It names the person and the list, never what was said.
+Settings has a switch for each kind (`app/src/notices.ts`), and the iPhone asks for permission at the first one. The phone sends Apple's address for it, and which kinds it wants, to `/me/device` (`server/src/notices.ts`), again at each start because Apple can change the address. The address belongs to the phone's sign-in, so signing out removes it. After an invitation, comment or reaction is saved, the server hands Apple a short notice for each phone that wants it. It names the person and the list, never what was said. An invitation softens strong words in both, as public lists do. To keep to the limits for a day, `notice_counts` holds how many each person's doings sent another today, in UTC. Earlier days are deleted with the next notice, or by the check that runs three times a day.
 
 - Someone hears about a comment on their own visit, or on one they commented on before. The rules in "Lists" decide whether they may see it, and only then are they told.
 - Sending happens after the answer to the phone, and a problem there never undoes what was saved. Nothing is tried again.
@@ -239,7 +239,9 @@ They are far above what anyone does by hand, and stop one person or script from 
 | Reading public lists and the people in them | 120 a minute for each person, without the photos |
 | Lists of one person in a search around a town | 3, those that come first |
 | Reports | 10 a day for each person. The same thing reported again by the same person counts as one. |
-| Notifications to one person about another | 5 a minute of each kind |
+| Notifications to one person about another | 5 a minute of each kind, and 20 a day in all |
+| Notifications to one person about everyone | 60 a day |
+| Notifications of an invitation to the same list | One a day |
 | Messages from Contact us | 3 a minute from one internet address, and 20 in all. What the first turns down doesn't count for the second. |
 | Codes for signing in | 10 a minute from one internet address |
 | Files of UK places | 300 a minute from one internet address. A move of the map asks for up to nine |

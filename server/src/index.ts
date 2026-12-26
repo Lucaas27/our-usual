@@ -6,7 +6,7 @@ import { joinPage } from "./join-page.ts";
 import { listEntries } from "./list-entries.ts";
 import { listTalk } from "./list-talk.ts";
 import { lists } from "./lists.ts";
-import { notices } from "./notices.ts";
+import { forgetCounts, notices } from "./notices.ts";
 import { notTooManyPages } from "./not-too-often.ts";
 import { places } from "./places.ts";
 import { privacyPage } from "./privacy-page.ts";
@@ -73,7 +73,7 @@ app.onError((error, c) => {
 const scheduled: ExportedHandlerScheduledHandler<Cloudflare.Env> = async (_controller, env) => {
 	await remindUs(env);
 	await clearHandled(env);
-	await forgetDeleted(env.DB).run();
+	await env.DB.batch([forgetDeleted(env.DB), forgetCounts(env.DB)]);
 };
 
 export default Object.assign(app, { scheduled });
