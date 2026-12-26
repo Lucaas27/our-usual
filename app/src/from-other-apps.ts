@@ -3,11 +3,13 @@ import { useRouter } from "expo-router";
 import { useEffect } from "react";
 import { AppState, Linking } from "react-native";
 import { closePage } from "./link";
+import { readMapsLink } from "./maps-link";
 import { isWebLink } from "./web-link";
 
 // What someone shares to TasteDiary from another app. The iPhone's share sheet leaves it on the phone
 // and opens the app at `tastediary://expo-sharing`. Nothing here opens or fetches the shared page, so
-// never call Expo's `useIncomingShare` or `getResolvedSharedPayloadsAsync`, which do.
+// never call Expo's `useIncomingShare` or `getResolvedSharedPayloadsAsync`, which do. The one link the
+// app follows is a short one from Google Maps: see maps-link.ts.
 
 /** Something to look for, and the page it came from. Either can be missing. */
 type Shared = { text?: string; link?: string };
@@ -28,31 +30,33 @@ export function readShared(payloads: Pick<SharePayload, "shareType" | "value">[]
     .split("\n")
     .map((line) => line.replace(/[\s:([{“‘"'–—-]+$/, "").trim())
     .find(Boolean);
-  const name = (link && nameInMapLink(link)) ?? firstLine;
+  const title = link && firstLine ? nameInTitle(firstLine, link) : firstLine;
+  const name = (link && readMapsLink(link)?.name) ?? title;
   return { text: name && name.length <= longestName ? name : undefined, link };
 }
 
-/** Maps apps often write the place's name in the link itself. */
-function nameInMapLink(link: string) {
-  const { hostname, pathname, searchParams } = new URL(link);
-  const isApple = hostname === "maps.apple.com";
-  if (!isApple && !/^(?:www\.|maps\.)?google\.[a-z.]+$/.test(hostname)) return undefined;
-  const inPath = isApple ? undefined : /^\/maps\/place\/([^/@]+)/.exec(pathname)?.[1];
-  const name = inPath
-    ? readPath(inPath)
-    : isApple || pathname.startsWith("/maps")
-      ? (searchParams.get("name") ?? searchParams.get("q"))
-      : undefined;
-  // Some hold only a position.
-  return name && /\p{L}/u.test(name) ? name.trim() : undefined;
-}
+/** Big websites, whose own name at the end of a title is never the place's. */
+const bigSites =
+  /(?:^|\.)(?:tripadvisor|google|instagram|facebook|tiktok|youtube|yelp|opentable|timeout|theguardian|bbc|wikipedia|reddit|x|twitter|threads|pinterest|deliveroo|just-eat|ubereats|thefork|resy|designmynight|squaremeal)\.[a-z.]+$/;
 
-function readPath(part: string) {
-  try {
-    return decodeURIComponent(part.replaceAll("+", " "));
-  } catch {
-    return undefined;
-  }
+/**
+ * The part of a page's title most likely to be a place. "Indian Restaurant In Covent Garden | Dishoom"
+ * on dishoom.com is Dishoom, and "Dishoom - Google Search" is too.
+ */
+function nameInTitle(title: string, link: string) {
+  const parts = title
+    .split(/\s+[|•·–—-]\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const { hostname } = new URL(link);
+  const squashed = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  const own = bigSites.test(hostname)
+    ? undefined
+    : parts.find((part) => {
+        const name = squashed(part);
+        return name.length > 2 && squashed(hostname).includes(name);
+      });
+  return own ?? parts[0];
 }
 
 /** What was shared, once. It leaves the shared part of the phone as soon as it is read. */
@@ -90,7 +94,12 @@ export function useSharedFromOtherApps() {
         isOpening = false;
         router.push({
           pathname: "/want",
-          params: { ...(text && { text }), ...(link && { link }) },
+          // The router decodes these once more than it encodes them, which would change or lose a link
+          // with a space or a percent sign in it.
+          params: {
+            ...(text && { text: encodeURIComponent(text) }),
+            ...(link && { link: encodeURIComponent(link) }),
+          },
         });
       });
     };

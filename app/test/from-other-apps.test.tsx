@@ -66,9 +66,38 @@ describe("what was shared", () => {
       },
     ],
     [
+      "a place in Apple Maps, before its short link",
+      [
+        url("https://maps.apple.com/place?name=Fish%20%26%20Chips%20%2B&coordinate=53.4,-2.2"),
+        url("https://maps.apple/p/madeup"),
+      ],
+      {
+        text: "Fish & Chips +",
+        link: "https://maps.apple.com/place?name=Fish%20%26%20Chips%20%2B&coordinate=53.4,-2.2",
+      },
+    ],
+    [
       "a pin without a name",
       [url("https://maps.apple.com/?q=53.4,-2.2")],
       { link: "https://maps.apple.com/?q=53.4,-2.2" },
+    ],
+    [
+      "a restaurant's own page, with its title",
+      [url("https://www.testcafe.com/leeds"), text("Brunch in Leeds | Test Café - Home")],
+      { text: "Brunch in Leeds", link: "https://www.testcafe.com/leeds" },
+    ],
+    [
+      "a restaurant's own page, by its address",
+      [url("https://www.test-bakery.co.uk/"), text("Fresh bread in Leeds | Test Bakery")],
+      { text: "Test Bakery", link: "https://www.test-bakery.co.uk/" },
+    ],
+    [
+      "a page on a big website",
+      [
+        url("https://www.tripadvisor.co.uk/Restaurant-1"),
+        text("Test-Bakery, Leeds - Menu - Tripadvisor"),
+      ],
+      { text: "Test-Bakery, Leeds", link: "https://www.tripadvisor.co.uk/Restaurant-1" },
     ],
     ["something that could open another app", [url("tel:123"), url("javascript:alert(1)")], {}],
     ["a file", [{ shareType: "file" as const, value: "file:///menu.pdf" }], {}],
@@ -105,6 +134,19 @@ it("opens a place to try with what was shared, without signal, and keeps the pag
   await open(`/place/${placeId}`);
   await fireEvent.press(screen.getByRole("link", { name: "Where I saw this, instagram.com" }));
   expect(openBrowserAsync).toHaveBeenCalledWith(page, expect.anything());
+});
+
+it.each([
+  "https://example.com/a%20b?name=Fish%20%26%20Chips&at=50%25",
+  "https://example.com/a+b?c=%2B#d",
+])("keeps %s exactly as it was", async (link) => {
+  share(text("100% Test %20 + Bakery"), url(link));
+  await open();
+  expect(await search()).toHaveProp("value", "100% Test %20 + Bakery");
+  await press("Add “100% Test %20 + Bakery” by hand");
+  await press("Bakery");
+  await press("Save place");
+  expect(readRecords().wants).toMatchObject([{ link }]);
 });
 
 it("can leave the page out", async () => {

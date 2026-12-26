@@ -92,12 +92,15 @@ function options(
 export function PlaceSearch({
   label,
   text,
+  shared,
   onText,
   onPick,
   onHand,
 }: {
   label: string;
   text: string;
+  /** Where a maps app said the place is, to look there first. */
+  shared?: Position;
   onText: (text: string) => void;
   onPick: (place: PlaceInfo, saved?: Place | Want) => void;
   onHand: () => void;
@@ -106,7 +109,7 @@ export function PlaceSearch({
   const { colours } = useTheme();
   const router = useRouter();
   const saved = [...usePlaces(), ...useWants()];
-  const { area, location, locate, choose } = useSearchArea();
+  const { area, location, locate, choose } = useSearchArea(shared);
   const typed = text.trim();
   // Until you answer about location, there's no point downloading Manchester unless you search.
   const waiting = location === "ask" && area?.around === "Manchester" && !typed;
@@ -122,6 +125,7 @@ export function PlaceSearch({
     {
       you: "near you",
       chosen: "in the area you chose",
+      shared: "near there",
       Manchester: "near central Manchester",
     }[area.around];
 
@@ -161,7 +165,7 @@ export function PlaceSearch({
           <Text size={15} colour={colours.muted} style={{ flex: 1 }}>
             {waiting ? "Or choose where to look" : `Places ${near}`}
           </Text>
-          {location === "on" && area.around === "chosen" ? (
+          {location === "on" && (area.around === "chosen" || area.around === "shared") ? (
             <TextButton label="Near me" onPress={locate} />
           ) : null}
           {location === "off" && area.around === "chosen" ? (
@@ -255,7 +259,9 @@ export function PlaceSearch({
           title="Choose an area"
           hint="Move the map to where you want to look."
           action="Look for places here"
-          start={area?.around === "chosen" ? area.position : mapStart()}
+          start={
+            area?.around === "chosen" || area?.around === "shared" ? area.position : mapStart()
+          }
           zoom={12}
           onPick={(position) => {
             setChoosingArea(false);
@@ -308,7 +314,7 @@ function OptionRow({
   );
 }
 
-function Loading({ text }: { text: string }) {
+export function Loading({ text }: { text: string }) {
   const { colours } = useTheme();
   return (
     <View style={styles.loading}>

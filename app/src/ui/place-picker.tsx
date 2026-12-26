@@ -10,6 +10,7 @@ import {
   useWants,
   type Want,
 } from "../places";
+import type { MapPlace } from "../maps-link";
 import { mapStart } from "../search-area";
 import type { Position } from "../squares";
 import { useTheme } from "../theme";
@@ -70,12 +71,15 @@ export function PlacePicker({
   choice,
   onChoice,
   savedNote,
+  shared,
 }: {
   label: string;
   choice: PlaceChoice;
   onChoice: (choice: PlaceChoice) => void;
   /** Shown when the place is already on a list. */
   savedNote?: string;
+  /** What a maps app said about the place, for the search and for adding it by hand. */
+  shared?: MapPlace;
 }) {
   const { saved } = useChosenPlace(choice);
   const search = (text = "") => onChoice({ step: "search", text });
@@ -86,11 +90,19 @@ export function PlacePicker({
       <PlaceSearch
         label={label}
         text={text}
+        shared={shared?.position}
         onText={search}
         onPick={(place, known) =>
           onChoice(known ? { step: "saved", id: known.id } : { step: "found", place })
         }
-        onHand={() => onChoice({ step: "hand", name: text.trim() })}
+        onHand={() =>
+          onChoice({
+            step: "hand",
+            name: text.trim(),
+            // Only while it is still about that place.
+            position: text.trim() && text.trim() === shared?.name ? shared.position : undefined,
+          })
+        }
       />
     );
   }
