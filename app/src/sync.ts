@@ -28,6 +28,7 @@ import {
   accountHere,
   fetchPhotos,
   finishJob,
+  jobOf,
   type Kind,
   noteChange,
   photoJobs,
@@ -539,7 +540,6 @@ async function sendPhotoFiles(check: () => void) {
       if (!response.ok) await failed();
     }
     finishJob(photo.file);
-    refreshStatus();
   }
 }
 
@@ -548,7 +548,6 @@ async function fetchPhotoFiles(check: () => void) {
     // The phone that took it hasn't sent it yet. It is asked for again another time.
     if (await fetchPhoto(photo, check)) finishJob(photo.file);
     else noteNotThere(photo.file);
-    refreshStatus();
   }
 }
 
@@ -561,7 +560,7 @@ async function fetchPhoto(photo: { file: string; visit_id: string }, check: () =
   const bytes = new Uint8Array(await response.arrayBuffer());
   check();
   // It may have been deleted here while it was on its way.
-  if (photoJobs().some(({ file }) => file === photo.file)) await writePhoto(photo.file, bytes);
+  if (jobOf(photo.file)) await writePhoto(photo.file, bytes);
   return true;
 }
 

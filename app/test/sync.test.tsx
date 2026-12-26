@@ -269,6 +269,49 @@ it("looks through every place once for each page, not for each visit", async () 
   expect(times(write.mock.calls, /^DELETE FROM places WHERE id NOT IN/)).toBe(2);
 });
 
+it("reads the whole list of photos no more often when there are more of them", async () => {
+  const old = newPhone("sam");
+  const lists = async (phone: Phone) => {
+    const read = jest.spyOn(phone.db, "getAllSync");
+    await phone.sync();
+    const whole = read.mock.calls.filter(([sql]) =>
+      /FROM photo_jobs JOIN photos.*ORDER BY/s.test(sql),
+    );
+    read.mockRestore();
+    return whole.length;
+  };
+  const log = (count: number) => {
+    const photos = Array.from({ length: count }, (_, index) => old.take(`${count}-${index}`));
+    old.saveVisit({ place: cafe, score: 5, photos });
+  };
+  await old.sync();
+  log(1);
+  const toSendOne = await lists(old);
+  const one = newPhone("sam");
+  const toFetchOne = await lists(one);
+  log(6);
+  expect(await lists(old)).toBe(toSendOne);
+  expect(await lists(one)).toBe(toFetchOne);
+  expect(one.readStatus()).toMatchObject({ photosToFetch: new Set(), photosToSend: 0 });
+});
+
+it("counts the photos that still have to go as each one goes, whatever else happens", async () => {
+  const phone = newPhone("sam");
+  phone.saveVisit({ place: pub, score: 4, photos: [phone.take("gone"), phone.take("too")] });
+  phone.saveVisit({ place: cafe, score: 5, photos: [phone.take("one"), phone.take("two")] });
+  const seen: number[] = [];
+  server.meanwhilePhoto = () => {
+    // The first one's visit goes while it is on its way, and takes the one that waits with it.
+    const old = visits(phone).find(({ score }) => score === 4);
+    if (old) phone.deleteVisit(old.id);
+    seen.push(phone.readStatus().photosToSend);
+  };
+  await phone.sync();
+  // One on its way counts until it has arrived.
+  expect(seen).toEqual([2, 2, 1]);
+  expect(phone.readStatus().photosToSend).toBe(0);
+});
+
 it("finds a place again after its last visit went, or after a visit it couldn't take", async () => {
   const old = newPhone("sam");
   old.saveVisit({ place: pub, score: 5 });

@@ -105,9 +105,10 @@ export const useIsMissing = (photo: string) =>
   useSyncExternalStore(subscribe, () => status.photosMissing.has(photo));
 
 export function refreshStatus(state = status.state, noSignal = status.noSignal) {
-  const toFetch = photoJobs().filter(({ job }) => job === "fetch");
-  const { unsent, photosToSend } = waiting();
-  const names = (jobs: PhotoToMove[]) => new Set(jobs.map(({ file }) => file));
+  const jobs = photoJobs();
+  const toFetch = jobs.filter(({ job }) => job === "fetch");
+  const { unsent, photosToSend } = waiting(jobs);
+  const names = (some: PhotoToMove[]) => new Set(some.map(({ file }) => file));
   status = {
     state,
     noSignal,
@@ -123,10 +124,38 @@ export function refreshStatus(state = status.state, noSignal = status.noSignal) 
   for (const listener of listeners) listener();
 }
 
-const waiting = () => ({
+const waiting = (jobs = photoJobs()) => ({
   unsent: db.getAllSync<{ count: number }>("SELECT count(*) AS count FROM unsent")[0]!.count,
-  photosToSend: photoJobs().filter(({ job }) => job === "send").length,
+  photosToSend: jobs.filter(({ job }) => job === "send").length,
 });
+
+/**
+ * A photo has arrived, there or here. A long diary can have thousands waiting, so this takes the one
+ * out of the status instead of reading all of them again after each.
+ */
+export function finishJob(file: string) {
+  const job = jobOf(file);
+  db.runSync("DELETE FROM photo_jobs WHERE file = ?", [file]);
+  // Its visit went while it was on its way, and then it was no longer counted.
+  if (!job) return;
+  const { unsent } = status;
+  const photosToSend = status.photosToSend - Number(job === "send");
+  const others = (files: ReadonlySet<string>) => {
+    if (!files.has(file)) return files;
+    const left = new Set(files);
+    left.delete(file);
+    return left;
+  };
+  status = {
+    ...status,
+    photosToSend,
+    photosToFetch: others(status.photosToFetch),
+    photosMissing: others(status.photosMissing),
+    stuck: unsent + photosToSend > 0 ? status.stuck : undefined,
+    full: readFull(photosToSend),
+  };
+  for (const listener of listeners) listener();
+}
 
 /** Call it after each try, before the status. Remembers since when something has been waiting. */
 export function noteTry() {
@@ -258,8 +287,13 @@ export const noteNotThere = (file: string) =>
     [Date.now(), file],
   );
 
-export const finishJob = (file: string) =>
-  db.runSync("DELETE FROM photo_jobs WHERE file = ?", [file]);
+/** What is still to be done with a photo, if anything is and its visit is still here. */
+export const jobOf = (file: string) =>
+  db.getAllSync<{ job: PhotoJob }>(
+    `SELECT photo_jobs.job FROM photo_jobs JOIN photos ON photos.file = photo_jobs.file
+     WHERE photo_jobs.file = ?`,
+    [file],
+  )[0]?.job;
 
 type AccountHere = { personId: string; seen: number };
 
