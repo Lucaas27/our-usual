@@ -1,6 +1,6 @@
 import { createExecutionContext, createScheduledController } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { beforeEach, expect, it } from "vite-plus/test";
+import { beforeEach, expect, it, vi } from "vite-plus/test";
 import { run } from "../safety/commands.ts";
 import type { Step } from "../safety/commands.ts";
 import app from "../src/index.ts";
@@ -10,6 +10,7 @@ const aDay = 24 * 60 * 60;
 const aYear = 365 * aDay;
 
 beforeEach(async () => {
+	vi.restoreAllMocks();
 	mail.mockReset().mockResolvedValue({ messageId: "m" });
 	await env.DB.batch(
 		["reports", "held_reports"].map((table) => env.DB.prepare(`DELETE FROM ${table}`)),
@@ -57,7 +58,7 @@ async function held(id: string) {
 }
 
 /** Sam shares a visit with a photo, which Alex reports, and has done more before. */
-async function reported(reason = "child_in_danger") {
+async function reported(reason = "sexual_or_violent") {
 	const [alex, sam] = [await person("Alex"), await person("Sam")];
 	const [us, own] = [await sam.make("Us"), await sam.make("Mine", "me")];
 	expect(await join(alex, await sam.link(us))).toBe(200);
@@ -128,7 +129,7 @@ it("holds a report, the account and the two weeks before, and nothing private", 
 	const of = (what: string) => things.filter((one) => one.what === what).map(({ body }) => body);
 	expect(of("report")).toMatchObject([
 		{
-			reason: "child_in_danger",
+			reason: "sexual_or_violent",
 			details: "Please look",
 			words: "Note bad",
 			list: "Us",
@@ -303,7 +304,7 @@ it("holds a report of a comment, a person and a list's name", async () => {
 		{ personId: sam.id, listId: us },
 	]) {
 		const id = crypto.randomUUID();
-		const body = { ...about, reason: "child_in_danger" };
+		const body = { ...about, reason: "sexual_or_violent" };
 		expect(await alex.status("PUT", `/reports/${id}`, body)).toBe(204);
 		expect((await type(`live hold ${id}`)).isDone).toBe(true);
 		expect((await held(id))[0]?.what).toBe("report");
@@ -331,4 +332,179 @@ it("never shows any of it in the app", async () => {
 			expect(text).not.toMatch(/held|reported|child_in_danger/);
 		}
 	}
+});
+
+const urgent = () => reported("child_in_danger");
+const row = (id: string) =>
+	env.DB.prepare("SELECT until - unixepoch() AS lasts FROM held_reports WHERE id = ?")
+		.bind(id)
+		.first<{ lasts: number }>();
+const kinds = async (id: string) => (await held(id)).map(({ what }) => what);
+
+it("holds what an urgent report is about and the account by itself, and nothing else", async () => {
+	const { alex, sam, id } = await urgent();
+	expect(await kinds(id)).toEqual(["report", "account", "device"]);
+	expect(await under(`held/${id}/`)).toEqual(["profile.jpg", "reported-bad.jpg"]);
+	const things = await held(id);
+	expect(things[0]?.body).toMatchObject({
+		words: "Note bad",
+		details: "Please look",
+		seen: { visit: { place: { name: "Place bad" } } },
+	});
+	expect(JSON.stringify(things)).not.toMatch(/1850|Jo|before|Said|private|Alex/);
+	expect(JSON.stringify(things)).not.toContain(alex.id);
+	const email = JSON.stringify(mail.mock.calls);
+	expect(email).toContain("holds a copy for up to 7 days");
+	expect(email).not.toMatch(/Sam|Place|Note/);
+	const { text } = await type("live reports");
+	expect(text).toMatch(/Held: {3}by itself, only until \d{4}-/);
+	expect(text).toContain(`ban ${sam.id}, then hold ${id}`);
+	expect((await type("live holds")).text).toMatch(/Held: {3}by itself, from .* to /);
+	expect((await type(`live close ${id}`)).text).toContain("use hold first");
+	expect((await reported()).id).not.toBe(id);
+	expect(await count("held_reports")).toBe(1);
+});
+
+it("still has it all for hold, held and holds once the account is gone", async () => {
+	const { sam, id } = await urgent();
+	const before = await held(id);
+	expect(await sam.status("POST", "/me/delete", {})).toBe(204);
+	expect([await count("reports"), await under(`people/${sam.id}/`)]).toEqual([0, []]);
+	expect(await held(id)).toEqual(before);
+	const { text } = await type("live reports");
+	expect(text).toContain("The account is gone");
+	expect(text).toContain(`hold ${id}`);
+	expect((await type("live holds")).text).toContain(`About:  Sam, person ${sam.id}`);
+	expect((await type(`live held ${id}`)).text).toContain("Note bad");
+
+	const answer = await type(`live hold ${id}`);
+	expect(answer.isDone).toBe(true);
+	expect(answer.text).toContain("The account is gone, so this is all there is");
+	expect((await row(id))?.lasts).toBeGreaterThan(364 * aDay);
+	await letPass(8 * aDay);
+	await check();
+	expect(await held(id)).toEqual(before);
+	expect(await textOf(`held/${id}/reported-bad.jpg`)).toBe("photo bad");
+	expect((await type(`live hold ${id}`)).text).toBe("That report is held already.");
+	expect((await type("live reports")).text).toBe("Nothing is waiting.");
+	expect((await type(`live sent ${id} AB-1`)).isDone).toBe(true);
+});
+
+it("lets go by itself within 7 days, also when one check fails", async () => {
+	const { id } = await urgent();
+	// Three checks a day, at most 12 hours apart, and one of them may fail.
+	expect((await row(id))?.lasts).toBeLessThanOrEqual(7 * aDay - 24 * 60 * 60);
+	await letPass(5.9 * aDay);
+	await check();
+	expect(await under(`held/${id}/`)).toHaveLength(2);
+	await letPass(0.2 * aDay);
+	await check();
+	expect(await under(`held/${id}/`)).toEqual([]);
+	expect(
+		await Promise.all(["held_reports", "held_things", "held_files"].map((table) => count(table))),
+	).toEqual([0, 0, 0]);
+	expect((await type("live reports")).text).toContain("it isn’t held");
+	// The report is still there, so it can still be held by hand.
+	expect((await type(`live hold ${id}`)).isDone).toBe(true);
+	expect(await kinds(id)).toContain("comment");
+});
+
+it("adds the two weeks before when it is held by hand, and keeps the first copy", async () => {
+	const { sam, id } = await urgent();
+	const first = await held(id);
+	await env.PHOTOS.put(`people/${sam.id}/visits/bad/bad.jpg`, "another");
+	await env.DB.prepare("UPDATE people SET name = 'Someone' WHERE id = ?").bind(sam.id).run();
+	expect((await type(`live hold ${id}`)).isDone).toBe(true);
+	const all = await held(id);
+	expect(all.slice(0, 3)).toEqual(first);
+	expect(all.slice(3).map(({ what }) => what)).toEqual(["list", "shared", "shared", "comment"]);
+	await check();
+	expect(await textOf(`held/${id}/reported-bad.jpg`)).toBe("photo bad");
+	expect(await textOf(`held/${id}/shared-before-before.jpg`)).toBe("photo before");
+	expect((await type(`live close ${id}`)).text).not.toContain("use hold first");
+});
+
+it("is held in full by sent, and ended by release", async () => {
+	const [one, two] = [await urgent(), await urgent()];
+	const answer = await type(`live sent ${one.id} AB-1`);
+	expect(answer.text).toContain("It was only held by itself until");
+	expect(await kinds(one.id)).toContain("comment");
+	expect((await row(one.id))?.lasts).toBeGreaterThan(364 * aDay);
+	expect((await type("live holds")).text).toContain("as AB-1");
+	const before = await held(one.id);
+	await type(`live sent ${one.id} AB-2`);
+	expect(await held(one.id)).toEqual(before);
+
+	expect((await type(`live release ${two.id}`)).isDone).toBe(true);
+	await check();
+	expect(await under(`held/${two.id}/`)).toEqual([]);
+	expect(await under(`held/${one.id}/`)).toHaveLength(3);
+	expect(await count("held_reports")).toBe(1);
+});
+
+it("gives each report a copy of its own, and none for the same one again", async () => {
+	const { alex, sam, us, id, about } = await urgent();
+	const kim = await person("Kim");
+	expect(await join(kim, await sam.link(us))).toBe(200);
+	await letPass(5 * aDay);
+	const [again, other] = [crypto.randomUUID(), crypto.randomUUID()];
+	const body = { ...about, reason: "child_in_danger" };
+	expect(await alex.status("PUT", `/reports/${again}`, body)).toBe(204);
+	expect(await row(again)).toBeNull();
+	expect(await kim.status("PUT", `/reports/${other}`, body)).toBe(204);
+	await letPass(2 * aDay);
+	await check();
+	expect(await under(`held/${id}/`)).toEqual([]);
+	expect(await under(`held/${other}/`)).toEqual(["profile.jpg", "reported-bad.jpg"]);
+});
+
+const reportedFiles = "held_files WHERE name LIKE 'reported-%'";
+
+it("holds no more than 20 photos by itself, and the rest by hand", async () => {
+	const { alex, sam, us, about } = await reported();
+	const photos = Array.from({ length: 25 }, (_, index) => `${index}.jpg`);
+	await env.DB.prepare(
+		"UPDATE diary SET body = json_set(body, '$.photos', json(?)) WHERE person_id = ? AND id = 'before'",
+	)
+		.bind(JSON.stringify(photos), sam.id)
+		.run();
+	const id = crypto.randomUUID();
+	const body = { ...about, listId: us, entryId: "before", reason: "child_in_danger" };
+	expect(await alex.status("PUT", `/reports/${id}`, body)).toBe(204);
+	expect(await count(reportedFiles)).toBe(20);
+	await type(`live hold ${id}`);
+	expect(await count(reportedFiles)).toBe(25);
+});
+
+it("takes an urgent report all the same when it can't be held, and says so", async () => {
+	const problems = vi.spyOn(console, "error").mockImplementation(() => undefined);
+	const { alex, sam } = await reported();
+	mail.mockClear();
+	await env.DB.prepare(
+		"CREATE TRIGGER broken BEFORE INSERT ON held_reports BEGIN SELECT raise(ABORT, 'no'); END",
+	).run();
+	const about = { personId: sam.id, reason: "child_in_danger" };
+	const id = crypto.randomUUID();
+	try {
+		expect(await alex.status("PUT", `/reports/${id}`, about)).toBe(204);
+	} finally {
+		await env.DB.prepare("DROP TRIGGER broken").run();
+	}
+	expect(problems).toHaveBeenCalled();
+	expect(await count(`reports WHERE id = '${id}'`)).toBe(1);
+	expect(await under(`people/${sam.id}/reports/${id}/`)).toEqual(["face.jpg"]);
+	expect(JSON.stringify(mail.mock.calls)).toContain("It ISN'T held");
+	expect((await type("live reports")).text).toContain("it isn’t held");
+});
+
+it("still lets go of what is over when something else can't be copied", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => undefined);
+	const [over, waits] = [await urgent(), await reported()];
+	await type(`live hold ${waits.id}`);
+	await type(`live release ${over.id}`);
+	vi.spyOn(env.PHOTOS, "get").mockRejectedValue(new Error("no"));
+	await expect(check()).rejects.toThrow("Part of the check failed");
+	vi.restoreAllMocks();
+	expect(await under(`held/${over.id}/`)).toEqual([]);
+	expect(await count("held_reports")).toBe(1);
 });
