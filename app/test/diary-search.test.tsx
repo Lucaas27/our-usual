@@ -1,8 +1,8 @@
 import { fireEvent, screen } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import { db } from "../src/db";
-import { markMatches, noteAround } from "../src/diary-search";
-import { reloadPlaces, saveVisit, saveWant } from "../src/places";
+import { markMatches, noteAround, searchDiary } from "../src/diary-search";
+import { type Entry, reloadPlaces, saveVisit, saveWant } from "../src/places";
 
 beforeEach(() => {
   db.execSync("DELETE FROM visits; DELETE FROM wants; DELETE FROM places;");
@@ -79,4 +79,36 @@ it("shows the part of a long note that matched", () => {
   expect(noteAround("Short, but ramen", "ramen")).toBe("Short, but ramen");
   expect(noteAround("Ramen", "ramen")).toBe("Ramen");
   expect(noteAround("Nothing here", "ramen")).toBeUndefined();
+});
+
+it("reads what is in the diary once, however many letters are typed", () => {
+  let read = 0;
+  const visit = {
+    id: "one",
+    dishes: ["Pie"],
+    people: [],
+    get note() {
+      read += 1;
+      return "Better RAMEN next door";
+    },
+  };
+  const place = { name: "Test Pub", kind: "Pub or bar" };
+  const entries = [{ visit, place }] as unknown as Entry[];
+  for (const typed of ["r", "ra", "ram", "rame", "ramen"]) {
+    expect(searchDiary(typed, entries, []).entries).toHaveLength(1);
+  }
+  expect(searchDiary("noodles", entries, []).entries).toHaveLength(0);
+  expect(read).toBe(1);
+});
+
+it("finds the same whatever the accents, capitals and signs", () => {
+  const search = (note: string, typed: string) => {
+    const entry = { visit: { dishes: [], people: [], note }, place: { name: "A", kind: "Coffee" } };
+    return searchDiary(typed, [entry] as unknown as Entry[], []).entries.length > 0;
+  };
+  // Typed as one letter, or as a letter and its accent.
+  expect(search("CRE\u0300ME", "crème")).toBe(true);
+  expect(search("İzmir köfte", "izmir kofte")).toBe(true);
+  expect(search("Lovely 🍜, Priya’s idea", "🍜 priya's")).toBe(true);
+  expect(search("Lovely 🍜", "🍕")).toBe(false);
 });

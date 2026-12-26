@@ -9,11 +9,29 @@ const fold = (text: string) => letters(text.replaceAll("’", "'")).map(plain);
 
 const wordsIn = (text: string) => fold(text).join("").split(/\s+/).filter(Boolean);
 
-/** Whether every word is somewhere in these, in any order. */
-const hasAll = (words: string[], fields: (string | undefined)[]) => {
-  const text = fields.map((field) => fold(field ?? "").join("")).join("\n");
-  return words.every((word) => text.includes(word));
-};
+const isPlainText = /^[\0-\x7f]*$/;
+/** The same letters as `fold` gives. Most text has no accents, and the phone's own way is far quicker. */
+const foldAll = (text: string) =>
+  isPlainText.test(text) ? text.toLowerCase() : fold(text).join("");
+
+/**
+ * What can be found in each visit and place to try, ready to look through. Changing the diary makes
+ * new ones of them, so nothing here is ever out of date, and the old ones go by themselves.
+ */
+const ready = new WeakMap<object, string>();
+function textOf(one: object, fields: () => (string | undefined)[]) {
+  let text = ready.get(one);
+  if (text === undefined) {
+    text = fields()
+      .map((field) => foldAll(field ?? ""))
+      .join("\n");
+    ready.set(one, text);
+  }
+  return text;
+}
+
+/** Whether every word is somewhere in it, in any order. */
+const hasAll = (words: string[], text: string) => words.every((word) => text.includes(word));
 
 /** Visits and places to try that mention every word you typed. */
 export function searchDiary(text: string, entries: Entry[], wants: Want[]) {
@@ -21,17 +39,23 @@ export function searchDiary(text: string, entries: Entry[], wants: Want[]) {
   if (words.length === 0) return { entries: [], wants: [] };
   return {
     entries: entries.filter(({ place, visit }) =>
-      hasAll(words, [
-        place.name,
-        place.kind,
-        place.address,
-        ...visit.dishes,
-        ...visit.people,
-        visit.note,
-      ]),
+      hasAll(
+        words,
+        textOf(visit, () => [
+          place.name,
+          place.kind,
+          place.address,
+          ...visit.dishes,
+          ...visit.people,
+          visit.note,
+        ]),
+      ),
     ),
-    wants: wants.filter(({ name, kind, address, note }) =>
-      hasAll(words, [name, kind, address, note]),
+    wants: wants.filter((want) =>
+      hasAll(
+        words,
+        textOf(want, () => [want.name, want.kind, want.address, want.note]),
+      ),
     ),
   };
 }
