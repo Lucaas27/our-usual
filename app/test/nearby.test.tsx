@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import * as Location from "expo-location";
+import { router } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
 import { AppState } from "react-native";
 import { db } from "../src/db";
@@ -55,6 +56,17 @@ it("says how many places to try are a short walk away, and opens them, the neare
   await press(/^Near Bakery/);
   expect(await screen.findByText("On your want to try list")).toBeOnTheScreen();
   expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
+});
+
+it("closes its list when a screen opens under it, such as something shared from another app", async () => {
+  want("Near Bakery", 200);
+  want("Test Bakery", 900);
+  await open();
+  await press("2 places you want to try are a short walk away");
+  const list = () => screen.queryByText("A short walk away", { includeHiddenElements: true });
+  expect(list()).not.toBeNull();
+  await act(async () => router.push("/settings"));
+  await waitFor(() => expect(list()).toBeNull());
 });
 
 it("names the only one, and opens its page", async () => {
