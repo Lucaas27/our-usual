@@ -109,7 +109,7 @@ Everyone else finds public lists by town, in `app/src/app/public/`. The towns co
 
 A search around a town puts first the lists with the most places that more than one person has been to, plus the people outside the list who reacted, each counted once. The number of places only settles a tie, so invented visits don't lift a list. Both counts use only what whoever searches can see in public lists there (`worth` in `server/src/public-lists.ts`).
 
-Blocking, reporting and the softer words are in `server/src/safety.ts`, `server/src/reports.ts` and `server/src/mild-words.ts`. What we do about a report is a command in `server/safety/`: see [Reports](safety.md). The app asks for them in `app/src/safety.ts`, and takes someone who was blocked out of the lists it keeps. `areApart` also covers anyone we suspended. `signedIn` in `server/src/signed-in.ts` turns down everything they could change, except their own diary and leaving. Anything new that shows one person something of another's must use `areApart`, and `mild` too if everyone can read it. A photo that people outside a list can see must use `isWaiting`, which holds back those of new accounts and those that two people reported.
+Blocking, reporting and the softer words are in `server/src/safety.ts`, `server/src/reports.ts` and `server/src/mild-words.ts`. What we do about a report is a command in `server/safety/`: see [Reports](safety.md). The app asks for them in `app/src/safety.ts`, and takes someone who was blocked out of the lists it keeps. `areApart` also covers anyone we suspended. `signedIn` in `server/src/signed-in.ts` turns down everything they could change, except their own diary and leaving. Someone can report only what they can see at that moment (`maySee` in `server/src/reports.ts`). Anything new that shows one person something of another's must use `areApart`, and `mild` too if everyone can read it. A photo that people outside a list can see must use `isWaiting`, which holds back those of new accounts and those that two people reported.
 
 ## The Terms and Conditions
 
@@ -229,6 +229,7 @@ They are far above what anyone does by hand, and stop one person or script from 
 |---|---|
 | Visits and places to try in an account | 10,000, with 20 MB of text in all |
 | Photos in an account | 5,000, of 3 MB each |
+| Changes of someone's own photo | About 60 a minute, of 1 MB each |
 | Visits and places to try of one person in a list | 500 |
 | Saving to the account | About 60 batches of changes and 300 photos a minute, and 25,000 database rows a day |
 | Changes to lists, invitations, comments and reactions | About 60 a minute for each person |

@@ -24,6 +24,14 @@ const letPass = (hours: number) =>
 const check = () => app.scheduled(createScheduledController(), testEnv, createExecutionContext());
 const handleAll = () => env.DB.prepare("UPDATE reports SET handled_at = unixepoch()").run();
 
+/** Someone who shares a list with this person. */
+async function knowing(who: Person) {
+	const other = await person("Kim");
+	const code = await who.link(await who.make());
+	expect(await other.status("POST", `/invitations/${code}/join`)).toBe(200);
+	return other;
+}
+
 /** A visit of Sam's, with a comment of his, in a list he shares with Alex. */
 async function shared() {
 	const [alex, sam] = [await person("Alex"), await person("Sam")];
@@ -50,7 +58,7 @@ it("makes one report of the same thing, and sends one email", async () => {
 	expect(await count()).toBe(3);
 	expect(mail).toHaveBeenCalledTimes(3);
 	// Someone else's report of it is another one.
-	expect(await report(await person("Kim"), profile)).toBe(204);
+	expect(await report(await knowing(sam), profile)).toBe(204);
 	expect(await count()).toBe(4);
 });
 
@@ -176,7 +184,8 @@ it("keeps nothing of someone who deletes their account", async () => {
 });
 
 it("keeps the photo of a reported person", async () => {
-	const [alex, sam] = [await person("Alex"), await person("Sam")];
+	const sam = await person("Sam");
+	const alex = await knowing(sam);
 	await env.PHOTOS.put(`people/${sam.id}/old.jpg`, "face");
 	await env.DB.prepare("UPDATE people SET photo = ? WHERE id = ?")
 		.bind(`people/${sam.id}/old.jpg`, sam.id)
@@ -185,4 +194,52 @@ it("keeps the photo of a reported person", async () => {
 	expect(await sam.status("DELETE", "/me/photo")).toBe(200);
 	const id = await env.DB.prepare("SELECT id FROM reports").first<string>("id");
 	expect(await textOf(`people/${sam.id}/reports/${id}/face.jpg`)).toBe("face");
+});
+
+it("takes a report only of what someone can still see", async () => {
+	const { alex, sam, visit, comment } = await shared();
+	const profile = { reason: "spam", personId: sam.id };
+	const eve = await person("Eve");
+	const list = visit.listId;
+	const change = async (audience: string) =>
+		expect(await sam.status("PUT", `/lists/${list}`, { name: "Us", audience })).toBe(204);
+	const all = async (who: Person) =>
+		Promise.all([comment, visit, profile].map((what) => report(who, what)));
+	expect(await all(eve)).toEqual([404, 404, 404]);
+	expect(await count()).toBe(0);
+
+	// Alex has left, so knowing the IDs isn't enough.
+	expect(await alex.status("DELETE", `/lists/${list}/people/${alex.id}`)).toBe(204);
+	expect(await all(alex)).toEqual([404, 404, 404]);
+
+	// What was said before the list was public stays between those in it.
+	await change("public");
+	expect(await report(eve, comment)).toBe(404);
+	const said = crypto.randomUUID();
+	const path = `/lists/${list}/people/${sam.id}/entries/s/comments/${said}`;
+	expect(await sam.status("PUT", path, { words: "Hello" })).toBe(204);
+	expect(await report(eve, { ...comment, commentId: said })).toBe(204);
+	expect(await report(eve, profile)).toBe(204);
+	expect(await report(eve, visit)).toBe(204);
+	expect(await count()).toBe(3);
+	// Someone who only says something in it can be reported too.
+	const kim = await person("Kim");
+	const kims = crypto.randomUUID();
+	expect(await kim.status("PUT", path.replace(said, kims), { words: "Rude" })).toBe(204);
+	const byKim = { ...comment, personId: kim.id, commentId: kims };
+	expect(await report(alex, { reason: "unkind", personId: kim.id })).toBe(204);
+	expect(await report(alex, byKim)).toBe(204);
+	await change("people");
+	expect(await report(sam, byKim)).toBe(404);
+	expect(await report(sam, { reason: "unkind", personId: kim.id })).toBe(404);
+});
+
+it("takes a report of whoever sent an invitation", async () => {
+	const sam = await person("Sam");
+	const alex = await knowing(sam);
+	const [first] = (await alex.read()).lists;
+	const list = await sam.make("Again");
+	expect(await sam.status("PUT", `/lists/${list}/people/${alex.id}`)).toBe(204);
+	expect(await alex.status("DELETE", `/lists/${first?.id}/people/${alex.id}`)).toBe(204);
+	expect(await report(alex, { reason: "spam", personId: sam.id })).toBe(204);
 });

@@ -1,5 +1,6 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { hashOf } from "./keys.ts";
+import { logProblem } from "./log.ts";
 
 /** A phone that hasn't been used for this long has to sign in again. */
 export const sessionLasts = 365 * 24 * 60 * 60;
@@ -78,7 +79,7 @@ export const signedIn: MiddlewareHandler<SignedIn> = async (c, next) => {
 		)
 			.bind(Number(mustProve), model, keyHash)
 			.run()
-			.catch((error: unknown) => console.error(error));
+			.catch((error: unknown) => logProblem(c, error));
 	}
 	const isReading = c.req.method === "GET" || c.req.method === "HEAD";
 	if (session.isSuspended && !isReading && !staysOpen.test(c.req.path)) {
@@ -99,6 +100,19 @@ async function wasDeleted(db: D1Database, keyHash: string) {
 	return found !== null;
 }
 
+/**
+ * Whether a file starts and ends as a JPEG does, so that half a photo isn't kept as a whole one. Zeros
+ * after the end are harmless, and some programs add them. What is in between isn't checked: it is only
+ * ever served as a JPEG, so nothing would run it.
+ */
 export function isJpeg(file: Uint8Array) {
-	return file[0] === 0xff && file[1] === 0xd8 && file[2] === 0xff;
+	const end = file.findLastIndex((byte) => byte !== 0);
+	return (
+		end > 3 &&
+		file[0] === 0xff &&
+		file[1] === 0xd8 &&
+		file[2] === 0xff &&
+		file[end - 1] === 0xff &&
+		file[end] === 0xd9
+	);
 }

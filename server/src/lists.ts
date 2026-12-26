@@ -438,16 +438,13 @@ const ownList = (c: Context<SignedIn>, id: string) =>
 		.bind(id, c.get("personId"))
 		.first<{ audience: string }>();
 
-/** Whether both are in a list that the first can open, and neither blocked the other. Only being asked isn't enough. */
+/** Whether both ?1 and ?2 are in a list that the first can open, and neither blocked the other. Only being asked isn't enough. */
+export const knows = `EXISTS (SELECT 1 FROM lists JOIN list_people AS them ON them.list_id = lists.id
+	WHERE them.person_id = ?2 AND them.joined_at IS NOT NULL AND ${mayOpen}
+		AND NOT ${areApart("?1", "?2")})`;
+
 async function know(db: D1Database, personId: string, other: string) {
-	const shared = await db
-		.prepare(
-			`SELECT 1 FROM lists JOIN list_people AS them ON them.list_id = lists.id
-			WHERE them.person_id = ?2 AND them.joined_at IS NOT NULL AND ${mayOpen}
-				AND NOT ${areApart("?1", "?2")} LIMIT 1`,
-		)
-		.bind(personId, other)
-		.first();
+	const shared = await db.prepare(`SELECT 1 WHERE ${knows}`).bind(personId, other).first();
 	return shared !== null;
 }
 

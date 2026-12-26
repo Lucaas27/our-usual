@@ -87,6 +87,12 @@ export const notTooManyChanges: MiddlewareHandler<SignedIn> = async (c, next) =>
 	return success ? next() : c.json({ error: "too_many_tries" }, 429);
 };
 
+/** A photo of oneself. Apart from the diary's, so that a long diary on its way doesn't stop it. */
+export const notTooManyFaces: MiddlewareHandler<SignedIn> = async (c, next) => {
+	const { success } = await c.env.CHANGE_LIMIT.limit({ key: `face:${c.get("personId")}` });
+	return success ? next() : c.json({ error: "too_many_tries" }, 429);
+};
+
 export const notTooManyPhotos: MiddlewareHandler<SignedIn> = async (c, next) => {
 	const { success } = await c.env.PHOTO_LIMIT.limit({ key: c.get("personId") });
 	return success ? next() : c.json({ error: "too_many_tries" }, 429);

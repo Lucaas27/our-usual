@@ -1,6 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import app from "../src/index.ts";
+import { person, request } from "./people.ts";
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -43,6 +44,31 @@ it("hides the details when the database fails", async () => {
 	const response = await app.request("/health", {}, env);
 	expect(response.status).toBe(500);
 	expect(await response.text()).toBe('{"error":"server_error"}');
+	expect(log).toHaveBeenCalledOnce();
+});
+
+it("logs nothing about an address that holds something private", async () => {
+	const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+	const alex = await person("Alex");
+	const prepare = env.DB.prepare.bind(env.DB);
+	vi.spyOn(env.DB, "prepare").mockImplementation((sql) => {
+		if (!sql.includes("FROM sessions")) {
+			throw new Error("private detail");
+		}
+		return prepare(sql);
+	});
+	for (const [method, path] of [
+		["GET", "/invitations/secret-code"],
+		["POST", "/invitations/secret-code/join"],
+		["GET", "/public/lists?latitude=53.4&longitude=-2.2&km=5"],
+		["GET", "/public/dishes?place=x"],
+	] as const) {
+		const response = await request(method, path, alex.key);
+		expect([path, response.status]).toEqual([path, 500]);
+		expect(await response.json()).toEqual({ error: "server_error" });
+	}
+	expect(log).not.toHaveBeenCalled();
+	expect(await alex.status("GET", "/public/lists/x")).toBe(500);
 	expect(log).toHaveBeenCalledOnce();
 });
 
