@@ -19,6 +19,14 @@
       "config": {
         "usesNonExemptEncryption": false
       },
+      "privacyManifests": {
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": ["1C8F.1"]
+          }
+        ]
+      },
       "infoPlist": {
         "LSApplicationQueriesSchemes": ["comgooglemaps"]
       }
@@ -58,7 +66,8 @@
         }
       ],
       "expo-secure-store",
-      "expo-notifications"
+      "expo-notifications",
+      "./plugins/share-from-other-apps"
     ],
     "experiments": {
       "typedRoutes": true

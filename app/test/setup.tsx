@@ -62,6 +62,12 @@ jest.mock("expo-web-browser", () => ({
   dismissBrowser: jest.fn(async () => ({ type: "dismiss" })),
 }));
 
+// Until a test says otherwise, no other app has shared anything.
+jest.mock("expo-sharing", () => ({
+  getSharedPayloads: jest.fn(() => []),
+  clearSharedPayloads: jest.fn(),
+}));
+
 // Until a test says otherwise, the phone hasn't asked about notifications yet.
 jest.mock("expo-notifications", () => ({
   getPermissionsAsync: jest.fn(async () => ({ granted: false, canAskAgain: true })),

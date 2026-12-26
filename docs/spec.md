@@ -31,6 +31,8 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - **Other places on the map:** the map opens where you are, if you allow location. Close up, it also shows the real places around, with their names. Tap one to log a visit there or save it to try. A row of buttons shows only one kind of place, yours and others alike, until you tap it again or leave the map.
 - **Finding somewhere on the map:** type a town, an area, a postcode or a place's name, and the map goes there. A pin marks a full postcode. Towns and postcodes are found on the phone, without signal. The search in the list and calendar looks through your diary instead.
 
+- **Save from any app:** share a page, a link or a name to TasteDiary from another app, and "Add a place to try" opens with it. You pick the real place, or add it by hand. Its page then has "Where I saw this", which opens the link. The app never opens it by itself, and only you see it.
+
 ### 2. Log a visit
 
 - **Needed:** the place and a score from 1 to 10. After a whole number you can add one decimal, such as 9.2.

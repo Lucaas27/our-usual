@@ -35,6 +35,8 @@ Each is its own npm project, and so is `release/`, which works out the app's ver
 
 When the app starts it may have several things to say: this version is too old, the rules have to be accepted, the account was suspended, something went wrong last time, or a visit was left half-written. `app/src/ui/start-questions.ts` shows them in that order, one at a time, and never over a form someone is in, except for the first. Add anything new that opens by itself there.
 
+Something shared from another app opens before all of these, because the person is waiting for it. The rest wait until that screen closes.
+
 ## When something breaks
 
 - **A screen that can't be drawn** says so in its own place, with a way to try again. The menu and the other screens stay. The root layout sets this for every screen, in `app/src/app/_layout.tsx`.
@@ -62,6 +64,14 @@ The code is in `app/src/sign-in.ts` and `app/src/account.ts`, and in `server/src
 4. The visit, the place's details and the photos are saved together, or not at all.
 
 Closing a form with something in it asks first. A new visit is also kept as a draft while it is being written, in `app/src/draft.ts`, because iOS can end the app at any time. The next start offers it, and its photos stay until it is saved or thrown away. There is only ever one. Changes to a saved visit and new places to try aren't kept that way.
+
+## Saving a place from another app
+
+1. TasteDiary's part in the iPhone's share sheet leaves the text or link where only the app can read it, then opens the app. `expo-sharing` makes that part, and `app/plugins/share-from-other-apps.js` sets it up.
+2. `app/src/from-other-apps.ts` reads it once, on opening or coming back to the app, clears it, and opens `/want` with a name to search for and the link. Nothing fetches the shared page.
+3. The link is saved with the place to try as `link`, and syncs with it. It must pass `isWebLink` in `app/src/web-link.ts`.
+
+See [the decision](adr/2026-12-26-a-shared-page-is-kept-as-a-link.md).
 
 ## Saving to the account
 

@@ -30,7 +30,7 @@ Read all of it before launch, and whenever a new company, a paid plan or a new k
 
 | The page says | It rests on |
 |---|---|
-| Prices, who was there and unshared notes stay with the person | `forOthers` in `server/src/list-entries.ts` picks what others get, one field at a time |
+| Prices, who was there and unshared notes stay with the person | `forOthers` in `server/src/list-entries.ts` picks what others get, one field at a time. The link that a place to try was saved from isn't one of them |
 | Someone's visits show in another person's public list only if they agree | `shown` in `list_people`, and `shownVisits` in `server/src/public-lists.ts` |
 | Name and photo show with a comment or reaction on a public list | `speakers` in `server/src/public-lists.ts` |
 | We look at entries only to act on a report, fix a problem or obey the law | Habit: `docs/safety.md`. Read only what the report is about |

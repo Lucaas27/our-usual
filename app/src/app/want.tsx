@@ -15,16 +15,30 @@ import {
   PlacePicker,
   useChosenPlace,
 } from "../ui/place-picker";
+import { SharedLink } from "../ui/saw-this";
 import { Text } from "../ui/text";
 import { useAskBeforeClosing } from "../ui/unsaved";
+import { isWebLink } from "../web-link";
 
 export default function AddWantScreen() {
-  const { listId, overtureId } = useLocalSearchParams<{ listId?: string; overtureId?: string }>();
+  // The last two come from another app that shared something.
+  const {
+    listId,
+    overtureId,
+    text = "",
+    link: shared,
+  } = useLocalSearchParams<{
+    listId?: string;
+    overtureId?: string;
+    text?: string;
+    link?: string;
+  }>();
   const lists = useListTicks([], listId);
   const [choice, setChoice] = useState<PlaceChoice>(() =>
-    overtureId ? choiceFromMap(overtureId) : { step: "search", text: "" },
+    overtureId ? choiceFromMap(overtureId) : { step: "search", text },
   );
   const [note, setNote] = useState("");
+  const [link, setLink] = useState(isWebLink(shared) ? shared : undefined);
   const [failed, setFailed] = useState(false);
   const [done, setDone] = useState(false);
   const { colours } = useTheme();
@@ -52,7 +66,7 @@ export default function AddWantScreen() {
   const save = () => {
     if (missing || !place || done) return;
     try {
-      saveWant({ ...place, note, lists: lists.added });
+      saveWant({ ...place, note, link, lists: lists.added });
     } catch (error) {
       console.error(error);
       setFailed(true);
@@ -95,6 +109,7 @@ export default function AddWantScreen() {
           multiline
           maxLength={1000}
         />
+        {link ? <SharedLink link={link} onRemove={() => setLink(undefined)} /> : null}
         <ListTicks of="want" {...lists} />
       </ScrollView>
       <View style={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: insets.bottom + 8 }}>

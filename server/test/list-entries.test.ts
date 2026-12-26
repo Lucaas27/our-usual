@@ -83,7 +83,13 @@ it("never shares a private note, a price, who was there, or anything it doesn't 
 		id: "name:café/bar",
 		kind: "want",
 		changedAt: 1,
-		body: { place, note: "Tell nobody", createdAt: "2026-12-01", lists: [list] },
+		body: {
+			place,
+			note: "Tell nobody",
+			link: "https://example.com/tell-nobody",
+			createdAt: "2026-12-01",
+			lists: [list],
+		},
 	};
 	await send(alex, visit("a", [list], 1, { mood: "Tell nobody" }), want);
 	for (const who of [alex, sam]) {
