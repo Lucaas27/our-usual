@@ -194,7 +194,44 @@ describe("someone else's public list", () => {
     // The note is Sam's, and stays theirs.
     expect(db.getAllSync("SELECT note, lists FROM wants")).toEqual([{ note: null, lists: "[]" }]);
     await fireEvent.press(screen.getByLabelText("Photos of Corner Cup"));
-    expect(screen.getByText("Sam, 1 December")).toBeOnTheScreen();
+    expect(screen.getByText("Sam, December 2026")).toBeOnTheScreen();
+  });
+
+  it("says the month of a visit and never a day, also when it was yesterday", async () => {
+    // The server gives the first of the month. The clock says the next day.
+    jest.useFakeTimers({
+      now: new Date(2026, 11, 2, 12),
+      doNotFake: ["setTimeout", "setInterval"],
+    });
+    try {
+      const mine = { ...entry("sam", "s2", "Corner Cup"), reactions: [] };
+      answers["GET /public/lists/flat"] = () =>
+        Response.json(publicOne({ entries: [...publicOne().entries, mine] }));
+      await open("/public/flat");
+      expect(await screen.findByText("Coffee, December 2026")).toBeOnTheScreen();
+      await press("Comment on Corner Cup");
+      expect(await screen.findAllByText(/^December 2026, Flat white/)).toHaveLength(2);
+      expect(screen.getByText("About Sam’s visit, December 2026")).toBeOnTheScreen();
+      expect(screen.queryByText(/yesterday|today|1 Dec/i)).toBeNull();
+      expect(screen.queryByLabelText(/yesterday|today|1 Dec/i)).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("keeps nothing of it on the phone, and forgets the days when this person leaves", async () => {
+    lists = [listOf("public", { id: "flat", ownerId: "sam" })];
+    answers["GET /lists/flat/entries"] = () =>
+      Response.json({ entries: [entry("sam", "s1", "Corner Cup")], more: false, asOf: 5 });
+    await act(refreshLists);
+    await act(() => refreshListContent("flat"));
+    const kept = () => JSON.stringify(db.getAllSync("SELECT * FROM answers"));
+    expect(kept()).toContain("2026-12-01");
+    lists = [];
+    await act(refreshLists);
+    await open("/public/flat");
+    expect(await screen.findByText("Coffee, December 2026")).toBeOnTheScreen();
+    expect(kept()).not.toContain("2026-12");
   });
 
   it("knows the places this person has been to or wants to try", async () => {

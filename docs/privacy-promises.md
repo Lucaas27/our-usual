@@ -34,6 +34,7 @@ Read all of it before launch, and whenever a new company, a paid plan or a new k
 |---|---|
 | Prices, who was there and unshared notes stay with the person | `forOthers` in `server/src/list-entries.ts` picks what others get, one field at a time. The link that a place to try was saved from isn't one of them |
 | Someone's visits show in another person's public list only if they agree | `shown` in `list_people`, and `shownVisits` in `server/src/public-lists.ts` |
+| People outside a public list see the month of each visit, not the day | `forOutsiders` in `server/src/public-lists.ts`. It also leaves out when a visit was added and when each reaction came, and lists and photos are put in order by month (`addedIn`). A comment still says when it was written. See [the decision](adr/2026-12-26-strangers-see-the-month-of-a-visit.md) |
 | Name and photo show with a comment or reaction on a public list | `speakers` in `server/src/public-lists.ts` |
 | People in a list see its places to try and who is interested in them, and nobody outside does | Lists hold a choice from each person's diary (`docs/adr/2026-12-24-a-list-is-a-choice-from-the-diary.md`). `server/src/public-lists.ts` shows no places to try |
 | The month someone joined shows on their profile in public lists | `/public/people/:person` in `server/src/public-lists.ts`, only for someone shown in a public list. It sends the month and never the day |

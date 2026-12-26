@@ -12,7 +12,7 @@ import {
   readPublicPerson,
   useLists,
 } from "../../lists";
-import { countOf, toDate } from "../../places";
+import { countOf, monthAndYear } from "../../places";
 import { block, leaveBehind } from "../../safety";
 import { onPicture, useTheme } from "../../theme";
 import { useConfirm } from "../../ui/confirm";
@@ -126,7 +126,7 @@ export default function PersonScreen() {
         ) : null}
         <View style={styles.page}>
           {person && open?.joinedIn ? (
-            <Text colour={colours.muted}>{joinedName(open.joinedIn)}</Text>
+            <Text colour={colours.muted}>Joined {monthAndYear(open.joinedIn)}</Text>
           ) : null}
           {together.length + found.length > 0 ? (
             <View style={{ gap: 18 }}>
@@ -196,10 +196,6 @@ export default function PersonScreen() {
     </View>
   );
 }
-
-/** "Joined December 2026", always with the year. */
-const joinedName = (month: string) =>
-  `Joined ${toDate(`${month}-01`).toLocaleDateString("en-GB", { month: "long", year: "numeric" })}`;
 
 /** One of their own photos, from a list this phone has opened or from a public one. */
 function photoOf(

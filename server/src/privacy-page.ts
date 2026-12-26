@@ -95,7 +95,7 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 <ul>
 <li><strong>Only you</strong> see your prices, who you were with, and any note you haven’t chosen to share. Links you saved with a place stay private to you.</li>
 <li><strong>People in a list with you</strong> see your name and photo, the visits you put there, and your comments and reactions. A visit shows its place, day, score, dishes, photos and whether you’d go back. They also see the places to try you put there, and which ones you say you’re interested in. Nobody outside the list sees either.</li>
-<li><strong>Anyone with an account</strong> can see the same in a public list. If you joined someone else’s list that is public, your visits show there only if you agree. If you comment or react on a public list, your name and photo show with it. The month you joined shows on your profile in public lists.</li>
+<li><strong>Anyone with an account</strong> can see the same in a public list. They see the month of each visit, not the day. If you joined someone else’s list that is public, your visits show there only if you agree. If you comment or react on a public list, your name and photo show with it. The month you joined shows on your profile in public lists.</li>
 <li><strong>We</strong> look at someone’s entries only to act on a report, fix a problem they ask us about, or if the law requires it.</li>
 </ul>
 
