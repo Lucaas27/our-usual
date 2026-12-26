@@ -42,7 +42,7 @@ Never edit someone's diary, and read only what the report is about.
 
 ## Child sexual abuse
 
-**The server holds urgent reports by itself first.** When someone reports that a child may be in danger, it keeps what was reported and the account's details at once, for up to 7 days, even if the account is deleted. That gives you time to look. It isn't enough for the law, so if this may be the sexual abuse of a child, hold it by hand as below. If the email says that it isn't held, or `reports` does, hold it before anything else.
+**The server holds urgent reports by itself first.** When someone reports that a child may be in danger, it keeps what was reported and the account's details at once, for up to 7 days, even if the account is deleted. That includes the photos of a reported visit that a check hid from others, with what it said. `reports` only says how many there are. That gives you time to look. It isn't enough for the law, so if this may be the sexual abuse of a child, hold it by hand as below. If the email says that it isn't held, or `reports` does, hold it before anything else.
 
 If the account is deleted before you look, the report goes with it, and `npm run safety live reports` shows what is held instead. `hold`, `held`, `sent` and `release` still work with the same ID.
 
@@ -83,7 +83,7 @@ When this is on, Google looks at each photo before others can see it. See [the d
 | `npm run safety live keep-hidden PHOTO` | Leaves it hidden, and takes it off the list. |
 | `npm run safety live check-photos on` | Starts checking. `off` stops it: what waits shows at once, and what was hidden stays hidden. |
 
-Look only at a photo that someone asked about. Answer their message by email. A photo in swimwear may be hidden by mistake.
+Look only at a photo that someone asked about. If its author is in an open report that a child may be in danger, `photos` gives no address, and `show-photo` warns you: deal with that report first. Answer their message by email. A photo in swimwear may be hidden by mistake.
 
 **If a photo may show the sexual abuse of a child, don't open, download, copy or send it,** and leave it hidden. Go to [Child sexual abuse](#child-sexual-abuse).
 
