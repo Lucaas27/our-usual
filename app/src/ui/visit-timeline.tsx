@@ -143,7 +143,8 @@ function HadDish({ dish, visit }: { dish: string; visit: Visit }) {
         accessibilityLabel={rating ? `${dish}, ${ratingWords[rating]}` : `Rate ${dish}`}
         accessibilityHint={rating ? "Changes your rating" : undefined}
         onPress={() => setIsAsking(true)}
-        style={styles.dish}
+        // With large text, "Rate" goes below a long name and doesn't break it.
+        style={[styles.dish, !rating && { flexWrap: "wrap" }]}
       >
         {rating ? (
           <View style={styles.mark}>
