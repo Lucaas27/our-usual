@@ -1,5 +1,13 @@
 # What's new in TasteDiary
 
+## 1.26.1 (2026-12-26)
+
+### Fixed
+
+- Open the map for another area where you are
+- Fill in a place shared from the Google Maps app
+- Leave no hidden copy of a photo behind on the phone or inside the saved one
+
 ## 1.26.0 (2026-12-26)
 
 ### New
