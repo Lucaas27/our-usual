@@ -79,8 +79,19 @@ function prepare(opened: SQLiteDatabase) {
 
 class NoSignal extends Error {}
 
+const onTheirWay = new Map<string, Promise<unknown>>();
+
+/** The map moves on before a download ends, and most of the squares it then needs are the same. */
+function download(path: string) {
+  const already = onTheirWay.get(path);
+  if (already) return already;
+  const asked = ask(path).finally(() => onTheirWay.delete(path));
+  onTheirWay.set(path, asked);
+  return asked;
+}
+
 /** Throws unless the answer is JSON from our server. A café's Wi-Fi sign-in page isn't. */
-async function download(path: string): Promise<unknown> {
+async function ask(path: string): Promise<unknown> {
   const response = await fetch(`${server}/${path}`, {
     signal: AbortSignal.timeout(20_000),
     headers: saysVersion(),

@@ -204,7 +204,7 @@ The privacy policy is `server/src/privacy-page.ts`, at `/privacy` on the server.
 |---|---|
 | Server | Deploys itself after a merge to `main`, once the app and server checks pass |
 | App | Built for TestFlight when someone starts it, with a version worked out from the commits. See [TestFlight](testflight.md). |
-| Places | Published on the 25th of each month, or by hand. See [place data](place-data.md). |
+| Places | Published on the 28th of each month, or by hand. See [place data](place-data.md). |
 
 There are two servers from the same code: a test one, then the live one. Each has its own database and photos, and both read the same UK places. A push to `main` deploys the test server first, and the live one only if that is healthy.
 
@@ -231,6 +231,7 @@ Photos have no second copy. Losing the whole Cloudflare account would lose the c
 |---|---|
 | The live server, its database or its files don't answer | GitHub asks `/health` at both addresses about every ten minutes, though it can run late, and opens an issue for Lucas. The issue closes itself when the server answers again. See `.github/workflows/live-server.yml`. |
 | The nightly copy of the database | GitHub opens an issue, which closes itself after the next good copy. |
+| The monthly update of UK places | The same, until a run works. Phones keep the last good places meanwhile. |
 | The server answers, but with errors | Cloudflare counts the error lines our own code logs, and emails when there are 5 in 15 minutes. This is a monitor in Cloudflare's dashboard, under Observability, Alerts. |
 
 Neither keeps anything new about people. GitHub only sees whether `/health` answers. `/health` also says which version is running.

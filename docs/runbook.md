@@ -4,6 +4,8 @@ For whoever is fixing it, person or agent. Run the commands in `server/`, after 
 
 People's phones keep their whole diary and hold back what they can't send, so a server that is down for an hour loses nothing. Don't rush a step that can't be undone.
 
+If the trouble is with something we don't run, such as the map, signing in or notifications, see [Outside services](outside-services.md).
+
 ## The server is down or answers with errors
 
 1. Ask `https://tastediary.lucasgomes.dev/health` and `https://tastediary.lucasggomees.workers.dev/health`. `ok: true` with the version means it can reach its database and its files. If only the first fails, the trouble is with our domain, not the server: see [our own address](our-own-address.md).
