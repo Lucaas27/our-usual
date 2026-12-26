@@ -21,6 +21,7 @@ let version = "v1";
 let online = true;
 let squares: Record<string, PlaceRow[]> = {};
 const asked: string[] = [];
+const servers = new Set<string>();
 let answer: (path: string) => unknown;
 
 /** A fresh copy of the module, as after installing the app. */
@@ -34,7 +35,8 @@ beforeEach(() => {
   answer = (path) =>
     path === "current" ? { version } : { places: squares[path.split("/")[1]!] ?? [] };
   jest.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
-    const path = String(url).split("/places/")[1]!;
+    const [server, path] = String(url).split("/places/") as [string, string];
+    servers.add(server);
     asked.push(path);
     if (!online) throw new Error("no signal");
     return { ok: true, json: async () => answer(path) } as Response;
@@ -223,4 +225,19 @@ describe("ranking", () => {
     expect(phone.searchUkPlaces("", here)).toHaveLength(20);
     expect(phone.searchUkPlaces("", here, 5)).toHaveLength(5);
   });
+});
+
+it("asks at the address where nobody keeps a record of the area, in a build for people", async () => {
+  servers.clear();
+  const real = __DEV__;
+  Object.assign(globalThis, { __DEV__: false });
+  try {
+    jest.isolateModules(() => {
+      phone = require("../src/uk-places");
+    });
+  } finally {
+    Object.assign(globalThis, { __DEV__: real });
+  }
+  await phone.savePlacesAround(here);
+  expect([...servers]).toEqual(["https://tastediary.lucasggomees.workers.dev"]);
 });
