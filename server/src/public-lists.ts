@@ -19,8 +19,8 @@ import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
 // Public lists, for people who aren't in them. They can look, comment and react, but not add a visit.
-// They see less than those who are in: no places to try, nothing said before the list was public, and
-// nothing from anyone in it who hasn't agreed to be shown.
+// They see less than those who are in: no places to try, nothing said before the list was public,
+// nothing from anyone in it who hasn't agreed to be shown, and the month of each visit without its day.
 
 const mostLists = 50;
 /** Of one person in a town, so that nobody can fill the page alone. */
@@ -109,12 +109,15 @@ const worth = `count(DISTINCT iif(found.place IN (SELECT place FROM found
 		WHERE place IS NOT NULL GROUP BY place HAVING count(DISTINCT person_id) > 1), found.place, NULL))
 	+ coalesce((SELECT outsiders.people FROM outsiders WHERE outsiders.list_id = lists.id), 0)`;
 
+/** The month and never the day, because most visits are added that day, and an order gives it away. */
+const addedIn = "strftime('%Y-%m', entry.added_at, 'unixepoch')";
+
 /** Public lists by the visits that match, those with the most of `first` first, then of places. */
 const foundLists = (
 	matching: string,
 	{ photosFirst = "", ofOne = mostLists + 1, first = "0" } = {},
 ) => `WITH found AS MATERIALIZED (
-		SELECT lists.id AS list_id, entry.person_id, entry.entry_id, entry.added_at,
+		SELECT lists.id AS list_id, entry.person_id, entry.entry_id, ${addedIn} AS added_in,
 			coalesce(diary.body ->> '$.place.overtureId', lower(trim(diary.body ->> '$.place.name'))) AS place,
 			iif(${isPhotoWaiting}, NULL, diary.body ->> '$.photos[0]') AS photo
 		${shownVisits} ${matching}
@@ -122,11 +125,11 @@ const foundLists = (
 	SELECT * FROM (SELECT *, row_number() OVER (PARTITION BY owner_id
 		ORDER BY worth DESC, places DESC, latest DESC, id) AS nth
 	FROM (SELECT lists.id, lists.name, lists.owner_id, owner.name AS owner,
-		max(found.added_at) AS latest, ${first} AS worth,
+		max(found.added_in) AS latest, ${first} AS worth,
 		count(DISTINCT found.place) AS places,
 		(SELECT json_group_array(json_object('personId', person_id, 'id', entry_id, 'photo', photo))
 			FROM (SELECT * FROM found AS shot WHERE shot.list_id = lists.id AND photo IS NOT NULL
-				ORDER BY ${photosFirst} added_at DESC, entry_id LIMIT ${mostPhotos})) AS photos
+				ORDER BY ${photosFirst} added_in DESC, entry_id LIMIT ${mostPhotos})) AS photos
 	FROM found JOIN lists ON lists.id = found.list_id JOIN people AS owner ON owner.id = lists.owner_id
 	GROUP BY lists.id)) WHERE nth <= ${ofOne} ORDER BY worth DESC, places DESC, latest DESC, id
 	LIMIT ${mostLists + 1}`;
@@ -260,7 +263,7 @@ publicLists.get("/public/lists/:list", async (c) => {
 			ORDER BY people.id <> lists.owner_id, who.joined_at, people.id`,
 		).bind(me, id),
 		c.env.DB.prepare(
-			`SELECT diary.person_id, diary.id, entry.added_at, diary.body,
+			`SELECT diary.person_id, diary.id, diary.body,
 				${isPhotoWaiting} AS hidden,
 				iif(entry.person_id = ?1, ${whyPhotosWait("entry.person_id", "entry.entry_id")}, NULL) AS wait,
 				${saidAbout(`AND ${isHeard}`)}
@@ -295,17 +298,35 @@ publicLists.get("/public/lists/:list", async (c) => {
 			personId: row.person_id,
 			id: row.id,
 			kind: "visit",
-			addedAt: row.added_at,
-			body: { ...forOthers(String(row.body), true), ...(row.hidden && { photos: [] }) },
+			// Most visits are added that same day. The phone sorts by a number, so it gets one.
+			addedAt: 0,
+			body: { ...forOutsiders(String(row.body)), ...(row.hidden && { photos: [] }) },
 			photosWait: row.wait ? readRows(String(row.wait)) : undefined,
 			comments: mildComments(String(row.comments)),
-			reactions: readRows(String(row.reactions)),
+			reactions: withoutTimes(String(row.reactions)),
 		})),
 		guests: await guestsFrom(guests?.results ?? []),
 		more: rows.length === page,
 		asOf: first.now,
 	});
 });
+
+/**
+ * What anyone may see of a visit. Where someone goes on which days says a lot about them, so this
+ * gives the first of the month and never the day. It is a whole date because versions of the app up
+ * to 1.26 leave out a visit without one. Later ones show the month alone.
+ */
+function forOutsiders(text: string) {
+	const { visitedOn, ...body } = forOthers(text, true);
+	const month = typeof visitedOn === "string" && /^(\d{4}-\d{2})-\d{2}$/.exec(visitedOn)?.[1];
+	return { ...body, visitedOn: month ? `${month}-01` : undefined };
+}
+
+/** Reactions from our own query. Nobody outside is shown when they came, and that is often the day. */
+function withoutTimes(text: string) {
+	const reactions: unknown = JSON.parse(text, (key, value: unknown) => (key === "at" ? 0 : value));
+	return reactions;
+}
 
 publicLists.get("/public/lists/:list/people/:person/photo", async (c) => {
 	const photo = await c.env.DB.prepare(
