@@ -109,7 +109,7 @@ ${dots}
 <li>They leave your lists, and you leave theirs. If you’re both in someone else’s list, you both stay, but you don’t see each other there.</li>
 <li>We don’t tell them. They could notice that you’re gone.</li>
 </ul>
-<p>To undo it, open Settings, then Blocked people. You don’t go back into each other’s lists by yourselves.</p>
+<p>To undo it, open Settings, then Blocked people. That doesn’t put you back into each other’s lists.</p>
 
 <h2>How to stop sharing</h2>
 <figure>
