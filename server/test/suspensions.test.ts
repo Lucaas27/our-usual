@@ -138,6 +138,7 @@ it("turns down everything someone suspended could do to others", async () => {
 		["DELETE", `/lists/${his}/people/${kim.id}/entries/k`],
 		["PUT", `/lists/${hers}/shown`, { shown: true }],
 		["POST", `/invitations/${code}/join`],
+		["POST", "/invitations/join", { code }],
 		["PUT", `/blocks/${kim.id}`],
 		["PUT", "/reports/r", { reason: "spam", personId: kim.id }],
 		["PATCH", "/me", { name: "Worse" }],

@@ -4,7 +4,8 @@ import { notTooManyPages } from "./not-too-often.ts";
 
 // The web page that an invitation link opens. The code comes after the # in the link, which browsers
 // keep to themselves, so this server never hears it. Only the page's own script reads it, to pass
-// it to the app. Nothing here may send it anywhere, so the page may not ask for anything at all.
+// it to the app. On a phone with a version of the app that knows our own address, iOS opens the app
+// instead of this page: see app-links.ts. Nothing here may send it anywhere, so the page may not ask for anything at all.
 
 export const joinPage = new Hono<{ Bindings: Cloudflare.Env }>();
 
@@ -19,7 +20,7 @@ joinPage.get("/join", notTooManyPages, (c) => {
 			"form-action 'none'",
 			"frame-ancestors 'none'",
 		].join("; "),
-		"Cache-Control": "no-store",
+		"Cache-Control": "no-store, no-transform",
 		"Referrer-Policy": "no-referrer",
 		"X-Content-Type-Options": "nosniff",
 		"X-Robots-Tag": "noindex, nofollow",

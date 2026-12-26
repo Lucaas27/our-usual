@@ -286,6 +286,27 @@ it("says so when someone has as many lists as they can make, and still lets them
 	expect(await alex.status("PUT", `/lists/${list}`, { name: "Ours", audience: "me" })).toBe(204);
 });
 
+const look = (body?: unknown) => request("POST", "/invitations/look", undefined, body);
+it("takes the code of a link in a body too, where no record of addresses keeps it", async () => {
+	const [alex, sam, tom] = [await person("Alex"), await person("Sam"), await person("Tom")];
+	const list = await alex.make("Us", "public");
+	const code = await alex.link(list);
+	expect(await (await look({ code })).json()).toEqual({
+		name: "Us",
+		audience: "public",
+		from: "Alex",
+	});
+	for (const body of [undefined, null, {}, { code: 7 }, { code: "join" }]) {
+		expect((await look(body)).status).toBe(404);
+	}
+	expect((await request("POST", "/invitations/join", undefined, { code })).status).toBe(401);
+	const joined = await sam.call("POST", "/invitations/join", { code, shown: true });
+	expect(await joined.json()).toEqual({ id: list });
+	expect((await sam.read()).lists[0]).toMatchObject({ id: list, shown: true });
+	expect(await tom.status("POST", "/invitations/join", { code })).toBe(404);
+	expect((await look({ code })).status).toBe(404);
+});
+
 it("lets nobody into more than 200 lists, and keeps the link for later", async () => {
 	const [alex, sam] = [await person("Alex"), await person("Sam")];
 	const [first, second] = [await alex.make(), await alex.make()];

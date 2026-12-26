@@ -344,62 +344,72 @@ const linkedList = `FROM list_links JOIN lists ON lists.id = list_id
 	WHERE code_hash = ?1 AND expires_at > unixepoch() AND audience <> 'me'
 		AND NOT ${isSuspended("lists.owner_id")}`;
 
+/**
+ * The hash of the code in a link. It comes in the body, because an address can be recorded on its way
+ * here, and the code lets someone in. Versions of the app up to 1.24 put it in the address, which only
+ * workers.dev takes. See own-address.ts.
+ */
+async function linkFrom(c: Context<SignedIn>) {
+	const sent: unknown = c.req.param("code") ?? (await c.req.json().catch(() => undefined));
+	const code = typeof sent === "object" && sent !== null && "code" in sent ? sent.code : sent;
+	return hashOf(typeof code === "string" ? code : "");
+}
+
 /** Who a link is from. It works before signing in, because the link itself is the proof. */
-lists.get("/invitations/:code", notTooOften, async (c) => {
+const lookAtLink = async (c: Context<SignedIn>) => {
 	const found = await c.env.DB.prepare(
 		`SELECT lists.name, audience, (SELECT name FROM people WHERE id = owner_id) AS "from"
 		${linkedList}`,
 	)
-		.bind(await hashOf(c.req.param("code")))
+		.bind(await linkFrom(c))
 		.first<{ name: string; audience: string; from: string | null }>();
 	return found ? c.json(found) : noInvitation(c);
-});
+};
+lists.get("/invitations/:code", notTooOften, lookAtLink);
+lists.post("/invitations/look", notTooOften, bodyLimit({ maxSize: 1024 }), lookAtLink);
 
-lists.post(
-	"/invitations/:code/join",
-	signedIn,
-	notTooOften,
-	bodyLimit({ maxSize: 1024 }),
-	async (c) => {
-		const code = await hashOf(c.req.param("code"));
-		const personId = c.get("personId");
-		const id = await c.env.DB.prepare(
-			`SELECT lists.id ${linkedList} AND NOT ${areApart("?2", "lists.owner_id")}`,
-		)
-			.bind(code, personId)
-			.first<string>("id");
-		if (!id) {
-			return noInvitation(c);
+const joinWithLink = async (c: Context<SignedIn>) => {
+	const code = await linkFrom(c);
+	const personId = c.get("personId");
+	const id = await c.env.DB.prepare(
+		`SELECT lists.id ${linkedList} AND NOT ${areApart("?2", "lists.owner_id")}`,
+	)
+		.bind(code, personId)
+		.first<string>("id");
+	if (!id) {
+		return noInvitation(c);
+	}
+	const wasIn = await hasJoined(c.env.DB, id, personId);
+	if (!wasIn) {
+		// The link still works for when they have left another.
+		if (await isInTooMany(c)) {
+			return tooManyLists(c);
 		}
-		const wasIn = await hasJoined(c.env.DB, id, personId);
-		if (!wasIn) {
-			// The link still works for when they have left another.
-			if (await isInTooMany(c)) {
-				return tooManyLists(c);
-			}
-			// One step, so that of two people with the same link only the first gets in. The link goes
-			// only if it let this person in, which leaves it working when the list was full.
-			await c.env.DB.batch([
-				c.env.DB.prepare(
-					`INSERT INTO list_people (list_id, person_id, joined_at, shown)
-				SELECT lists.id, ?2, unixepoch(), iif(?3 AND audience = 'public', 1, NULL) ${linkedList} AND (${hasRoom} OR EXISTS (
-					SELECT 1 FROM list_people WHERE list_id = lists.id AND person_id = ?2))
-				ON CONFLICT (list_id, person_id) DO UPDATE SET joined_at = excluded.joined_at,
-					shown = excluded.shown`,
-				).bind(code, personId, (await agreedToShow(c)) ? 1 : 0),
-				c.env.DB.prepare(
-					`DELETE FROM list_links WHERE code_hash = ?1 AND EXISTS (SELECT 1 FROM list_people
-				WHERE list_id = list_links.list_id AND person_id = ?2 AND joined_at IS NOT NULL)`,
-				).bind(code, personId),
-			]);
-			if (!(await hasJoined(c.env.DB, id, personId))) {
-				const isLeft = await c.env.DB.prepare(`SELECT 1 ${linkedList}`).bind(code).first();
-				return isLeft ? isFull(c) : noInvitation(c);
-			}
+		// One step, so that of two people with the same link only the first gets in. The link goes
+		// only if it let this person in, which leaves it working when the list was full.
+		await c.env.DB.batch([
+			c.env.DB.prepare(
+				`INSERT INTO list_people (list_id, person_id, joined_at, shown)
+			SELECT lists.id, ?2, unixepoch(), iif(?3 AND audience = 'public', 1, NULL) ${linkedList} AND (${hasRoom} OR EXISTS (
+				SELECT 1 FROM list_people WHERE list_id = lists.id AND person_id = ?2))
+			ON CONFLICT (list_id, person_id) DO UPDATE SET joined_at = excluded.joined_at,
+				shown = excluded.shown`,
+			).bind(code, personId, (await agreedToShow(c)) ? 1 : 0),
+			c.env.DB.prepare(
+				`DELETE FROM list_links WHERE code_hash = ?1 AND EXISTS (SELECT 1 FROM list_people
+			WHERE list_id = list_links.list_id AND person_id = ?2 AND joined_at IS NOT NULL)`,
+			).bind(code, personId),
+		]);
+		if (!(await hasJoined(c.env.DB, id, personId))) {
+			const isLeft = await c.env.DB.prepare(`SELECT 1 ${linkedList}`).bind(code).first();
+			return isLeft ? isFull(c) : noInvitation(c);
 		}
-		return c.json({ id });
-	},
-);
+	}
+	return c.json({ id });
+};
+for (const path of ["/invitations/join", "/invitations/:code/join"]) {
+	lists.post(path, signedIn, notTooOften, bodyLimit({ maxSize: 1024 }), joinWithLink);
+}
 
 lists.get("/people/:person/photo", async (c) => {
 	const other = c.req.param("person");

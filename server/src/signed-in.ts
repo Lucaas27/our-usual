@@ -25,6 +25,9 @@ export const noStore: MiddlewareHandler = async (c, next) => {
 const staysOpen =
 	/^\/(?:sign-out(?:\/others)?|me\/(?:delete|sign-ins|device|devices\/\w+|rules|refuse-rules)|diary\/.+)$/;
 
+/** These read too. What they ask for is private, so it comes in a body and not in the address. */
+const readsWithBody = new Set(["/public/lists/search", "/public/dishes"]);
+
 /**
  * Whether this version of the app can ask someone to sign in again. Older ones don't say so, and must
  * still be able to delete an account. See docs/old-versions.md.
@@ -73,7 +76,8 @@ export const signedIn: MiddlewareHandler<SignedIn> = async (c, next) => {
 			.run()
 			.catch((error: unknown) => console.error(error));
 	}
-	const isReading = c.req.method === "GET" || c.req.method === "HEAD";
+	const isReading =
+		c.req.method === "GET" || c.req.method === "HEAD" || readsWithBody.has(c.req.path);
 	if (session.isSuspended && !isReading && !staysOpen.test(c.req.path)) {
 		// An older app says that something went wrong, and doesn't try again by itself.
 		return c.json({ error: "suspended" }, 403);
