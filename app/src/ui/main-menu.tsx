@@ -3,7 +3,7 @@ import type { BottomTabBarProps } from "expo-router/js-tabs";
 import {
   BookOpen,
   CircleUserRound,
-  Globe,
+  Compass,
   type LucideIcon,
   Plus,
   UsersRound,
@@ -21,7 +21,7 @@ const before: Item[] = [
   { name: "lists", label: "My lists", icon: UsersRound },
 ];
 const after: Item[] = [
-  { name: "public", label: "Public", spoken: "Public lists", icon: Globe },
+  { name: "public", label: "Discover", icon: Compass },
   { name: "profile", label: "Profile", spoken: "Your profile", icon: CircleUserRound },
 ];
 

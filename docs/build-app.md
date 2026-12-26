@@ -1,9 +1,10 @@
 # Build status
 
 - **Step:** live
-- **Latest on TestFlight:** v1.27.0, since 26 December 2026. The owner has tested v1.23.0 on an iPhone. What is still to try from later versions is in [Before launch](launch.md#2-tried-on-a-real-iphone).
-- **Merged, not on TestFlight yet:** a rating for each dish, Loved it, OK or Not again, in place of "Would I go back?", and sorting the diary by rating, highest or lowest first. Once dish ratings are on the owner's phone, a follow-up deletes the old "Would I go back?" answers, which the owner approved.
-- **Change in progress:** Public becomes "Discover" in the menu. After it, My lists moves into Discover and a Taste page takes its place. The owner likes the mockups, and asked for a better year in meals and map.
+- **Latest on TestFlight:** v1.28.0, since 26 December 2026, with a rating for each dish in place of "Would I go back?". The owner has tested v1.23.0 on an iPhone. What is still to try from later versions is in [Before launch](launch.md#2-tried-on-a-real-iphone).
+- **Merged, not on TestFlight yet:** sorting the diary by rating, and "Discover" as the new name of Public in the menu.
+- **Follow-up in progress:** deleting the old "Would I go back?" answers, which the owner approved for once dish ratings are on their phone.
+- **Change in progress:** My lists moves into Discover, and a Taste page takes its place in the menu. The owner likes the mockups, and asked for a better year in meals and map.
 - **Next:** what is left in [Before launch](launch.md). The trade mark search comes first there, because the final address and the store page wait for the name.
 - **Suggested small changes to the diary:** sort by what is nearest, and filter the list by kind, as the map already can.
 - **Suggested, for the owner to confirm:** drop "good for" tags. The spec still lists them.

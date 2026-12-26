@@ -131,7 +131,7 @@ describe("browsing", () => {
       return Response.json({ lists: isByKind ? [] : [found], more: false });
     };
     await open("/lists");
-    await fireEvent.press(screen.getByRole("tab", { name: "Public lists" }));
+    await fireEvent.press(screen.getByRole("tab", { name: "Discover" }));
     expect(screen).toHavePathname("/public");
     expect(asked.some(({ path }) => path.startsWith("/public"))).toBe(false);
     await press("Choose a town");
@@ -149,7 +149,7 @@ describe("browsing", () => {
       { ...manchester, kind: "Pub or bar" },
     ]);
     await fireEvent.press(screen.getByRole("tab", { name: "Diary" }));
-    await fireEvent.press(screen.getByRole("tab", { name: "Public lists" }));
+    await fireEvent.press(screen.getByRole("tab", { name: "Discover" }));
     expect(await button("Manchester, change town")).toBeOnTheScreen();
   });
 
