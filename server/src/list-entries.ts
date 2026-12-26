@@ -145,7 +145,7 @@ listEntries.get("/lists/:list/entries", async (c) => {
  * What the others in a list, or anyone in a public one, may see. It names what is shared, not what is
  * hidden, so that anything the app adds to a visit later stays private until someone decides
  * otherwise. Never add a price, who was there or how they rated a dish. A note goes only with a visit
- * whose author said so. Older apps still say whether they would go back, which nobody gets any more.
+ * whose author said so.
  */
 export function forOthers(text: string, isPublic: boolean) {
 	const body: unknown = JSON.parse(text);

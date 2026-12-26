@@ -6,7 +6,7 @@
 - Only the person who wrote them gets them. They are in no shared list, public page, dish idea or report. `server/test/dish-ratings.test.ts` asks every address as someone else, also those added later.
 - The app always sends the field, and an empty list when there are none. If a change leaves it out, the server keeps the ratings it has.
 - A rating for a dish that isn't on the visit any more means nothing, and goes with the next change.
-- "Would I go back?" is gone from every screen, from the download and from what others get. The answers already given stay where they are, on the server and on phones, and the app passes them on as they came. Deleting them is a separate choice for the owner.
+- "Would I go back?" is gone from every screen, from the download and from what others get. The answers already given are deleted for good, on the server and on phones, once the version with ratings is on the owner's phone. The owner approved that on 26 December 2026. Older apps still send theirs, so the database drops them as they come in (`server/migrations/0026_no_would_go_back.sql`). No visit counts as changed because of it. Copies in reports and held reports stay as they were, because they are the record of what was reported, and go with them.
 
 ## Why
 
@@ -20,10 +20,11 @@ A name still fits after an older app adds, removes or moves a dish. A position w
 
 - **A rating by the dish's position.** See above.
 - **A table for ratings on the server.** The server reads almost nothing of a visit, and a second record could go out of step with it. It would also need its own deletion.
-- **Deleting the old answers now.** It can't be undone, and older apps would send them back.
+- **Dropping the old answers in the server's code.** The code from before runs for a moment after a migration, and again if a deploy goes back. Either could save an answer again.
 
 ## The cost
 
 - The same dish twice on one visit has one rating.
 - Renaming a dish in an older app loses its rating.
+- The database keeps two triggers for the old answers until no app sends them.
 - The server now knows one more field by name, and has to keep doing so until no app leaves it out.
