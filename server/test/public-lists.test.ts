@@ -545,9 +545,12 @@ it("takes the town and the place in a body too, where no record of addresses kee
 	expect(
 		await (await eve.call("POST", "/public/lists/search", { ...near, kind: "Zoo" })).json(),
 	).toEqual({ lists: [], more: false });
+	const kim = await person("Kim");
+	const kims = await kim.make("Kim's", "public");
+	await send(kim, visit("two", kims, town, { dishes: ["Gyoza"] }, place));
 	expect(
 		await (await eve.call("POST", "/public/dishes", { place: place.overtureId })).json(),
-	).toEqual({ dishes: [{ name: "Gyoza", people: 1 }] });
+	).toEqual({ dishes: [{ name: "Gyoza", people: 2 }] });
 
 	for (const body of [
 		undefined,
