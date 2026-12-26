@@ -105,6 +105,8 @@ The server keeps lists and who is in them. The app shows them to people with an 
 
 Everyone else finds public lists by town, in `app/src/app/public/`. The towns come with the app, in `app/src/towns.json`. The server's part is `server/src/public-lists.ts`, where `isShown` is the one rule for what they see: the owner's visits, those of anyone who agreed, and what was said about them while the list was public. They can comment and react too, through the same addresses as the people in the list (`server/src/list-talk.ts`). The phone never keeps these lists, so one that is made private is gone at once.
 
+A search around a town puts first the lists with the most places that more than one person has been to, plus the people outside the list who reacted, each counted once. The number of places only settles a tie, so invented visits don't lift a list. Both counts use only what whoever searches can see in public lists there (`worth` in `server/src/public-lists.ts`).
+
 Blocking, reporting and the softer words are in `server/src/safety.ts`, `server/src/reports.ts` and `server/src/mild-words.ts`. What we do about a report is a command in `server/safety/`: see [Reports](safety.md). The app asks for them in `app/src/safety.ts`, and takes someone who was blocked out of the lists it keeps. `areApart` also covers anyone we suspended. `signedIn` in `server/src/signed-in.ts` turns down everything they could change, except their own diary and leaving. Anything new that shows one person something of another's must use `areApart`, and `mild` too if everyone can read it. A photo that people outside a list can see must use `isWaiting`, which holds back those of new accounts and those that two people reported.
 
 ## The Terms and Conditions
@@ -233,7 +235,7 @@ They are far above what anyone does by hand, and stop one person or script from 
 | Unused links for a list | 20, for 14 days each |
 | Comments on a visit in a list | 200, of which the last 50 are for people in the list, and 20 from anyone else |
 | Reading public lists and the people in them | 120 a minute for each person, without the photos |
-| Lists of one person in a search around a town | 3, those with the most places |
+| Lists of one person in a search around a town | 3, those that come first |
 | Reports | 10 a day for each person. The same thing reported again by the same person counts as one. |
 | Notifications to one person about another | 5 a minute of each kind |
 | Messages from Contact us | 3 a minute from one internet address, and 20 in all. What the first turns down doesn't count for the second. |

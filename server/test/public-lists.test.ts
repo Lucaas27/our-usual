@@ -417,35 +417,51 @@ it("shows whoever joins a public list at once, if their app told them so", async
 	expect(sams.find(({ id }) => id === list)).toMatchObject({ shown: true });
 });
 
-it("suggests what others had at a place, most people first, without saying who", async () => {
+it("suggests what two others had at a place, most people first, without saying who", async () => {
 	const { alex, sam, eve, list, town } = await shared("public");
 	const other = await alex.make("Again", "public");
+	const kim = await person("Kim");
+	const kims = await kim.make("Kim's", "public");
 	const place = { overtureId: crypto.randomUUID() };
 	const had = async (who: Person) => {
 		const response = await who.call("GET", `/public/dishes?place=${place.overtureId}`);
 		expect(response.status).toBe(200);
 		return (await response.json<{ dishes: Array<unknown> }>()).dishes;
 	};
+	const long = "x".repeat(101);
 	await send(
 		alex,
 		// In two lists and on two visits, it is still one person.
 		visit("one", list, town, { lists: [list, other], dishes: ["Miso ramen", "Shit pie"] }, place),
-		visit("two", list, town, { dishes: ["miso ramen", "Gyoza", "x".repeat(101), 7] }, place),
+		visit("two", list, town, { dishes: ["miso ramen", "Gyoza", long, 7] }, place),
 		visit("elsewhere", list, town, { dishes: ["Toast"] }),
 	);
-	await send(sam, visit("three", list, town, { dishes: ["Miso ramen ", "Tea"] }, place));
-	const [gyoza, ramen] = [
-		{ name: "Gyoza", people: 1 },
-		{ name: "Miso ramen", people: 1 },
-	];
+	expect(await had(eve)).toEqual([]);
+	await send(
+		sam,
+		visit(
+			"three",
+			list,
+			town,
+			{ dishes: ["Miso ramen ", "Tea", "Gyoza", long, "Shit pie"] },
+			place,
+		),
+	);
 	// Sam hasn't agreed to be shown.
-	expect(await had(eve)).toEqual([gyoza, ramen]);
+	expect(await had(eve)).toEqual([]);
 	await sam.status("PUT", `/lists/${list}/shown`, { shown: true });
-	expect(await had(eve)).toEqual([{ ...ramen, people: 2 }, gyoza, { name: "Tea", people: 1 }]);
-	// The phone knows its own.
-	expect(await had(alex)).toEqual([ramen, { name: "Tea", people: 1 }]);
-	await eve.status("PUT", `/blocks/${sam.id}`);
+	const [gyoza, ramen] = [
+		{ name: "Gyoza", people: 2 },
+		{ name: "Miso ramen", people: 2 },
+	];
 	expect(await had(eve)).toEqual([gyoza, ramen]);
+	// The phone knows its own, so it takes two others.
+	expect(await had(alex)).toEqual([]);
+	await send(kim, visit("four", kims, town, { dishes: ["Miso ramen", "Scone"] }, place));
+	expect(await had(eve)).toEqual([{ ...ramen, people: 3 }, gyoza]);
+	expect(await had(alex)).toEqual([ramen]);
+	await eve.status("PUT", `/blocks/${sam.id}`);
+	expect(await had(eve)).toEqual([ramen]);
 	await change(alex, list, "people");
 	await change(alex, other, "me");
 	expect(await had(eve)).toEqual([]);
@@ -477,7 +493,7 @@ it("never reads everyone's visits or lists to answer one person", async () => {
 	);
 	const steps = plans.flatMap(({ results }) => results.map(({ detail }) => detail));
 	expect(steps.filter((step) => step.includes("diary_by_"))).toHaveLength(2);
-	const whole = /^SCAN (?:lists|diary|entry|who|list_\w+)\b/;
+	const whole = /^SCAN (?:lists|diary|entry|who|talk|inside|people|list_\w+)\b/;
 	expect(steps.filter((step) => whole.test(step))).toEqual([]);
 });
 
@@ -506,6 +522,65 @@ it("keeps room for the people in the list when others fill it with comments", as
 	expect(await say(sam)).toBe(204);
 	await add(200, 49);
 	expect(await say(sam)).toBe(409);
+});
+
+it("puts places that several people went to before many places", async () => {
+	const [alex, sam, eve] = [await person("Alex"), await person("Sam"), await person("Eve")];
+	const town = newTown();
+	const [big, real, secret] = [
+		await alex.make("Big", "public"),
+		await sam.make("Real", "public"),
+		await sam.make("Secret", "people"),
+	];
+	const order = async () => (await browse(eve, town)).lists.map(({ id }) => id);
+	await send(alex, ...[1, 2, 3, 4].map((n) => visit(`big${n}`, big, town)));
+	await send(sam, visit("m1", real, town), visit("m2", real, town, {}, { overtureId: "m1" }));
+	expect(await order()).toEqual([big, real]);
+
+	// A visit that isn't in a public list changes nothing, even to the same place.
+	await send(sam, visit("hush", secret, town, {}, { overtureId: "big1" }));
+	const third = await eve.make("Third", "public");
+	await send(eve, visit("t", third, town, {}, { overtureId: "m1" }));
+	// Both went to that one. Nobody else is known to have been to any of Alex's four.
+	expect((await order()).toSorted()).toEqual([big, real, third].toSorted());
+	expect((await order()).at(-1)).toBe(big);
+	// The same person twice isn't two people.
+	const copy = await alex.make("Copy", "public");
+	await send(alex, visit("copy", copy, town, {}, { overtureId: "big1" }));
+	expect((await order()).slice(2)).toEqual([big, copy]);
+});
+
+it("counts each person outside a list once for their reactions, and nobody in it", async () => {
+	const [alex, sam, eve] = [await person("Alex"), await person("Sam"), await person("Eve")];
+	const [kim, joe] = [await person("Kim"), await person("Joe")];
+	const town = newTown();
+	const [mine, other] = [await alex.make("Mine", "public"), await sam.make("Other", "public")];
+	await join(joe, await alex.link(mine));
+	await send(alex, visit("m", mine, town));
+	await send(sam, visit("o1", other, town), visit("o2", other, town), visit("o3", other, town));
+	const order = async (who = eve) => (await browse(who, town)).lists.map(({ id }) => id);
+	const react = async (who: Person, ...given: Array<string>) => {
+		for (const one of given) {
+			const path = `/lists/${mine}/people/${alex.id}/entries/m/reactions/${one}`;
+			expect(await who.status("PUT", path)).toBe(204);
+		}
+	};
+	await react(alex, "yum", "fire", "eyes");
+	await react(joe, "yum", "fire", "eyes");
+	expect(await order()).toEqual([other, mine]);
+	await react(kim, "yum");
+	expect(await order()).toEqual([mine, other]);
+	// Kim's four are still one person, and so is Eve, for the list with more places.
+	await react(kim, "fire", "laugh", "eyes");
+	const path = `/lists/${other}/people/${sam.id}/entries/o1/reactions/yum`;
+	expect(await eve.status("PUT", path)).toBe(204);
+	expect(await order()).toEqual([other, mine]);
+	// Kim no longer sees anything of Eve's, nor what it did.
+	expect(await kim.status("PUT", `/blocks/${eve.id}`)).toBe(204);
+	expect(await order(kim)).toEqual([mine, other]);
+	// Someone who joins the list no longer counts for it.
+	expect(await join(kim, await alex.link(mine))).toBe(200);
+	expect(await order(kim)).toEqual([other, mine]);
 });
 
 it("shows at most three lists of one person in a town, those with the most places", async () => {
