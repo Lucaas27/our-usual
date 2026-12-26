@@ -21,6 +21,10 @@ flowchart LR
 
 Each is its own npm project, and so is `release/`, which works out the app's version. The app and the job share one file, `app/src/squares.ts`, which defines the map squares and the layout of a place file.
 
+## The two addresses
+
+The live server answers at `tastediary.lucasgomes.dev` and at a `workers.dev` address. The app uses the first for everything except the files of UK places, because Cloudflare records what is asked for there. Versions up to 1.24 use the second for everything. `app/src/server.ts` names both, and `server/src/own-address.ts` refuses what may not be recorded. See [our own address](our-own-address.md).
+
 ## What the phone keeps
 
 | What | Where | If it's lost |
@@ -89,7 +93,8 @@ The server keeps lists and who is in them. The app shows them to people with an 
 1. The owner makes a list, and chooses whether only they, the people in it, or anyone can open it.
 2. They send someone a link. It lets one person in, once, within 14 days. It opens without signing in to show who is asking, but joining needs an account.
    - The owner can stop the links that nobody has used. Making the list "Only me", or removing someone, stops them too.
-   - The link opens a plain web page, `server/src/join-page.ts`, which hands the code to the app's `/join` screen. The code comes after a `#`, so opening the page never sends it to the server.
+   - iOS opens the link in the app, on its `/join` screen, because `server/src/app-links.ts` and `associatedDomains` in `app/app.json` name each other. Without the app, or in a version up to 1.24, it opens a plain web page, `server/src/join-page.ts`, whose button hands the code to the app.
+   - The code comes after a `#`, so opening the link never sends it to the server. The app then sends it in a body.
 3. Someone who already shares a list can be asked into another without a link, and says yes or no.
 
 4. Each visit or place to try names the lists it is in, inside its own row. The app offers them as ticks in `app/src/ui/list-ticks.tsx`. When the server keeps a change, it files it in those lists, if the person is in them.
@@ -175,7 +180,7 @@ The privacy policy is `server/src/privacy-page.ts`, at `/privacy` on the server.
 
 - With an account, notes and the names of who was there are stored on the server too. Only that person can read them.
 - The app reads your location only while a screen needs it, and never saves it.
-- The server is asked for a square about 3 km across, never your exact position. It keeps no log of which one.
+- The server is asked for a square about 3 km across, never your exact position, at the address that keeps no record of which one.
 - The map comes from OpenFreeMap, which can see which area of the map you look at. The diary's map opens where you are, so it sees that too, without a name. The app draws it in its own colours, from `app/src/ui/map-style.ts`.
 
 ## Getting changes out
@@ -209,7 +214,7 @@ Photos have no second copy. Losing the whole Cloudflare account would lose the c
 
 | What | How Lucas hears of it |
 |---|---|
-| The live server, its database or its files don't answer | GitHub asks `/health` about every ten minutes, though it can run late, and opens an issue for Lucas. The issue closes itself when the server answers again. See `.github/workflows/live-server.yml`. |
+| The live server, its database or its files don't answer | GitHub asks `/health` at both addresses about every ten minutes, though it can run late, and opens an issue for Lucas. The issue closes itself when the server answers again. See `.github/workflows/live-server.yml`. |
 | The nightly copy of the database | GitHub opens an issue, which closes itself after the next good copy. |
 | The server answers, but with errors | Cloudflare counts the error lines our own code logs, and emails when there are 5 in 15 minutes. This is a monitor in Cloudflare's dashboard, under Observability, Alerts. |
 
@@ -239,6 +244,6 @@ They are far above what anyone does by hand, and stop one person or script from 
 | Messages from Contact us | 3 a minute from one internet address, and 20 in all. What the first turns down doesn't count for the second. |
 | Codes for signing in | 10 a minute from one internet address |
 | Files of UK places | 300 a minute from one internet address. A move of the map asks for up to nine |
-| `/health`, `/join`, `/privacy`, `/terms` and `/rules` | 60 a minute each from one internet address |
+| `/health`, `/join`, `/privacy`, `/terms`, `/rules` and the file that links the app to our address | 60 a minute each from one internet address |
 
 A whole IPv6 network, a /64, counts as one internet address. The server reads the address to count and never logs or saves it. Cloudflare counts in each of its locations separately, and only roughly. We tried it on the test server: a steady stream over one connection was held back, but hundreds of requests over new connections all got through. So these slow a careless script down, and don't stop a determined one.

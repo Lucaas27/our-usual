@@ -37,6 +37,6 @@ These live in the `testflight` environment on GitHub, which only `main` can use:
 | `APP_STORE_CONNECT_KEY`, `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID` | The key that uploads, with App Manager access |
 | `RELEASE_DEPLOY_KEY` | The deploy key that adds the notes to `main`. Only this key may push there without a pull request |
 
-The certificate and profile last a year. Make new ones on Apple's site before then, and replace the secrets. A new capability, such as Sign in with Apple, needs a new profile too. Builds already on the App Store keep working.
+The certificate and profile last a year. Make new ones on Apple's site before then, and replace the secrets. A new capability, such as Sign in with Apple, needs a new profile too. The steps for the last one, Associated Domains, are in [our own address](our-own-address.md#signing-the-app). Builds already on the App Store keep working.
 
 The deploy key doesn't run out. To replace it, delete `TestFlight release notes` under Settings, Deploy keys, add a new one with write access, and put its private half in the secret.

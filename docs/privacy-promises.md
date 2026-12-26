@@ -39,7 +39,7 @@ Read all of it before launch, and whenever a new company, a paid plan or a new k
 
 | The page says | It rests on |
 |---|---|
-| We don't store where someone is, and keep no record of the area they looked at | `app/src/search-area.ts` and `app/src/squares.ts` ask for a square of about 3 km. `invocationLogs`, `traces` and `issues` are off in `server/cloudflare.config.ts`. `/places` stays on an address where Cloudflare keeps no record of requests, so don't move it to our own domain or behind another service |
+| We don't store where someone is, and keep no record of the area they looked at | `app/src/search-area.ts` and `app/src/squares.ts` ask for a square of about 3 km. `invocationLogs`, `traces` and `issues` are off in `server/cloudflare.config.ts`. `/places` stays on an address where Cloudflare keeps no record of requests, so don't move it to our own domain or behind another service. The app asks there through `placesAddress` in `app/src/server.ts`, and `server/src/own-address.ts` refuses it anywhere else. The town of a search in public lists, and the place that dishes are suggested for, go in a body and never in an address |
 | Hidden details, such as where a photo was taken, are removed | `preparePhoto` in `app/src/photos.ts` draws every photo again. Tests on a computer can't prove it: on a simulated iPhone, save a photo that has a location and read the saved file. Do it before launch and after each update of the image library |
 | Photos of menus are never sent | `app/src/menu.ts` and `app/modules/menu-reader/` read them on the phone |
 
@@ -48,6 +48,7 @@ Read all of it before launch, and whenever a new company, a paid plan or a new k
 | The page says | It rests on |
 |---|---|
 | Cloudflare stores everything in western Europe, and may handle some of it elsewhere | Where the database and the buckets were made. It can't be changed later, so choose it again for any new one. Don't make the sentence stronger |
+| Cloudflare keeps the address asked for and the internet address, for up to 31 days | That is what it keeps for a name on our own domain. We can't switch it off, and never copy it anywhere. [Our own address](our-own-address.md) lists what each address says. Nothing that says where someone is, or lets someone in, may be in one. Look at the 31 days again if the plan changes |
 | OpenFreeMap sees an internet address and an area of the map, not who it is | `app/src/ui/map-style.ts`. Nothing about the person goes with those requests |
 | Notifications name a person and a list, not what was said | `tell` in `server/src/notices.ts` |
 | Nobody else gets anything | Habit: a new company goes on the page before it goes in the code |

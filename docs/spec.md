@@ -71,7 +71,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 
 - **Inviting someone new:** the app makes a link, and you send it with WhatsApp, Messages or anything else on your phone. It works for one person, once, within 14 days. The app says how many links nobody has used yet, and can stop them all at once. Making the list "Only me", or removing someone, stops them too.
 - **While making a list,** you can invite people straight away. The first invitation saves the list.
-- **Opening the link:** they see who invited them and to which list, sign in if they haven't, then join or say no. Without the app, the link opens a web page that says how to get it.
+- **Opening the link:** they see who invited them and to which list, sign in if they haven't, then join or say no. On an iPhone with the app, the link opens it straight away. Without the app, the link opens a web page that says how to get it.
 - **People you know:** anyone you share a list with now can be invited to another with one tap. The invitation waits in their lists until they accept it or say no.
 - The app never reads your contacts, and nobody can look you up.
 - **Public lists** are found by town and kind of place, on their own page in the menu. They also show on your profile. Anyone signed in can look, save a place to try, comment and react. Only the owner and the people they invite can add visits.
