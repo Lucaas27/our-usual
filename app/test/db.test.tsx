@@ -176,6 +176,7 @@ it("reads a diary saved before lists, with everything in none", () => {
       pricePence: 450,
       note: "Nice",
       dishes: ["Ramen"],
+      dishRatings: [],
       people: ["Alex"],
       photos: ["p.jpg"],
       lists: [],
@@ -191,6 +192,60 @@ it("reads a diary saved before lists, with everything in none", () => {
     changeVisit("v", { score: 8, removedPhotos: [], newPhotos: [], addedLists: ["us"] });
     expect(readRecords().visits).toMatchObject([{ score: 8, lists: ["us"], photos: ["p.jpg"] }]);
   });
+});
+
+it("takes in the ratings that an earlier version passed on, and keeps the old answers", () => {
+  const { DatabaseSync } = jest.requireActual("node:sqlite");
+  const old = new DatabaseSync(":memory:");
+  // As the version before left it: every step but the last one.
+  const steps: string[] = [];
+  jest.isolateModules(() => {
+    openWith(new DatabaseSync(":memory:"), (sql) => void steps.push(sql));
+    expect((require("../src/db") as typeof Database).startProblem()).toBeUndefined();
+  });
+  const before = steps.filter((sql) => !sql.includes("PRAGMA")).slice(0, -1);
+  old.exec(before.join(";\n"));
+  const unknown = {
+    mood: "happy",
+    dishRatings: [
+      { dish: "Ramen", rating: "loved" },
+      { dish: "Tea", rating: "superb" },
+      { dish: "Taken off", rating: "ok" },
+      "nonsense",
+      { dish: "Cake", rating: "not-again" },
+    ],
+  };
+  old.exec(`INSERT INTO places (id, name, kind) VALUES ('a', 'Test Café', 'Coffee');
+    INSERT INTO visits (id, place_id, visited_on, score, would_go_back, unknown) VALUES
+      ('v', 'a', '2026-01-02', 7, 0, '${JSON.stringify(unknown)}'),
+      ('w', 'a', '2026-01-01', 7, 1, '{}'),
+      ('x', 'a', '2025-01-01', 7, NULL, '{"dishRatings":"none"}');
+    INSERT INTO dishes (visit_id, position, name) VALUES ('v', 0, 'Ramen'), ('v', 1, 'Tea'),
+      ('v', 2, 'Cake'), ('w', 0, 'Ramen'), ('x', 0, 'Ramen');
+    INSERT INTO account_here VALUES (1, 'sam', 7);
+    PRAGMA user_version = ${before.length};`);
+  jest.isolateModules(() => {
+    openWith(old);
+    const { changeVisit } = require("../src/places") as typeof Places;
+    const { readRecords } = require("../src/records") as typeof Records;
+    const visit = (id: string) => readRecords().visits.find((one) => one.id === id);
+    expect(visit("v")).toMatchObject({
+      dishes: ["Ramen", "Tea", "Cake"],
+      dishRatings: [
+        { dish: "Ramen", rating: "loved" },
+        { dish: "Cake", rating: "not-again" },
+      ],
+      wouldGoBack: false,
+    });
+    expect(visit("w")).toMatchObject({ dishRatings: [], wouldGoBack: true });
+    expect(visit("x")).toMatchObject({ dishRatings: [] });
+    changeVisit("w", { score: 8, dishes: ["Ramen"], removedPhotos: [], newPhotos: [] });
+    expect(visit("w")).toMatchObject({ score: 8, wouldGoBack: true });
+  });
+  expect(old.prepare("SELECT unknown FROM visits WHERE id = 'v'").all()).toEqual([
+    { unknown: '{"mood":"happy"}' },
+  ]);
+  expect(old.prepare("SELECT seen FROM account_here").all()).toEqual([{ seen: 0 }]);
 });
 
 describe("a step that fails", () => {

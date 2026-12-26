@@ -1,12 +1,15 @@
 import { useRouter } from "expo-router";
 import { Pencil } from "lucide-react-native";
-import { Pressable, StyleSheet, View } from "react-native";
+import { useState } from "react";
+import { Alert, Pressable, StyleSheet, View } from "react-native";
+import { type Rating, ratingOf, ratingWords } from "../dish-ratings";
 import {
   dayName,
   gapName,
   type Kind,
   listed,
   type Place,
+  rateDish,
   toDate,
   today,
   toPounds,
@@ -14,6 +17,8 @@ import {
 } from "../places";
 import { useTheme } from "../theme";
 import { Photo } from "./photo";
+import { RatingMark } from "./rating-mark";
+import { RatingSheet } from "./rating-sheet";
 import { ScoreCup } from "./score-cup";
 import { Text } from "./text";
 
@@ -40,8 +45,7 @@ function TimelineVisit({ visit, kind, before }: { visit: Visit; kind: Kind; befo
   ]
     .filter(Boolean)
     .join(", ");
-  const isBare =
-    visit.dishes.length === 0 && !about && !visit.note && visit.wouldGoBack === undefined;
+  const isBare = visit.dishes.length === 0 && !about && !visit.note;
   return (
     <View style={{ flexDirection: "row", gap: 12 }}>
       <View accessible accessibilityLabel={dayName(visit.visitedOn)} style={styles.date}>
@@ -67,20 +71,18 @@ function TimelineVisit({ visit, kind, before }: { visit: Visit; kind: Kind; befo
         <View style={{ flexDirection: "row", gap: 4 }}>
           <View style={{ flex: 1, gap: 3, paddingTop: 2 }}>
             {visit.dishes.length > 0 ? (
-              <Text weight={600} size={17}>
-                {visit.dishes.join(", ")}
-              </Text>
+              <View style={styles.dishes}>
+                {visit.dishes.map((dish, index) => (
+                  // Two of the same dish are fine, and nothing else tells them apart.
+                  <HadDish key={`${index} ${dish}`} dish={dish} visit={visit} />
+                ))}
+              </View>
             ) : null}
             {about ? (
               <Text size={15} colour={colours.muted}>
                 {about}
               </Text>
             ) : null}
-            {visit.wouldGoBack === undefined ? null : (
-              <Text size={15} colour={colours.muted}>
-                {visit.wouldGoBack ? "Would go back" : "Wouldn’t go back"}
-              </Text>
-            )}
             {isBare ? (
               <Text size={15} colour={colours.muted} style={{ paddingTop: 9 }}>
                 Only a score
@@ -120,7 +122,61 @@ function TimelineVisit({ visit, kind, before }: { visit: Visit; kind: Kind; befo
   );
 }
 
+/** A dish on a saved visit. A tap says how it was, or changes that. */
+function HadDish({ dish, visit }: { dish: string; visit: Visit }) {
+  const { colours } = useTheme();
+  const [isAsking, setIsAsking] = useState(false);
+  const rating = ratingOf(visit.dishRatings, dish);
+  const rate = (chosen?: Rating) => {
+    setIsAsking(false);
+    try {
+      rateDish(visit.id, dish, chosen);
+    } catch (error) {
+      console.error(error);
+      Alert.alert("That didn’t work", "Your rating wasn’t saved, so try again.");
+    }
+  };
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={rating ? `${dish}, ${ratingWords[rating]}` : `Rate ${dish}`}
+        accessibilityHint={rating ? "Changes your rating" : undefined}
+        onPress={() => setIsAsking(true)}
+        style={styles.dish}
+      >
+        {rating ? (
+          <View style={styles.mark}>
+            <RatingMark rating={rating} size={17} colour={colours.accent} />
+          </View>
+        ) : null}
+        <Text weight={600} size={17} style={{ flexShrink: 1 }}>
+          {dish}
+        </Text>
+        {rating ? null : (
+          <Text weight={600} size={15} colour={colours.accent}>
+            Rate
+          </Text>
+        )}
+      </Pressable>
+      {isAsking ? (
+        <RatingSheet dish={dish} rating={rating} onRate={rate} onClose={() => setIsAsking(false)} />
+      ) : null}
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
+  // Lines tall enough for a finger, with the first one level with the score.
+  dishes: { marginTop: -10 },
+  dish: {
+    minHeight: 44,
+    paddingVertical: 4,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  mark: { width: 18, alignItems: "center" },
   date: { width: 34, alignItems: "center", paddingTop: 2 },
   line: { position: "absolute", left: 21, top: 0, bottom: 0, width: 2 },
   dot: { height: 48, borderRadius: 22 },

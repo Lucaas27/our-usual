@@ -108,11 +108,12 @@ it("offers what you had there before, the most often first, without an account",
   expect(chips()).toHaveLength(4);
   expect(chips()[0]).toBe("Add tea");
   await press("Add tea");
+  await press("Add without rating");
   expect(chips()).toContain("Remove tea");
   await press("Add a dish");
   expect(screen.getByText("You’ve had here")).toBeOnTheScreen();
   expect(screen.queryByText("From your lists and public lists")).toBeNull();
-  expect(screen.getByRole("button", { name: "Remove tea, 2 times" })).toBeSelected();
+  expect(screen.getByRole("button", { name: "tea, 2 times, not rated" })).toBeOnTheScreen();
   expect(asked).toEqual([]);
   await press("Done");
   await press("8");
@@ -158,8 +159,9 @@ it("offers what people in your lists and in public lists had, each once", async 
   expect(chips()).toEqual(["Add Tea", "Add Gyoza", "Add Miso"]);
   await press("Add a dish");
   await press("Add Miso, 2 people");
+  await press("OK");
   expect(screen.getByRole("button", { name: "Add Gyoza, 3 people" })).not.toBeSelected();
-  expect(screen.getByRole("button", { name: "Remove Miso, 2 people" })).toBeSelected();
+  expect(screen.getByRole("button", { name: "Miso, 2 people, OK" })).toBeOnTheScreen();
 });
 
 it("still offers what the phone knows without signal", async () => {
@@ -182,6 +184,13 @@ it("finds a dish by typing part of it, or adds what was typed", async () => {
   expect(screen.getAllByRole("button", { name: "Add Flat white" })).toHaveLength(2);
   await fireEvent.changeText(box, "White tea ");
   await press("Add “White tea”");
+  // Nothing is added until there is an answer, and what was typed isn't lost.
+  await fireEvent.press(
+    screen.getAllByRole("button", { name: "Close", includeHiddenElements: true }).at(-1)!,
+  );
+  expect(box.props.value).toBe("White tea ");
+  await press("Add “White tea”");
+  await press("Add without rating");
   expect(box.props.value).toBe("");
   expect(screen.getByText("Added by you")).toBeOnTheScreen();
   await press("Done");

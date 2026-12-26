@@ -2,7 +2,8 @@ import { Link, useRouter } from "expo-router";
 import { type ReactNode, useMemo, useState } from "react";
 import { Pressable, SectionList, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { noteAround, searchDiary } from "../diary-search";
+import { lovedMatches, noteAround, searchDiary } from "../diary-search";
+import { ratingWords } from "../dish-ratings";
 import {
   addressToTellApart,
   capital,
@@ -88,6 +89,8 @@ export default function SearchScreen() {
 function FoundVisit({ entry, typed }: { entry: Entry; typed: string }) {
   const { place, visit } = entry;
   const note = noteAround(visit.note, typed);
+  // Says why it comes before the others.
+  const loved = lovedMatches(typed, entry);
   return (
     <Row
       id={place.id}
@@ -95,6 +98,7 @@ function FoundVisit({ entry, typed }: { entry: Entry; typed: string }) {
       title={place.name}
       lines={[
         visitLine(visit) || place.kind,
+        loved.length > 0 ? `${ratingWords.loved}: ${loved.join(", ")}` : undefined,
         note && `“${note}”`,
         [capital(dateName(visit.visitedOn)), addressToTellApart(place)].filter(Boolean).join(", "),
       ]}

@@ -121,16 +121,14 @@ it("opens the chosen place in Google Maps, or in Apple Maps without it", async (
   hasGoogle.mockRestore();
 });
 
-it('takes "Would go back" from the last visit, and hides it without an answer', async () => {
-  const visit = (visitedOn: string, wouldGoBack?: boolean) =>
-    saveVisit({ place: place("Good"), score: 9, visitedOn, wouldGoBack });
-  visit("2020-01-01", true);
-  visit("2020-02-01", false);
+it("says when the last visit was, and opens the place's page", async () => {
+  const visit = (visitedOn: string) => saveVisit({ place: place("Good"), score: 9, visitedOn });
+  visit("2020-01-01");
+  visit("2020-02-01");
   await openMap();
-  expect(screen.getByLabelText("Would go back, No")).toBeOnTheScreen();
   expect(screen.getByLabelText("Last visit, 1 Feb 2020")).toBeOnTheScreen();
   await act(async () => visit("2020-03-01"));
-  expect(screen.queryByLabelText(/Would go back/)).toBeNull();
+  expect(screen.getByLabelText("Last visit, 1 Mar 2020")).toBeOnTheScreen();
   await press("See your 3 visits");
   expect(await screen.findByText("Your visits")).toBeOnTheScreen();
 });

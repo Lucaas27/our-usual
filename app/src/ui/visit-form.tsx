@@ -13,14 +13,15 @@ import {
 } from "react-native";
 import { GestureDetector, useNativeGesture } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ratingOf } from "../dish-ratings";
 import { useDishIdeas } from "../dishes";
 import type { WrittenVisit } from "../draft";
 import { draftPhotoName, photoUri } from "../photos";
+import { sameName } from "../names";
 import {
   dayName,
   type Kind,
   type PlaceInfo,
-  sameName,
   toPence,
   today,
   toPounds,
@@ -30,8 +31,9 @@ import { onPicture, useTheme } from "../theme";
 import { AboveKeyboard } from "./above-keyboard";
 import { Button } from "./button";
 import { DaySheet } from "./day-sheet";
-import { DishChip } from "./dish-chip";
-import { DishSheet, maxDishes } from "./dish-sheet";
+import { AddedDish, DishChip } from "./dish-chip";
+import { DishSheet } from "./dish-sheet";
+import { AskAboutDish, type Asked, useDraftDishes } from "./draft-dishes";
 import { KindPicture } from "./kind-picture";
 import { KindPill } from "./kind-pill";
 import { KindSheet } from "./kind-sheet";
@@ -54,8 +56,10 @@ export function useVisitDraft(
   { fromList, kept }: { fromList?: string; kept?: WrittenVisit } = {},
 ) {
   const [score, setScore] = useState(kept?.score ?? visit?.score);
-  const [wouldGoBack, setWouldGoBack] = useState(kept?.wouldGoBack ?? visit?.wouldGoBack);
-  const [dishes, setDishes] = useState(kept?.dishes ?? visit?.dishes ?? []);
+  const dishes = useDraftDishes(
+    kept?.dishes ?? visit?.dishes ?? [],
+    kept?.dishRatings ?? visit?.dishRatings ?? [],
+  );
   const paid = visit?.pricePence === undefined ? "" : toPounds(visit.pricePence);
   const [price, setPrice] = useState(kept?.price ?? paid);
   // Left undefined for today, so a visit saved after midnight gets the right day.
@@ -73,10 +77,7 @@ export function useVisitDraft(
   return {
     score,
     setScore,
-    wouldGoBack,
-    setWouldGoBack,
     dishes,
-    setDishes,
     price,
     setPrice,
     badPrice,
@@ -93,8 +94,10 @@ export function useVisitDraft(
     /** Whether closing now would lose anything. */
     hasWork:
       score !== visit?.score ||
-      wouldGoBack !== visit?.wouldGoBack ||
-      !isSameList(dishes, visit?.dishes ?? []) ||
+      !isSameList(dishes.names, visit?.dishes ?? []) ||
+      dishes.names.some(
+        (name) => ratingOf(dishes.ratings, name) !== ratingOf(visit?.dishRatings ?? [], name),
+      ) ||
       price !== paid ||
       visitedOn !== visit?.visitedOn ||
       !isSameList(people, visit?.people ?? []) ||
@@ -105,8 +108,8 @@ export function useVisitDraft(
       lists.isChanged,
     written: {
       score,
-      wouldGoBack,
-      dishes,
+      dishes: dishes.names,
+      dishRatings: dishes.ratings,
       price,
       // It may be picked up again on another day.
       visitedOn: visitedOn ?? today(),
@@ -126,8 +129,8 @@ export function useVisitDraft(
             ? "Adding photos…"
             : undefined,
     details: {
-      wouldGoBack,
-      dishes,
+      dishes: dishes.names,
+      dishRatings: dishes.ratings,
       pricePence,
       visitedOn,
       people,
@@ -171,7 +174,8 @@ export function VisitForm({
   const [writing, setWriting] = useState(false);
   const { colours, isDark } = useTheme();
   const insets = useSafeAreaInsets();
-  const { photos, people } = draft;
+  const { photos, people, dishes } = draft;
+  const [asked, setAsked] = useState<Asked>();
   const shown = Math.min(picked, photos.photos.length - 1);
   const uri = photos.photos[shown];
   const day = draft.visitedOn ?? today();
@@ -185,16 +189,19 @@ export function VisitForm({
   };
   const ideas = useDishIdeas(place);
   // The first few that aren't on the visit yet.
-  const likely =
-    draft.dishes.length < maxDishes
-      ? [...ideas.mine, ...ideas.others]
-          .map(({ name }) => name)
-          .filter((name) => !draft.dishes.some((dish) => sameName(dish, name)))
-          .slice(0, fewIdeas)
-      : [];
+  const likely = dishes.isFull
+    ? []
+    : [...ideas.mine, ...ideas.others]
+        .map(({ name }) => name)
+        .filter((name) => !dishes.names.some((dish) => sameName(dish, name)))
+        .slice(0, fewIdeas);
   const openSheet = (sheet: "day" | "people" | "kind" | "dishes") => {
     Keyboard.dismiss();
     setOpen(sheet);
+  };
+  const ask = (one: Asked) => {
+    Keyboard.dismiss();
+    setAsked(one);
   };
 
   const scroll = useNativeGesture({ disableReanimated: true });
@@ -340,15 +347,14 @@ export function VisitForm({
               />
             </View>
             <View style={styles.dishes}>
-              {draft.dishes.map((dish, index) => (
-                <DishChip
+              {dishes.names.map((dish, index) => (
+                <AddedDish
                   // Two of the same dish are fine, and nothing else tells them apart.
                   key={`${index} ${dish}`}
                   name={dish}
-                  isPicked
-                  onPress={() =>
-                    draft.setDishes(draft.dishes.filter((_, other) => other !== index))
-                  }
+                  rating={ratingOf(dishes.ratings, dish)}
+                  onRate={() => ask({ name: dish, isNew: false })}
+                  onRemove={() => dishes.removeAt(index)}
                 />
               ))}
               {likely.map((name) => (
@@ -356,10 +362,10 @@ export function VisitForm({
                   key={name}
                   name={name}
                   isPicked={false}
-                  onPress={() => draft.setDishes([...draft.dishes, name])}
+                  onPress={() => ask({ name, isNew: true })}
                 />
               ))}
-              {draft.dishes.length < maxDishes ? (
+              {dishes.isFull ? null : (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Add a dish"
@@ -375,35 +381,15 @@ export function VisitForm({
                     {likely.length > 0 ? "More" : "Add a dish"}
                   </Text>
                 </Pressable>
-              ) : null}
+              )}
             </View>
+            {dishes.names.some((name) => !ratingOf(dishes.ratings, name)) ? (
+              <Text size={14} colour={colours.muted}>
+                Tap a dish to rate it
+              </Text>
+            ) : null}
 
-            <View style={[styles.between, { marginVertical: 10 }]}>
-              <Question>Would I go back?</Question>
-              <View style={[styles.choice, { backgroundColor: colours.card }]}>
-                {[true, false].map((value) => {
-                  const selected = draft.wouldGoBack === value;
-                  return (
-                    <Pressable
-                      key={String(value)}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected }}
-                      onPress={() => draft.setWouldGoBack(selected ? undefined : value)}
-                      style={[
-                        styles.option,
-                        selected ? { backgroundColor: colours.accent } : undefined,
-                      ]}
-                    >
-                      <Text weight={600} colour={selected ? colours.onAccent : colours.muted}>
-                        {value ? "Yes" : "No"}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            <View style={{ flexDirection: "row", gap: 10 }}>
+            <View style={{ flexDirection: "row", gap: 10, marginTop: 10 }}>
               <Tile label="When" value={dayName(day, "short")} onPress={() => openSheet("day")}>
                 <CalendarDays size={22} color={colours.muted} />
               </Tile>
@@ -499,14 +485,21 @@ export function VisitForm({
       ) : null}
       {open === "dishes" ? (
         <DishSheet
-          dishes={draft.dishes}
-          onDishes={draft.setDishes}
+          dishes={dishes}
           // A price that is already there is what was really paid.
           onTotal={(pence) => {
             if (draft.price.trim() === "") draft.setPrice(toPounds(pence));
           }}
           ideas={ideas}
           onClose={() => setOpen(undefined)}
+        />
+      ) : null}
+      {asked ? (
+        <AskAboutDish
+          asked={asked}
+          dishes={dishes}
+          onDone={() => setAsked(undefined)}
+          onClose={() => setAsked(undefined)}
         />
       ) : null}
       {open === "people" ? (
@@ -597,14 +590,6 @@ const styles = StyleSheet.create({
     gap: 8,
     borderWidth: 1.5,
     borderStyle: "dashed",
-  },
-  choice: { flexDirection: "row", padding: 3, borderRadius: 14 },
-  option: {
-    minWidth: 68,
-    minHeight: 44,
-    borderRadius: 11,
-    alignItems: "center",
-    justifyContent: "center",
   },
   tile: {
     flex: 1,

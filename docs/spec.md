@@ -23,12 +23,12 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - **Been** opens on **Latest**: every visit by date, newest first and grouped by month, each on its own card with its photo (or the drawing for its kind of place), what you had, who with and the note.
 - **Best** shows each place once, with your best photo, score, last visit and distance. Highest score first.
 - **Month** is a calendar with your photos on the days you went out. A day with several visits shows how many. Tap a day to see its visits. The arrows or a swipe change the month, back to any month and up to this one. Places to try have no day, so that tab has no Month.
-- **Search**, at the top right, finds visits and places to try by place, kind, dish, person or note. It ignores capitals and accents, and runs on the phone.
-- Sort by score, nearest or most recent. Filter by kind, "good for" and "would go back".
+- **Search**, at the top right, finds visits and places to try by place, kind, dish, person or note. It ignores capitals and accents, and runs on the phone. Visits with a dish you loved that matches come first.
+- Sort by score, nearest or most recent. Filter by kind and "good for".
 - **Kinds:** coffee, restaurant, pub or bar, bakery or dessert, and takeaway or street food. The app fills this in when it can, and you can change it.
 - The menu at the bottom has Diary, My lists, Public and Profile. An amber dot on My lists means something new there. In its middle, a **+** logs a visit from any of the four.
 - **Near you now:** if location is already allowed and somewhere you want to try is within about 15 minutes' walk, one line at the top of the diary says so and opens it. You can hide it for the day. It never asks for location, and there is no notification.
-- A List / Month / Map switch sits at the top left of the diary. The map shows score pins, and a different pin for "want to try". Under it is the chosen place, with its last visit and whether you'd go back. That answer comes from the last visit only, and is hidden if it has none.
+- A List / Month / Map switch sits at the top left of the diary. The map shows score pins, and a different pin for "want to try". Under it is the chosen place, with its last visit.
 - **Other places on the map:** the map opens where you are, if you allow location. Close up, it also shows the real places around, with their names. Tap one to log a visit there or save it to try. A row of buttons shows only one kind of place, yours and others alike, until you tap it again or leave the map.
 - **Finding somewhere on the map:** type a town, an area, a postcode or a place's name, and the map goes there. A pin marks a full postcode. Towns and postcodes are found on the phone, without signal. The search in the list and calendar looks through your diary instead.
 
@@ -37,7 +37,8 @@ People who enjoy eating and drinking out and want their own record, not stranger
 ### 2. Log a visit
 
 - **Needed:** the place and a score from 1 to 10. After a whole number you can add one decimal, such as 9.2.
-- **Optional, on the same screen:** photos (up to 6), what you had (tap a dish that you, people in your lists, or at least two people in public lists had there before, tap it on a photo of the menu, or type it), price, "Would I go back?" (yes or no), the date, who you were with, and a note for future you.
+- **Optional, on the same screen:** photos (up to 6), what you had (tap a dish that you, people in your lists, or at least two people in public lists had there before, tap it on a photo of the menu, or type it), how each dish was, price, the date, who you were with, and a note for future you.
+- **Rating a dish:** tapping a dish asks "How was it?": Loved it, OK or Not again. You can also add it without a rating, and tapping outside adds nothing. A small symbol on the dish shows its rating. Its name opens the question again, and its × takes the dish off. "Tap a dish to rate it" shows only while one has no rating. Dishes added several at once from a menu aren't asked about one by one.
 - The date starts as today. It can be any earlier day, never one still to come.
 - People are only names. You type a name once, and it's offered again, most recent first. The app never reads your contacts.
 - "Good for" tags (a date, a group, a quick bite, working, a special occasion) come later, with the filters.
@@ -48,7 +49,9 @@ People who enjoy eating and drinking out and want their own record, not stranger
 ### 3. Place page
 
 - Photos, score, address, small map and a button that opens Google Maps, or Apple Maps on a phone without it.
-- Your first and last visit, and what you ordered most.
+- Your first and last visit.
+- **Order again**, **Not again** and **Also had**: your dishes there, by your latest rating of each. Earlier ratings show below it. Until you rate something, it shows what you ordered most.
+- Each dish of a visit shows its rating, or **Rate** if it has none, for old visits too. A tap saves it at once.
 - Every visit, newest first, on a timeline with the time between them: what you had, who with, price, note and photos.
 - In a shared list of two, both scores are shown side by side: "You 9, Sam 6". With three or more, the second one is the group's average. It includes your score, and each person counts once. A small badge on each says whose it is, because colour alone doesn't: the person's photo or initial, or a people icon for the average. Screen readers say it in words. This page also shows everyone's own score.
 - If you haven't been to a place in a shared list, a "+" takes the place of your score, to add your review.
@@ -97,7 +100,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 
 You can change or delete only your own visits and comments. A list's owner can take any visit or comment out of the list. That is for good: whoever's visit it was can't put it back in that list.
 
-**What others see:** the place, score, date, dishes, photos, and whether you'd go back. **Never** what you paid or who you were with. A visit's note is private too, unless you switch on **Share this note** for that visit. The switch shows once the visit has a note and is in a list.
+**What others see:** the place, score, date, dishes and photos. **Never** what you paid, who you were with or how you rated a dish. A visit's note is private too, unless you switch on **Share this note** for that visit. The switch shows once the visit has a note and is in a list.
 
 **Someone's profile:** tap a person to see their name, photo and the lists you're allowed to see. You can open the profile of anyone you share a list with, or whose public list you're looking at. If they show themselves in a public list, it also says the month they joined.
 
@@ -209,7 +212,7 @@ Change any of these by number.
 
 1. **Scores go from 1 to 10, with one decimal if you want it.** A whole number is one tap. The owner asked for decimals on 23 December 2026.
 2. **Only the place and score are needed.** Everything else is optional, to keep logging quick.
-3. **"Would you go back?" is separate from the score.**
+3. **Each dish has a rating of its own, separate from the score.** A place can be a 9 with one dish you wouldn't order again. It replaced "Would you go back?" on 26 December 2026, which said less than the score already does. Only you see your ratings.
 4. **A visit can be in several lists, or in none.** It always stays in your diary. Changed on 24 December 2026: one list each would mean logging a meal twice to share it with two groups.
 5. **Everything is private until you share it,** one visit at a time.
 6. **Nobody else ever sees prices or who you were with, and a note only if you share it.** Notes start private, because they are written to yourself. Changed on 24 December 2026: the owner found that a list without notes leaves out what someone thought.

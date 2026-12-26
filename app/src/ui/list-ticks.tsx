@@ -71,7 +71,7 @@ export function useListTicks(before: string[] = [], alsoTicked?: string, kept?: 
 
 const whatOthersSee = {
   visit:
-    "People in a list see the place, score, date, dishes, photos and whether you’d go back. Never the price or who was there.",
+    "People in a list see the place, score, date, dishes and photos. Never the price or who was there.",
   want: "People in a list see the place. Never your note.",
 };
 

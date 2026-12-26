@@ -421,6 +421,7 @@ describe("a place in the list", () => {
       entry("alex", "a1", "Noodle Arch", { visitedOn: today(), score: 9.4, dishes: ["Ramen"] }),
       entry("sam", "s1", "Noodle Arch", {
         dishes: ["Miso", "Tea"],
+        // A server or list from before may still say this, and nobody is shown it.
         wouldGoBack: true,
         photos: ["p.jpg"],
         note: "Ask for the counter",
@@ -429,8 +430,9 @@ describe("a place in the list", () => {
     ];
     await open(placeUrl("Noodle Arch"));
     expect(await screen.findByText("Today, Ramen")).toBeOnTheScreen();
-    expect(screen.getByText(/^1 Dec.*, Miso, Tea, would go back$/)).toBeOnTheScreen();
-    expect(screen.getByText(/^2 Nov.*, wouldn’t go back$/)).toBeOnTheScreen();
+    expect(screen.getByText(/^1 Dec.*, Miso, Tea$/)).toBeOnTheScreen();
+    expect(screen.getByText(/^2 Nov/)).toBeOnTheScreen();
+    expect(screen.queryByText(/go back/)).toBeNull();
     expect(screen.getByText("Ask for the counter")).toBeOnTheScreen();
     expect(screen.getByRole("imagebutton", { name: "Photo 1 from Sam’s visit" })).toBeOnTheScreen();
     // Both of Sam's visits count, as one score.

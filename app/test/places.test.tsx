@@ -64,7 +64,7 @@ it("changes everything about a visit and nothing about another", async () => {
   changeVisit(visit.id, {
     score: 9.1,
     visitedOn: "2025-12-31",
-    wouldGoBack: true,
+    dishRatings: [{ dish: "cake", rating: "loved" }],
     dishes: ["Cake", " Filter ", ""],
     people: ["Priya"],
     pricePence: 780,
@@ -77,7 +77,7 @@ it("changes everything about a visit and nothing about another", async () => {
       id: visit.id,
       score: 9.1,
       visitedOn: "2025-12-31",
-      wouldGoBack: true,
+      dishRatings: [{ dish: "Cake", rating: "loved" }],
       dishes: ["Cake", "Filter"],
       people: ["Priya"],
       pricePence: 780,

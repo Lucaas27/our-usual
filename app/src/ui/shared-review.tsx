@@ -65,17 +65,7 @@ export function SharedReview({
   const at = { listId, personId, id: entry.id };
   const day = visit && dateName(visit.visitedOn, "short");
   const about = visit
-    ? [
-        capital(day ?? ""),
-        ...visit.dishes,
-        visit.wouldGoBack === undefined
-          ? undefined
-          : visit.wouldGoBack
-            ? "would go back"
-            : "wouldn’t go back",
-      ]
-        .filter(Boolean)
-        .join(", ")
+    ? [capital(day ?? ""), ...visit.dishes].filter(Boolean).join(", ")
     : `${isMine ? "Want" : "Wants"} to try it`;
   const wait = waitFrom(entry.photosWait);
   const comments = entry.comments.length;

@@ -62,7 +62,7 @@ export type SharedEntry = {
    * Missing for a place to try. Its note is there only if its author shares it. For someone outside a
    * public list, `visitedOn` is only the month, such as 2026-12.
    */
-  visit?: Pick<SavedVisit, "visitedOn" | "score" | "wouldGoBack" | "dishes" | "photos" | "note">;
+  visit?: Pick<SavedVisit, "visitedOn" | "score" | "dishes" | "photos" | "note">;
   /** In a visit of one's own: why people outside the list don't see its photos yet. */
   photosWait?: PhotosWait;
   /** In a visit of one's own: the photos that a check keeps from others, by their names. */
@@ -506,8 +506,8 @@ function entryFrom({ body, kind, ...raw }: RawEntry): SharedEntry | undefined {
   if (kind === "want") return entry;
   const visit = { ...body, id: raw.id, placeId: "shared", people: [], createdAt: "shared" };
   if (kind !== "visit" || !isVisit(visit)) return undefined;
-  const { visitedOn, score, wouldGoBack, dishes, photos, note } = visit;
-  return { ...entry, visit: { visitedOn, score, wouldGoBack, dishes, photos, note } };
+  const { visitedOn, score, dishes, photos, note } = visit;
+  return { ...entry, visit: { visitedOn, score, dishes, photos, note } };
 }
 
 function listsFrom(answer: unknown): Lists {

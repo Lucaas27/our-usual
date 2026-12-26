@@ -125,6 +125,21 @@ const migrations = [
   // on another phone moves here from what this version didn't know.
   `ALTER TABLE wants ADD COLUMN link TEXT;
   UPDATE account_here SET seen = 0;`,
+  // How each dish was, for its owner only. What a newer version said of it before this one could read
+  // it moves out of `unknown`, or the next change here would take it away. Whatever isn't one of the
+  // three is passed over. Everything is asked for again, for the same reason as above.
+  // `would_go_back` in `visits` is no longer asked or shown. The answers stay, and still go to the
+  // account as they were, until the owner decides to delete them.
+  `ALTER TABLE dishes ADD COLUMN rating TEXT CHECK (rating IN ('loved', 'ok', 'not-again'));
+  UPDATE dishes SET rating = (
+    SELECT json_extract(visits.unknown, one.fullkey || '.rating')
+    FROM visits, json_each(visits.unknown, '$.dishRatings') AS one
+    WHERE visits.id = dishes.visit_id
+      AND json_extract(visits.unknown, one.fullkey || '.dish') = dishes.name
+      AND json_extract(visits.unknown, one.fullkey || '.rating') IN ('loved', 'ok', 'not-again')
+    LIMIT 1);
+  UPDATE visits SET unknown = json_remove(unknown, '$.dishRatings');
+  UPDATE account_here SET seen = 0;`,
 ];
 
 /** The server takes no visit or place to try that names more. */

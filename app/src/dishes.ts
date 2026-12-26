@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useProfile } from "./account";
+import { dishesAt } from "./dish-ratings";
 import { findDishes, readListContent, useLists } from "./lists";
-import { dishesAt, type PlaceInfo, sameName, samePlace, usePlaces } from "./places";
+import { sameName } from "./names";
+import { type PlaceInfo, samePlace, usePlaces } from "./places";
 
 export type DishIdeas = {
   /** What this person had there before, the most often first. */

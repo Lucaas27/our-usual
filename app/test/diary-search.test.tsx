@@ -86,6 +86,7 @@ it("reads what is in the diary once, however many letters are typed", () => {
   const visit = {
     id: "one",
     dishes: ["Pie"],
+    dishRatings: [],
     people: [],
     get note() {
       read += 1;
@@ -103,7 +104,10 @@ it("reads what is in the diary once, however many letters are typed", () => {
 
 it("finds the same whatever the accents, capitals and signs", () => {
   const search = (note: string, typed: string) => {
-    const entry = { visit: { dishes: [], people: [], note }, place: { name: "A", kind: "Coffee" } };
+    const entry = {
+      visit: { dishes: [], dishRatings: [], people: [], note },
+      place: { name: "A", kind: "Coffee" },
+    };
     return searchDiary(typed, [entry] as unknown as Entry[], []).entries.length > 0;
   };
   // Typed as one letter, or as a letter and its accent.

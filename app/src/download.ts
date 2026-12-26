@@ -19,7 +19,7 @@ export type Download = {
   madeOn: string;
   places: SavedPlace[];
   /** `photos` are paths inside the zip. */
-  visits: (SavedVisit & { photosMissing: number })[];
+  visits: (Omit<SavedVisit, "wouldGoBack"> & { photosMissing: number })[];
   wants: SavedWant[];
   lists: { id: string; name: string; audience: Audience }[];
 };
@@ -83,7 +83,9 @@ async function writeDiary(zip: File) {
         photos.push(path);
       }
       const photosMissing = visit.photos.length - photos.length;
-      diary.visits.push({ ...visit, lists: own(visit.lists), photos, photosMissing });
+      // No longer asked or shown, so not here either.
+      const { wouldGoBack: _, ...rest } = visit;
+      diary.visits.push({ ...rest, lists: own(visit.lists), photos, photosMissing });
     }
     // Last, because only now is it known which photos are in it.
     const text = new TextEncoder();

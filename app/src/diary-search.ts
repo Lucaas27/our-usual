@@ -1,3 +1,4 @@
+import { lovedDishes } from "./dish-ratings";
 import type { Entry, Want } from "./places";
 
 /** One letter at a time without its accent or capital, so a match can be found in the original. */
@@ -33,24 +34,38 @@ function textOf(one: object, fields: () => (string | undefined)[]) {
 /** Whether every word is somewhere in it, in any order. */
 const hasAll = (words: string[], text: string) => words.every((word) => text.includes(word));
 
-/** Visits and places to try that mention every word you typed. */
+/** The dishes on a visit that you loved and that have a word you typed. */
+export function lovedMatches(text: string, { visit, place }: Entry) {
+  const words = wordsIn(text);
+  return lovedDishes(visit, place, (dish) => {
+    const folded = foldAll(dish);
+    return words.some((word) => folded.includes(word));
+  });
+}
+
+/**
+ * Visits and places to try that mention every word you typed. Visits with a dish that you loved, and
+ * that you may be looking for, come first.
+ */
 export function searchDiary(text: string, entries: Entry[], wants: Want[]) {
   const words = wordsIn(text);
   if (words.length === 0) return { entries: [], wants: [] };
-  return {
-    entries: entries.filter(({ place, visit }) =>
-      hasAll(
-        words,
-        textOf(visit, () => [
-          place.name,
-          place.kind,
-          place.address,
-          ...visit.dishes,
-          ...visit.people,
-          visit.note,
-        ]),
-      ),
+  const found = entries.filter(({ place, visit }) =>
+    hasAll(
+      words,
+      textOf(visit, () => [
+        place.name,
+        place.kind,
+        place.address,
+        ...visit.dishes,
+        ...visit.people,
+        visit.note,
+      ]),
     ),
+  );
+  const loved = new Set(found.filter((entry) => lovedMatches(text, entry).length > 0));
+  return {
+    entries: [...loved, ...found.filter((entry) => !loved.has(entry))],
     wants: wants.filter((want) =>
       hasAll(
         words,
