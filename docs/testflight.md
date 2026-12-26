@@ -27,6 +27,26 @@ When a screen on the main path changes, change its steps in `app/simulator/` in 
 
 They don't run on GitHub. Its machines would have to build both versions for a simulator, on top of the build for TestFlight, and a simulated iPhone on a busy machine sometimes fails for no reason. That would hold up urgent fixes.
 
+### Hidden details in photos
+
+Do this after each update of `expo-image-manipulator` or `expo-image-picker`. It proves what the privacy page says: that a photo loses its location and other hidden details before it is saved. `ID` is a simulated iPhone with nothing in it that matters, and the app from `app/simulator/build.sh`. In `app/`:
+
+1. Make six test photos and put them on it. They have a made-up location, camera, date, name, caption and thumbnail inside, and the command stops if they don't.
+
+   ```bash
+   swift simulator/photo-details.swift make /tmp/test-photos
+   xcrun simctl addmedia ID /tmp/test-photos/*
+   ```
+
+2. In the app, log a visit with all six, and save it. If someone is signed in, choose one as their profile photo too. The app says there is no connection, but by then it has made its copies.
+3. Look for those details in everything the app keeps:
+
+   ```bash
+   swift simulator/photo-details.swift find "$(xcrun simctl get_app_container ID com.tastediary.app data)"
+   ```
+
+It must list six photos, each "clean". Anything else it names is a hidden detail that was kept.
+
 ### Installing Maestro
 
 Maestro taps through the app. The tests need the version named in `app/simulator/run.sh`, and Java 17 or later (`brew install openjdk`). No account is needed, and the tests switch off its usage reports.
