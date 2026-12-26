@@ -262,8 +262,14 @@ it("shows someone's public lists only where they agreed to be shown", async () =
 	const { alex, sam, eve, list, town } = await shared("public");
 	const secret = await sam.make("Secret", "people");
 	await send(sam, visit("hidden", secret, town));
+	await env.DB.prepare(
+		"UPDATE people SET created_at = unixepoch('2026-11-30 23:59:59') WHERE id = ?",
+	)
+		.bind(alex.id)
+		.run();
 	const found = await profile(eve, alex);
 	expect(await found.json()).toMatchObject({
+		joinedIn: "2026-11",
 		id: alex.id,
 		name: "Alex",
 		more: false,

@@ -93,7 +93,7 @@ You can change or delete only your own visits and comments. A list's owner can t
 
 **What others see:** the place, score, date, dishes, photos, and whether you'd go back. **Never** what you paid or who you were with. A visit's note is private too, unless you switch on **Share this note** for that visit. The switch shows once the visit has a note and is in a list.
 
-**Someone's profile:** tap a person to see their name, photo and the lists you're allowed to see. You can open the profile of anyone you share a list with, or whose public list you're looking at.
+**Someone's profile:** tap a person to see their name, photo and the lists you're allowed to see. You can open the profile of anyone you share a list with, or whose public list you're looking at. If they show themselves in a public list, it also says the month they joined.
 
 ### 5. Account and settings
 

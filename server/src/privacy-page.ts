@@ -56,7 +56,7 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 <body>
 <main>
 <h1>Privacy in TasteDiary</h1>
-<p class="date">Last changed on 25 December 2026</p>
+<p class="date">Last changed on 26 December 2026</p>
 
 <div class="short">
 <ul>
@@ -94,7 +94,7 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 <ul>
 <li><strong>Only you</strong> see your prices, who you were with, and any note you haven’t chosen to share.</li>
 <li><strong>People in a list with you</strong> see your name and photo, the visits you put there, and your comments and reactions. A visit shows its place, day, score, dishes, photos and whether you’d go back.</li>
-<li><strong>Anyone with an account</strong> can see the same in a public list. If you joined someone else’s list that is public, your visits show there only if you agree. If you comment or react on a public list, your name and photo show with it.</li>
+<li><strong>Anyone with an account</strong> can see the same in a public list. If you joined someone else’s list that is public, your visits show there only if you agree. If you comment or react on a public list, your name and photo show with it. The month you joined shows on your profile in public lists.</li>
 <li><strong>We</strong> look at someone’s entries only to act on a report, fix a problem they ask us about, or if the law requires it.</li>
 </ul>
 

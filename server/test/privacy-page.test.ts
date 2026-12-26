@@ -27,6 +27,7 @@ it.each([
 	"once two people have reported that visit, and your own photo once two people have reported you, until a person has looked.",
 	"you can choose to add details of the problem: what kind it was, and where in the app’s code.",
 	"If you comment or react on a public list, your name and photo show with it.",
+	"The month you joined shows on your profile in public lists.",
 	"<strong>Phones signed in to an account you delete:</strong> up to a year.",
 	"a scrambled code of how you signed in stays after that, with the day you left, until we lift the ban.",
 	"The copy of a visit or profile goes within a day of us dealing with the report.",

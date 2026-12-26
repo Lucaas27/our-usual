@@ -173,10 +173,11 @@ publicLists.get("/public/people/:person", async (c) => {
 	const isTheirs = `SELECT lists.id FROM lists JOIN list_people AS who ON who.list_id = lists.id
 		WHERE ${isShown} AND who.person_id = ?2`;
 	const person = await c.env.DB.prepare(
-		`SELECT name, ${face} FROM people WHERE id = ?2 AND EXISTS (${isTheirs})`,
+		`SELECT name, ${face}, strftime('%Y-%m', created_at, 'unixepoch') AS joinedIn
+		FROM people WHERE id = ?2 AND EXISTS (${isTheirs})`,
 	)
 		.bind(me, id)
-		.first<{ name: string | null; photo: string | null }>();
+		.first<{ name: string | null; photo: string | null; joinedIn: string }>();
 	if (!person) {
 		return c.json({ error: "no_person" }, 404);
 	}
@@ -189,6 +190,8 @@ publicLists.get("/public/people/:person", async (c) => {
 		id,
 		name: person.name && mild(person.name),
 		photo: person.photo && (await hashOf(person.photo)),
+		// Someone new who takes another's name and photo then looks new. The month is all that anyone needs.
+		joinedIn: person.joinedIn,
 		...foundFrom(results),
 	});
 });
