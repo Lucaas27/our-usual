@@ -47,6 +47,10 @@ const seenByOthers = `'place', json_object('name', diary.body -> '$.place.name',
 	'photos', diary.body -> '$.photos',
 	'note', iif(json_type(diary.body, '$.noteShared') = 'true', diary.body ->> '$.note', NULL)`;
 
+/** What a computer said of its photos. Others never saw one that is "waiting" or "flagged". */
+const itsChecks = `(SELECT json_group_object(photo, concat_ws(', ', state, said)) FROM photo_checks
+	WHERE person_id = diary.person_id AND visit_id = diary.id)`;
+
 const visitPhoto = "'people/' || held.person_id || '/visits/' || diary.id || '/' || photo.value";
 const reportPhoto = "'people/' || held.person_id || '/reports/' || held.id || '/' || photo.value";
 
@@ -126,7 +130,7 @@ export const holdSteps = [
 	hold(
 		"shared",
 		`json_object('id', diary.id, 'kind', diary.kind, 'listId', entry.list_id,
-			'added', ${time("entry.added_at")}, ${seenByOthers})`,
+			'added', ${time("entry.added_at")}, ${seenByOthers}, 'checks', ${itsChecks})`,
 		theirEntries(),
 	),
 	hold(

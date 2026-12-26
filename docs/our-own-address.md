@@ -13,7 +13,7 @@ Cloudflare keeps the address of each request on our own domain for up to 31 days
 | `GET /public/dishes?place=…` | The real place they are logging | Refused. `POST /public/dishes` |
 | `/invitations/CODE`, `/invitations/CODE/join` | A code that lets someone in | Refused. `POST /invitations/look` and `/invitations/join` |
 | `/join#CODE` | Nothing. The code never leaves the phone | Allowed |
-| `/lists/…`, `/public/lists/ID/…`, `/people/…`, `/public/people/…`, `/diary/visits/…`, `/blocks/ID`, `/reports/ID` | Random IDs of a list, person, visit, photo, comment or report, and which reaction | Allowed. They open nothing without a key, but show that one internet address asked about them, or blocked that person |
+| `/lists/…`, `/public/lists/ID/…`, `/people/…`, `/public/people/…`, `/diary/visits/…`, `/blocks/ID`, `/reports/ID`, `/photo-checks/ID/asked` | Random IDs of a list, person, visit, photo, comment or report, and which reaction | Allowed. They open nothing without a key, but show that one internet address asked about them, or blocked that person |
 | `/me/devices/ID` | The hash of a device's key, which can't be used to sign in | Allowed |
 | `/diary/changes?since=…`, `/lists/ID/entries?…`, `?v=…` on photos | A counter, random IDs, or the hash of a photo's name | Allowed |
 

@@ -71,3 +71,36 @@ The list of reports names the person each is about, and how many there have been
 Nobody else sees anything they shared, and their lists close to everyone else in them. They see nothing of others either. Their diary still works, and they can take it with them or delete their account. The app tells them the next time it opens. When it is lifted, everything comes back as it is in their diary by then, so look at what they changed if that matters.
 
 Someone suspended can delete their account and start again. Someone banned can't, as long as the server has its `BAN_KEY` (see "Secrets" in [the architecture](architecture.md)). When they delete it, the server keeps a scrambled code of how they signed in, and nothing else. If one of them should come back after all, `npm run safety live banned` shows those codes with the day each account was deleted, and `npm run safety live let-back SIGN-IN` removes one. Nothing says whose it was, so ask the person for the day. See [the decision](adr/2026-12-25-someone-suspended-keeps-their-diary.md).
+
+## Photos that a computer hid
+
+When this is on, Google looks at each photo before others can see it. See [the decision](adr/2026-12-26-a-computer-checks-shared-photos.md). It can be wrong, so someone whose photo was hidden can ask us to look again. Their message arrives like any other, and names the photo.
+
+| Command | What it does |
+|---|---|
+| `npm run safety live photos` | Shows the photos someone asked about, with Google's answer and the `KEY` to see each. |
+| `npm run safety live show-photo PHOTO` | Lets others see it. Only that very picture: another one in its place is checked again. |
+| `npm run safety live keep-hidden PHOTO` | Leaves it hidden, and takes it off the list. |
+| `npm run safety live check-photos on` | Starts checking. `off` stops it: what waits shows at once, and what was hidden stays hidden. |
+
+Look only at a photo that someone asked about. Answer their message by email. A photo in swimwear may be hidden by mistake.
+
+**If a photo may show the sexual abuse of a child, don't open, download, copy or send it,** and leave it hidden. Go to [Child sexual abuse](#child-sexual-abuse).
+
+### Switching it on
+
+1. The privacy page says that Google checks shared photos. It is only true while this is on, so switch it on right after that page goes live, and change the page before switching it off for good.
+2. The server has its `GOOGLE_VISION_KEY` (see "Secrets" in [the architecture](architecture.md)). Without it every new photo waits.
+3. Do all of this on `test` first. Share a photo of food there, and see it arrive for someone else.
+4. `npm run safety live check-photos on`
+
+### "Shared photos are waiting to be checked"
+
+This email comes once, when a photo has waited for an hour. It goes on trying by itself. Look for "A photo wasn’t checked" in the server's logs in Cloudflare:
+
+| It says | What it means |
+|---|---|
+| Nothing | The month's limit was reached, or the key is missing. The limit is `PHOTO_CHECKS_A_MONTH` in `server/cloudflare.config.ts`, and a new month starts by itself. |
+| `http_400` or `http_403` | Google refused the key: it was deleted, isn't allowed to use Cloud Vision, or billing stopped. |
+| `http_429` | Too many at once. Wait. |
+| `http_5…`, `google_…` or `unknown` | Google has a problem. Wait, or look at `https://status.cloud.google.com`. |

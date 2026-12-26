@@ -1,13 +1,14 @@
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { profilePhotoUri, saveName, useProfile } from "../account";
+import { profilePhotoUri, refreshAccount, saveName, useProfile } from "../account";
 import { useTheme } from "../theme";
 import { AboveKeyboard } from "../ui/above-keyboard";
 import { Button } from "../ui/button";
 import { Face } from "../ui/face";
 import { Field } from "../ui/field";
+import { HiddenPhoto } from "../ui/hidden-photo";
 import { PhotoWall } from "../ui/photo-wall";
 import { waitFrom } from "../ui/photos-wait";
 import { useProfilePhoto } from "../ui/profile-photo";
@@ -29,6 +30,12 @@ export default function NameScreen() {
   const askForPhoto = useProfilePhoto(run);
   const photo = profilePhotoUri();
   const wait = photo ? waitFrom(profile?.photoWaits) : undefined;
+  // A photo is checked after it was saved, so what is known here may be from before.
+  useFocusEffect(
+    useCallback(() => {
+      if (profilePhotoUri()) void refreshAccount();
+    }, []),
+  );
   const close = () => (router.canGoBack() ? router.back() : router.replace("/"));
 
   return (
@@ -75,6 +82,7 @@ export default function NameScreen() {
               {photo ? "Change photo" : "Add a photo of you"}
             </Text>
           </Pressable>
+          {photo && profile?.photoHidden ? <HiddenPhoto hidden={profile.photoHidden} /> : null}
           {wait ? (
             <Text size={15} colour={colours.muted}>
               {wait.why === "new"

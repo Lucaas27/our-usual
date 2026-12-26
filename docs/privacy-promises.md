@@ -16,7 +16,11 @@ Read all of it before launch, and whenever a new company, a paid plan or a new k
 | Unused invitation links, as scrambled codes, for one person once and 14 days, up to 20 per list | `list_links` stores only `code_hash`; `linkLasts` and `mostLinks` in `server/src/lists.ts` set the limits |
 | That we stopped someone, and when | `suspensions`. Only a command in `server/safety/` writes there |
 | A report keeps the words, and what others could see of a visit or profile with its photos | `keepWhatItIsAbout` in `server/src/reports.ts`, through `forOthers`. A new field that others can see is then kept too |
-| One thing a computer decides: which photos wait. Three days, two people, until a person has looked | `whyPhotosWait`, `newFor` and `enoughReports` in `server/src/safety.ts`. Anything else that is decided about a person by itself needs a sentence first |
+| Two things a computer decides. The first is the photo check, in the rows below. The second is which photos wait. Three days, two people, until a person has looked | `whyPhotosWait`, `newFor` and `enoughReports` in `server/src/safety.ts`. Anything else that is decided about a person by itself needs a sentence first |
+| Shared photos and profile photos are checked for nudity and sexual content before others see them, and a flagged one stays hidden. Older ones show until their turn | Only true while `check-photos` is on: see "Switching it on" in `docs/safety.md`. The triggers in migration `0024_photo_checks.sql` and the rule in `server/src/photo-checks.ts`. A private photo gets no row, so it is never sent |
+| Google does the check, gets only the photo, doesn't store it or train on it, and may do it outside the UK | `server/src/photo-judge-google.ts` sends the file and nothing else, by the request that Google says stays in memory. Its [use of data](https://docs.cloud.google.com/vision/docs/data-usage) says the rest. It promises a place only for reading text |
+| Someone can ask us to look again at a flagged photo | `app/src/ui/hidden-photo.tsx`, the contact form, and `photos` and `show-photo` in `server/safety/commands.ts` |
+| We keep the result of the check on each photo, and whether they asked us to look again | `state`, `said` and `asked_at` in `photo_checks`. The row goes with the photo, or with the account |
 | No ads and no tracking, and nothing is sold | Habit: no advertising, measuring or crash-reporting service in `app/package.json` or on the server. Look at what a new library sends before adding it |
 
 ## Writing to us

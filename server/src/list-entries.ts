@@ -3,6 +3,7 @@ import { mostInList } from "./account-limits.ts";
 import { hashOf } from "./keys.ts";
 import { isGuestGone, isPaused, mayOpen } from "./lists.ts";
 import { mild } from "./mild-words.ts";
+import { faceFor, hiddenIn, openPhoto, photosFor } from "./photo-checks.ts";
 import { areApart, isKeptAway, isReported, isWaiting, whyPhotosWait } from "./safety.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
@@ -35,6 +36,8 @@ type Row = {
 	reactions: string;
 	interested: string;
 	wait: string | null;
+	photos: string;
+	hidden: string;
 	now: number;
 	audience: string;
 };
@@ -86,13 +89,14 @@ listEntries.get("/lists/:list/entries", async (c) => {
 				iif(entry.person_id = ?1 AND lists.audience = 'public'
 					AND (lists.owner_id = ?1 OR author.shown = 1),
 					${whyPhotosWait("entry.person_id", "entry.entry_id")}, NULL) AS wait,
+				${photosFor("?1")} AS photos, ${hiddenIn("?1")} AS hidden,
 				${saidAbout(`AND NOT ${isGuestGone("talk.author_id")}`)}, ${interestedIn} ${inList}
 				AND (entry.person_id, entry.entry_id) > (?3, ?4)
 			ORDER BY entry.person_id, entry.entry_id LIMIT ${page}`,
 		).bind(...bound, afterPerson, afterId),
 		// They, and what they said, show only for as long as the list is public.
 		c.env.DB.prepare(
-			`SELECT people.id, people.name, iif(${isWaiting("people.id")}, NULL, people.photo) AS photo
+			`SELECT people.id, people.name, iif(${isWaiting("people.id")}, NULL, ${faceFor("?1")}) AS photo
 			FROM lists JOIN people ON people.id IN (
 				SELECT author_id FROM ${allTalk} AS talk
 				WHERE talk.list_id = lists.id)
@@ -109,19 +113,26 @@ listEntries.get("/lists/:list/entries", async (c) => {
 	const rows = entries?.results ?? [];
 	const isPublic = list?.results[0]?.audience === "public";
 	return c.json({
-		entries: rows.map(({ person_id, id, kind, added_at, body, wait, interested, ...talk }) => ({
-			personId: person_id,
-			id,
-			kind,
-			addedAt: added_at,
-			body: forOthers(body, isPublic),
-			// For its author only: why people outside the list don't see its photos yet.
-			photosWait: wait ? readRows(wait) : undefined,
-			comments: isPublic ? mildComments(talk.comments) : readRows(talk.comments),
-			reactions: readRows(talk.reactions),
-			// Only places to try have any. Never add these to what people outside the list get.
-			interested: kind === "want" ? readRows(interested) : undefined,
-		})),
+		entries: rows.map(
+			({ person_id, id, kind, added_at, body, wait, photos, hidden, interested, ...talk }) => ({
+				personId: person_id,
+				id,
+				kind,
+				addedAt: added_at,
+				body: {
+					...forOthers(body, isPublic),
+					...(kind === "visit" && { photos: readRows(photos) }),
+				},
+				// For its author only: why people outside the list don't see its photos yet.
+				photosWait: wait ? readRows(wait) : undefined,
+				// The same: which of them nobody else sees, because of a check.
+				hiddenPhotos: hidden === "[]" ? undefined : readRows(hidden),
+				comments: isPublic ? mildComments(talk.comments) : readRows(talk.comments),
+				reactions: readRows(talk.reactions),
+				// Only places to try have any. Never add these to what people outside the list get.
+				interested: kind === "want" ? readRows(interested) : undefined,
+			}),
+		),
 		guests: await guestsFrom(guests?.results ?? []),
 		more: rows.length === page,
 		// A second early, because more could still be added within this one.
@@ -183,7 +194,11 @@ listEntries.get("/lists/:list/people/:person/visits/:visit/photos/:photo", async
 	if (!found) {
 		return c.json({ error: "no_photo" }, 404);
 	}
-	const file = await c.env.PHOTOS.get(photoKeyOf(person, visit, photo));
+	const file = await openPhoto(c.env, c.get("personId"), {
+		personId: person,
+		visitId: visit,
+		photo,
+	});
 	if (!file) {
 		return c.json({ error: "not_here_yet" }, 404);
 	}

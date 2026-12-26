@@ -3,6 +3,8 @@ import { env } from "cloudflare:workers";
 import { expect, vi } from "vite-plus/test";
 import app from "../src/index.ts";
 import { hashOf, newKey } from "../src/keys.ts";
+import { service } from "../src/photo-judge.ts";
+import type { Verdict } from "../src/photo-judge.ts";
 
 export type List = {
 	id: string;
@@ -22,6 +24,13 @@ type Answer = {
 
 /** Stands in for sending an email, so that no test ever does. */
 export const mail = vi.fn<(message: object) => Promise<EmailSendResult>>();
+/** Stands in for the service that looks at photos. It clears each, unless a test says otherwise. */
+export const look = vi.fn<(photo: Uint8Array) => Promise<Verdict>>();
+export const clears: Verdict = { isFlagged: false, said: "fine" };
+export const flags: Verdict = { isFlagged: true, said: "not fine" };
+look.mockResolvedValue(clears);
+service.isReady = () => true;
+service.judge = async (_env, photo) => look(photo);
 export const testEnv = { ...env, EMAIL: { send: mail } };
 
 let calls = 0;

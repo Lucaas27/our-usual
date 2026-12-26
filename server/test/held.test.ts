@@ -122,6 +122,12 @@ async function reported(reason = "sexual_or_violent") {
 
 it("holds a report, the account and the two weeks before, and nothing private", async () => {
 	const { alex, sam, us, id } = await reported();
+	await env.DB.prepare(
+		`INSERT INTO photo_checks (person_id, visit_id, photo, state, said)
+		VALUES (?, 'bad', 'bad.jpg', 'flagged', 'adult LIKELY')`,
+	)
+		.bind(sam.id)
+		.run();
 	const { isDone, text } = await type(`live hold ${id}`);
 	expect(isDone).toBe(true);
 	expect(text).toContain("Keeps this report for a year");
@@ -144,8 +150,9 @@ it("holds a report, the account and the two weeks before, and nothing private", 
 	expect(of("shared").map((one) => one.id)).toEqual(["bad", "before"]);
 	expect(of("shared")).toMatchObject([
 		{ place: { name: "Place bad" }, dishes: ["Pie"], photos: ["bad.jpg"], note: "Note bad" },
-		{ note: null },
+		{ note: null, checks: {} },
 	]);
+	expect(of("shared")[0]?.checks).toEqual({ "bad.jpg": "flagged, adult LIKELY" });
 	expect(of("comment")).toMatchObject([{ words: "Said before" }]);
 	const all = JSON.stringify(things);
 	for (const secret of ["1850", "Jo", "Note before", "private", "Place old", "Alex"]) {

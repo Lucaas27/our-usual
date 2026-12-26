@@ -19,7 +19,7 @@ export type Tools = {
 
 type Command = {
 	/** What it needs after its name. */
-	about: "report" | "held report" | "person" | "sign-in";
+	about: "report" | "held report" | "person" | "sign-in" | "photo" | "setting";
 	/** What it needs after that, if anything. Its steps take that as ?2. */
 	more?: { isGood: RegExp; wants: string };
 	/** Finds what it is about, and names it in the words of `says`. */
@@ -97,6 +97,10 @@ const heldOne = `SELECT *, ${isByItself} AS is_short, date(sent_at, 'unixepoch')
 	date(until, 'unixepoch') AS goes FROM held_reports AS held WHERE id = ?1`;
 
 const notAList = { cannot: "That report isn’t about a list, or the list is gone." };
+
+const flagged = `SELECT people.name, photo_checks.state FROM photo_checks
+	JOIN people ON people.id = person_id WHERE photo_checks.id = ?1`;
+const notFlagged = { cannot: "That photo isn’t hidden by a check any more." };
 
 const commands: Record<string, Command> = {
 	"delete-comment": {
@@ -262,6 +266,49 @@ const commands: Record<string, Command> = {
 					},
 		steps: ["DELETE FROM suspensions WHERE person_id = ?1"],
 	},
+	"show-photo": {
+		about: "photo",
+		look: flagged,
+		says: ({ name, state }) =>
+			state === "flagged"
+				? {
+						will: `Lets the people ${tidy(name)} shares with see this photo. Another picture in its place is checked again.`,
+					}
+				: notFlagged,
+		steps: [
+			"UPDATE photo_checks SET state = 'clear', asked_at = NULL WHERE id = ?1 AND state = 'flagged'",
+		],
+	},
+	"keep-hidden": {
+		about: "photo",
+		look: flagged,
+		says: ({ name, state }) =>
+			state === "flagged"
+				? {
+						will: `Leaves this photo of ${tidy(name)}’s hidden, and takes it off the list. They can ask again.`,
+					}
+				: notFlagged,
+		steps: ["UPDATE photo_checks SET asked_at = NULL WHERE id = ?1 AND state = 'flagged'"],
+	},
+	"check-photos": {
+		about: "setting",
+		look: `SELECT ?1 AS wanted, EXISTS (SELECT 1 FROM photo_checking) AS is_on
+			WHERE ?1 IN ('on', 'off')`,
+		says: ({ wanted, is_on }) =>
+			(wanted === "on") === Boolean(is_on)
+				? { cannot: `Checking photos is ${tidy(wanted)} already.` }
+				: wanted === "on"
+					? {
+							will: "Sends every photo that is shared from now on, and those shared before one by one, to Google to be checked. New ones stay hidden from others until then, and for as long as the server has no GOOGLE_VISION_KEY. The privacy page must say so first.",
+						}
+					: {
+							will: "Stops checking photos. Others see at once those that still wait. What was flagged stays hidden, and show-photo still works.",
+						},
+		steps: [
+			"INSERT INTO photo_checking (only) SELECT 1 WHERE ?1 = 'on' ON CONFLICT DO NOTHING",
+			"DELETE FROM photo_checking WHERE ?1 = 'off'",
+		],
+	},
 	"let-back": {
 		about: "sign-in",
 		look: "SELECT hash FROM banned_sign_ins WHERE hash = ?1",
@@ -286,6 +333,10 @@ const usage = `Say which server, then what to do: npm run safety live reports
   suspend PERSON            stops someone from sharing, until you lift it
   ban PERSON                the same, for good
   lift PERSON               undoes either
+  photos                    shows the photos someone asked us to look at again
+  show-photo PHOTO          lets others see one of those
+  keep-hidden PHOTO         leaves it hidden
+  check-photos on           starts checking shared photos, and off stops it
   banned                    shows the sign-ins of banned people who deleted their account
   let-back SIGN-IN          lets one of those make an account again`;
 
@@ -514,6 +565,23 @@ const listings: Record<
 				WHERE report_id = ?1) ORDER BY nth, body`,
 		none: "Nothing is held of that report.",
 		describe: ({ what, body }) => `${tidy(what)}: ${tidy(body)}`,
+	},
+	photos: {
+		sql: `SELECT photo_checks.id, person_id, people.name, said,
+				datetime(asked_at, 'unixepoch') AS asked,
+				iif(visit_id = '', photo_checks.photo,
+					'people/' || person_id || '/visits/' || visit_id || '/' || photo_checks.photo) AS file
+			FROM photo_checks JOIN people ON people.id = person_id
+			WHERE asked_at IS NOT NULL AND state = 'flagged' ORDER BY asked_at, photo_checks.id`,
+		none: "Nobody is waiting for us to look again.",
+		describe: ({ id, person_id, name, said, asked, file }) =>
+			[
+				`A photo, asked about on ${asked} UTC`,
+				`  From:   ${tidy(name)}, person ${person_id}`,
+				`  Photo:  ${tidy(file)}`,
+				`  Answer: ${tidy(said)}`,
+				`  Next:   show-photo ${id}, or keep-hidden ${id}`,
+			].join("\n"),
 	},
 	banned: {
 		sql: `SELECT hash, datetime(created_at, 'unixepoch') AS since FROM banned_sign_ins
