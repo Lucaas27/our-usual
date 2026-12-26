@@ -4,7 +4,7 @@ name: UK places
 on:
   schedule:
     # Overture publishes in the middle of each month.
-    - cron: "17 4 25 * *"
+    - cron: "17 4 28 * *"
   workflow_dispatch:
     inputs:
       again:
@@ -54,3 +54,33 @@ jobs:
           USE: ${{ inputs.use }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  # One issue at a time. It closes itself after a good run. Going back to an older version is done by
+  # hand and fixes nothing in the job, so it says nothing here.
+  report:
+    if: ${{ !cancelled() && needs.publish.result != 'skipped' && !inputs.use }}
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Tell Lucas what changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          TITLE: The monthly update of UK places failed
+          RESULT: ${{ needs.publish.result }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # Not `gh issue list --author`: it searches, and misses an issue opened minutes ago.
+          open="$(gh api "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq "map(select(.title == \"$TITLE\"))[0].number // empty")"
+          if [ "$RESULT" = success ] && [ -n "$open" ]; then
+            gh issue close "$open" --comment "It worked again. See $RUN"
+          elif [ "$RESULT" != success ] && [ -z "$open" ]; then
+            gh issue create --assignee "$OWNER" --title "$TITLE" --body "$(printf '%s\n' \
+              "Phones keep getting the last good places, so nobody loses anything. See $RUN" "" \
+              "The run says why, and docs/place-data.md has the ways to run it again. This closes itself after one that works.")"
+          fi
