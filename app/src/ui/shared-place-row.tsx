@@ -6,6 +6,7 @@ import {
   cupsOf,
   entriesOf,
   entryToFollow,
+  interestLine,
   type Group,
   namesOf,
   type SharedPlace,
@@ -14,6 +15,7 @@ import {
 import { capital, countOf, dateName } from "../places";
 import { useTheme } from "../theme";
 import { Drawing } from "./drawing";
+import { StarButton, useInterested } from "./interested";
 import { FaceStack } from "./member-face";
 import { MyCup, myScoreLabel, OtherCup, otherScoreLabel } from "./score-pair";
 import { SharedPhoto } from "./shared-photo";
@@ -63,12 +65,17 @@ export const SharedPlaceRow = memo(function SharedPlaceRow({
           `${namesOf(group, who)} ${who.length === 1 && who[0] !== group.me ? "wants" : "want"} to try it`,
         )
       : undefined;
+  // Somewhere that someone has been is past deciding on.
+  const canDecide = isWant && group.isTogether === true;
+  const interest = useInterested(group, place);
+  const interested = canDecide ? interestLine(group, interest.who) : undefined;
   const open = () => router.push(sharedPlaceLink(group.listId, place));
   const add = () => router.push(beenTooLink(group, place));
   const label = [
     name,
     ...about,
     wish,
+    interested,
     comments > 0 && countOf(comments, "comment"),
     mine !== undefined && myScoreLabel(mine),
     other && otherScoreLabel(group, other),
@@ -104,6 +111,16 @@ export const SharedPlaceRow = memo(function SharedPlaceRow({
               {wish}
             </Text>
           ) : null}
+          {interested ? (
+            <Text weight={600} size={15}>
+              {interested}
+            </Text>
+          ) : null}
+          {canDecide && interest.problem ? (
+            <Text accessibilityRole="alert" size={15}>
+              {interest.problem}
+            </Text>
+          ) : null}
           {comments > 0 ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               <MessageCircle size={14} color={colours.muted} />
@@ -119,7 +136,7 @@ export const SharedPlaceRow = memo(function SharedPlaceRow({
             </Text>
           ) : null}
         </View>
-        {isWant ? (
+        {canDecide ? null : isWant ? (
           <FaceStack group={group} ids={who} size={30} edge={colours.background} />
         ) : canAdd ? null : (
           <View style={styles.cups}>
@@ -128,6 +145,7 @@ export const SharedPlaceRow = memo(function SharedPlaceRow({
           </View>
         )}
       </Pressable>
+      {canDecide ? <StarButton name={name} isOn={interest.isOn} onPress={interest.toggle} /> : null}
       {canAdd ? (
         <View style={styles.cups}>
           <MyCup group={group} size={cup} onAdd={add} addLabel={`I’ve been too, ${name}`} />

@@ -20,6 +20,7 @@ import {
   nameOf,
   namesOf,
   type News,
+  pickTogether,
   type SharedPlace,
   shotsOf,
 } from "../../../list-places";
@@ -27,6 +28,7 @@ import { markSeen } from "../../../lists";
 import { capital, countOf, dateName, today } from "../../../places";
 import { onPicture, useTheme } from "../../../theme";
 import { Button } from "../../../ui/button";
+import { Choices } from "../../../ui/choices";
 import { KindPicture } from "../../../ui/kind-picture";
 import { ListNotice } from "../../../ui/list-notice";
 import { FaceStack } from "../../../ui/member-face";
@@ -63,6 +65,10 @@ export default function SharedListScreen() {
   const { isPast, onScroll } = usePastPicture(height);
   const { latest, been, toTry } = useMemo(() => arrange(places), [places]);
   const isTry = tab === "try";
+  const [isPicking, setIsPicking] = useState(false);
+  const canPick = isTry && group.isTogether === true && toTry.length > 0;
+  const picked = useMemo(() => pickTogether(group, toTry), [group, toTry]);
+  const isPair = group.people.length === 2;
   const isMine = group.me !== undefined && group.me === group.ownerId;
 
   // Runs after what arrived has been drawn, so that nothing is marked as seen unseen.
@@ -98,7 +104,7 @@ export default function SharedListScreen() {
       <FlatList
         // Starts at the top again when what it lists changes.
         key={tab}
-        data={isTry ? toTry : been}
+        data={!isTry ? been : canPick && isPicking ? picked : toTry}
         keyExtractor={({ key }) => key}
         renderItem={({ item }) => <SharedPlaceRow group={group} place={item} />}
         contentInsetAdjustmentBehavior="never"
@@ -241,6 +247,21 @@ export default function SharedListScreen() {
               />
             ) : null}
             {news ? <WhatsNew group={group} news={news} /> : null}
+            {canPick ? (
+              <Choices
+                choices={[
+                  { key: "all", label: "All" },
+                  {
+                    key: "interested",
+                    label: isPair ? "Both interested" : "Interested",
+                    count: picked.length,
+                  },
+                ]}
+                chosen={isPicking ? "interested" : "all"}
+                onChoose={(key) => setIsPicking(key === "interested")}
+                style={{ marginBottom: 20 }}
+              />
+            ) : null}
           </>
         }
         ListEmptyComponent={
@@ -248,6 +269,12 @@ export default function SharedListScreen() {
             problem || isGone ? undefined : (
               <ActivityIndicator accessibilityLabel="Opening the list" color={colours.muted} />
             )
+          ) : canPick ? (
+            <Text colour={colours.muted} style={styles.empty}>
+              {isPair
+                ? "Nothing you’re both interested in yet. Tap the star on each place you’d go to."
+                : "Nobody is interested in a place yet. Tap the star on each one you’d go to."}
+            </Text>
           ) : isTry ? (
             <Text colour={colours.muted} style={styles.empty}>
               Heard about somewhere good? Add it here for everyone in this list.
