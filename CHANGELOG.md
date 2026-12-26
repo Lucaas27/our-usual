@@ -1,5 +1,12 @@
 # What's new in TasteDiary
 
+## 1.28.0 (2026-12-26)
+
+### New
+
+- Say in the app and on the privacy page that dish ratings stay private
+- Rate each dish as Loved it, OK or Not again
+
 ## 1.27.0 (2026-12-26)
 
 ### New
