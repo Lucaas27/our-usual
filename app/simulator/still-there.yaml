@@ -1,0 +1,12 @@
+# Finds the visit that log.yaml made, after the app was closed and maybe updated.
+appId: com.tastediary.app
+---
+- launchApp:
+    permissions:
+      location: never
+- extendedWaitUntil:
+    visible: ".*Test Cafe.*"
+    timeout: 60000
+- tapOn: ".*Test Cafe.*"
+- assertVisible: "Photo 1 from this visit"
+- assertVisible: Made up for a test.

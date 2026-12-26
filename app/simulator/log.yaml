@@ -1,0 +1,61 @@
+# Logs a visit at a made-up place, with a photo. A new simulated iPhone has a few of Apple's in it.
+appId: com.tastediary.app
+---
+- launchApp:
+    permissions:
+      location: never
+- extendedWaitUntil:
+    visible: Keep your diary safe
+    timeout: 120000
+- tapOn: Not now
+- tapOn: Log a visit
+- tapOn: Add a place by hand
+# The first one is the words above the box.
+- tapOn:
+    text: Name of the place
+    index: 1
+# "space" is a key, so the keyboard is there.
+- extendedWaitUntil:
+    visible: space
+    timeout: 60000
+- inputText: Test Cafe
+# Closes the keyboard, which is over the button.
+- pressKey: Enter
+- tapOn: Coffee
+- tapOn: Next
+- tapOn: Add photos
+- tapOn: Choose from library
+- extendedWaitUntil:
+    visible: "Photo, .*"
+    timeout: 60000
+- tapOn:
+    text: "Photo, .*"
+    index: 0
+- tapOn: "Add|Done"
+# A new simulated iPhone is still sorting its photos, so the first one can take minutes.
+- extendedWaitUntil:
+    visible: Photo 1
+    timeout: 300000
+- tapOn: "8"
+- swipe:
+    start: 50%, 80%
+    end: 50%, 50%
+- tapOn: "Note for future me What.*"
+- extendedWaitUntil:
+    visible: space
+    timeout: 60000
+- waitForAnimationToEnd
+- inputText: Made up for a test.
+# On a busy Mac the form moves up seconds after the keyboard. Until then, a tap would land on a key.
+- extendedWaitUntil:
+    visible:
+      text: Save visit
+      above:
+        text: space
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn: Save visit
+- extendedWaitUntil:
+    notVisible: Save visit
+    timeout: 30000
+- assertVisible: ".*Test Cafe.*"
