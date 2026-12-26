@@ -20,17 +20,14 @@ declare global {
 const address = "https://vision.googleapis.com/v1/images:annotate";
 const patience = 20_000;
 
+/** What it can say of each kind, from the least likely to the most. */
+const levels = ["VERY_UNLIKELY", "UNLIKELY", "POSSIBLE", "LIKELY", "VERY_LIKELY"];
 /**
- * What `adult` can be. It covers nudity and sexual acts. `racy` also covers swimwear and close-ups, so
- * alone it hides nothing.
+ * `adult` covers nudity and sexual acts, but it only found some nudes "possible". `racy` also covers
+ * swimwear and close-ups, and found bread "likely", so that one counts only at its highest.
  */
-const answers = new Map([
-	["VERY_UNLIKELY", false],
-	["UNLIKELY", false],
-	["POSSIBLE", false],
-	["LIKELY", true],
-	["VERY_LIKELY", true],
-]);
+const enoughAdult = levels.indexOf("LIKELY");
+const enoughRacy = levels.indexOf("VERY_LIKELY");
 /** `INVALID_ARGUMENT`, which it says of a picture that it can't read. */
 const badPicture = 3;
 
@@ -63,12 +60,15 @@ export const google: Service = {
 			const { code }: { code?: unknown } = fieldsOf(error);
 			throw new NoVerdict(`google_${Number(code)}`, code === badPicture);
 		}
-		const { adult }: { adult?: unknown } = fieldsOf(safeSearchAnnotation);
-		const isFlagged = typeof adult === "string" ? answers.get(adult) : undefined;
-		if (isFlagged === undefined) {
+		const { adult, racy }: { adult?: unknown; racy?: unknown } = fieldsOf(safeSearchAnnotation);
+		const [howAdult, howRacy] = [levels.indexOf(String(adult)), levels.indexOf(String(racy))];
+		if (howAdult < 0 || howRacy < 0) {
 			throw new NoVerdict("unreadable_answer");
 		}
-		return { isFlagged, said: `adult ${String(adult)}` };
+		return {
+			isFlagged: howAdult >= enoughAdult || howRacy >= enoughRacy,
+			said: `adult ${levels[howAdult]}, racy ${levels[howRacy]}`,
+		};
 	},
 };
 

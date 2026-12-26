@@ -16,7 +16,7 @@ import { capital, countOf, dateName, today } from "../places";
 import { leaveBehind, type Reported } from "../safety";
 import { useTheme } from "../theme";
 import { Dots } from "./dots";
-import { FlaggedPhoto } from "./flagged-photo";
+import { HiddenPhoto } from "./hidden-photo";
 import { MemberFace } from "./member-face";
 import { PersonLink } from "./person-link";
 import { ReportSheet } from "./report-sheet";
@@ -168,18 +168,18 @@ export function SharedReview({
             ))}
           </View>
         ) : null}
-        {(isMine && visit ? (entry.flagged ?? []) : []).map((flagged) => (
-          <FlaggedPhoto key={flagged.id} flagged={flagged}>
+        {(isMine && visit ? (entry.hiddenPhotos ?? []) : []).map((hidden) => (
+          <HiddenPhoto key={hidden.id} hidden={hidden}>
             {/* With several, which one it is about. */}
             {visit && visit.photos.length > 1 ? (
               <SharedPhoto
                 group={group}
-                shots={[{ personId, id: entry.id, photo: flagged.photo }]}
-                label={`Photo ${visit.photos.indexOf(flagged.photo) + 1}`}
-                style={styles.flagged}
+                shots={[{ personId, id: entry.id, photo: hidden.photo }]}
+                label={`Photo ${visit.photos.indexOf(hidden.photo) + 1}`}
+                style={styles.hidden}
               />
             ) : null}
-          </FlaggedPhoto>
+          </HiddenPhoto>
         ))}
         {isMine && visit && visit.photos.length > 0 && wait ? (
           <Text size={15} colour={colours.muted}>
@@ -490,7 +490,7 @@ const styles = StyleSheet.create({
   photos: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   // Up to three in a row, sharing the width.
   photo: { flexGrow: 1, flexBasis: "30%", height: 116, borderRadius: 16 },
-  flagged: { width: 64, height: 64, borderRadius: 12 },
+  hidden: { width: 64, height: 64, borderRadius: 12 },
   reactions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   reaction: {
     minHeight: 44,

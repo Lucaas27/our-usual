@@ -13,7 +13,7 @@ import {
 import type { Speaker } from "./list-entries.ts";
 import { mild } from "./mild-words.ts";
 import { notTooMuchReading } from "./not-too-often.ts";
-import { coverFor, faceFor, flaggedIn, openPhoto, photosFor } from "./photo-checks.ts";
+import { coverFor, faceFor, hiddenIn, openPhoto, photosFor } from "./photo-checks.ts";
 import { areApart, isKeptAway, isWaiting, whyPhotosWait } from "./safety.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
@@ -264,7 +264,7 @@ publicLists.get("/public/lists/:list", async (c) => {
 		).bind(me, id),
 		c.env.DB.prepare(
 			`SELECT diary.person_id, diary.id, diary.body,
-				iif(${isPhotoWaiting}, '[]', ${photosFor("?1")}) AS photos, ${flaggedIn("?1")} AS flagged,
+				iif(${isPhotoWaiting}, '[]', ${photosFor("?1")}) AS photos, ${hiddenIn("?1")} AS hidden,
 				iif(entry.person_id = ?1, ${whyPhotosWait("entry.person_id", "entry.entry_id")}, NULL) AS wait,
 				${saidAbout(`AND ${isHeard}`)}
 			${shownVisits} AND lists.id = ?2 AND (entry.person_id, entry.entry_id) > (?3, ?4)
@@ -302,7 +302,7 @@ publicLists.get("/public/lists/:list", async (c) => {
 			addedAt: 0,
 			body: { ...forOutsiders(String(row.body)), photos: readRows(String(row.photos)) },
 			photosWait: row.wait ? readRows(String(row.wait)) : undefined,
-			flagged: row.flagged === "[]" ? undefined : readRows(String(row.flagged)),
+			hiddenPhotos: row.hidden === "[]" ? undefined : readRows(String(row.hidden)),
 			comments: mildComments(String(row.comments)),
 			reactions: withoutTimes(String(row.reactions)),
 		})),

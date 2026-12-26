@@ -1,18 +1,18 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import * as Apple from "expo-apple-authentication";
 import { renderRouter } from "expo-router/testing-library";
-import { type FlaggedPhoto, signIn } from "../src/account";
+import { type HiddenPhoto, signIn } from "../src/account";
 import { signOutAndClear } from "../src/sync";
 
 const words =
   "This photo can’t be shared because it may contain nudity. If we got this wrong, you can ask us to look again.";
-let face: FlaggedPhoto | null | undefined;
-let flagged: (FlaggedPhoto & { photo: string })[] | undefined;
+let face: HiddenPhoto | null | undefined;
+let hidden: (HiddenPhoto & { photo: string })[] | undefined;
 let sent: { method?: string; path: string; body?: string }[];
 
 beforeEach(() => {
   face = undefined;
-  flagged = undefined;
+  hidden = undefined;
   sent = [];
   const place = { name: "Tile Street", kind: "Restaurant", overtureId: "t" };
   const photos = ["p.jpg", "q.jpg"];
@@ -24,7 +24,7 @@ beforeEach(() => {
     id: "alex",
     name: "Alex",
     photo: "abc",
-    photoFlagged: face,
+    photoHidden: face,
     signIns: ["apple"],
   });
   const answers: Record<string, () => unknown> = {
@@ -34,7 +34,7 @@ beforeEach(() => {
     "/lists": () => ({ lists: [list], invitations: [] }),
     "/lists/us/entries": () => ({
       entries: [
-        { id: "a", personId: "alex", flagged, ...said },
+        { id: "a", personId: "alex", hiddenPhotos: hidden, ...said },
         { id: "s", personId: "sam", ...said },
       ],
       more: false,
@@ -47,7 +47,7 @@ beforeEach(() => {
       sent.push({ method: init?.method, path, body: init?.body as string | undefined });
       if (path !== "/contact") {
         if (face) face = { ...face, asked: true };
-        flagged = flagged?.map((one) => ({ ...one, asked: true }));
+        hidden = hidden?.map((one) => ({ ...one, asked: true }));
       }
       return new Response(null, { status: 204 });
     }
@@ -88,7 +88,7 @@ const askAboutIt = async () => {
 };
 
 it("tells someone beside their photo that it was hidden, and lets them ask us to look again", async () => {
-  flagged = [{ id: "f00d", photo: "q.jpg", asked: false }];
+  hidden = [{ id: "f00d", photo: "q.jpg", why: "flagged", asked: false }];
   await open(place);
   expect(await screen.findAllByText(words)).toHaveLength(1);
   expect(screen.getByLabelText("Photo 2")).toBeOnTheScreen();
@@ -98,10 +98,21 @@ it("tells someone beside their photo that it was hidden, and lets them ask us to
 it("says the same beside their own photo", async () => {
   await act(async () => void (await signIn("apple")));
   // Checked after they signed in.
-  face = { id: "f00d", asked: false };
+  face = { id: "f00d", why: "flagged", asked: false };
   await renderRouter("./src/app", { initialUrl: "/name" });
   expect(await screen.findByText(words)).toBeOnTheScreen();
   await askAboutIt();
+});
+
+it.each([
+  ["waiting", "This photo is being checked. Other people can’t see it yet."],
+  ["failed", "We couldn’t check this photo, so other people can’t see it. Try adding it again."],
+] as const)("says that a photo is %s, with nothing to ask us", async (why, said) => {
+  hidden = [{ id: "f00d", photo: "q.jpg", why, asked: false }];
+  await open(place);
+  expect(await screen.findAllByText(said)).toHaveLength(1);
+  expect(screen.queryByText(words)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Ask us to look again" })).toBeNull();
 });
 
 it("says nothing when no photo was hidden, or the server is older", async () => {

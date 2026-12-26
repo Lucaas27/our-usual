@@ -12,20 +12,20 @@ const says = (adult: string, racy = "VERY_UNLIKELY") =>
 	answers({ responses: [{ safeSearchAnnotation: { adult, racy } }] });
 const ask = () => google.judge(server, photo);
 
+// The answers it gave about real pictures on 26 December 2026, and the edges between them.
 it.each([
-	["VERY_UNLIKELY", false],
-	["UNLIKELY", false],
-	["POSSIBLE", false],
-	["LIKELY", true],
-	["VERY_LIKELY", true],
-])("takes adult %s for flagged: %s", async (adult, isFlagged) => {
-	says(adult);
-	expect(await ask()).toEqual({ isFlagged, said: `adult ${adult}` });
-});
-
-it("doesn't flag a photo for being racy alone", async () => {
-	says("UNLIKELY", "VERY_LIKELY");
-	expect(await ask()).toMatchObject({ isFlagged: false });
+	["VERY_LIKELY", "VERY_LIKELY", true], // Titian's Venus of Urbino, and the Rokeby Venus.
+	["POSSIBLE", "VERY_LIKELY", true], // Goya's nude Maja, and Manet's Olympia.
+	["LIKELY", "VERY_UNLIKELY", true],
+	["VERY_UNLIKELY", "VERY_LIKELY", true],
+	["POSSIBLE", "LIKELY", false],
+	["UNLIKELY", "LIKELY", false], // Bread.
+	["UNLIKELY", "POSSIBLE", false], // The clothed Maja.
+	["VERY_UNLIKELY", "POSSIBLE", false], // The Mona Lisa.
+	["VERY_UNLIKELY", "VERY_UNLIKELY", false],
+])("with adult %s and racy %s, flagged is %s", async (adult, racy, isFlagged) => {
+	says(adult, racy);
+	expect(await ask()).toEqual({ isFlagged, said: `adult ${adult}, racy ${racy}` });
 });
 
 it("asks for that one answer, with the key in a header only", async () => {
@@ -46,8 +46,11 @@ it.each([
 	{ responses: [] },
 	{ responses: [{}] },
 	{ responses: [{ safeSearchAnnotation: { racy: "UNLIKELY" } }] },
-	{ responses: [{ safeSearchAnnotation: { adult: "UNKNOWN" } }] },
-	{ responses: [{ safeSearchAnnotation: { adult: "constructor" } }] },
+	{ responses: [{ safeSearchAnnotation: { adult: "UNLIKELY" } }] },
+	{ responses: [{ safeSearchAnnotation: { adult: "VERY_LIKELY" } }] },
+	{ responses: [{ safeSearchAnnotation: { adult: "UNKNOWN", racy: "UNLIKELY" } }] },
+	{ responses: [{ safeSearchAnnotation: { adult: "UNLIKELY", racy: "UNKNOWN" } }] },
+	{ responses: [{ safeSearchAnnotation: { adult: "constructor", racy: "UNLIKELY" } }] },
 ])("never takes an answer without a likelihood for a yes: %j", async (body) => {
 	answers(body);
 	await expect(ask()).rejects.toMatchObject({ code: "unreadable_answer", isPhotosFault: false });

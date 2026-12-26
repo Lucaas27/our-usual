@@ -8,7 +8,7 @@ import { AboveKeyboard } from "../ui/above-keyboard";
 import { Button } from "../ui/button";
 import { Face } from "../ui/face";
 import { Field } from "../ui/field";
-import { FlaggedPhoto } from "../ui/flagged-photo";
+import { HiddenPhoto } from "../ui/hidden-photo";
 import { PhotoWall } from "../ui/photo-wall";
 import { waitFrom } from "../ui/photos-wait";
 import { useProfilePhoto } from "../ui/profile-photo";
@@ -82,7 +82,7 @@ export default function NameScreen() {
               {photo ? "Change photo" : "Add a photo of you"}
             </Text>
           </Pressable>
-          {photo && profile?.photoFlagged ? <FlaggedPhoto flagged={profile.photoFlagged} /> : null}
+          {photo && profile?.photoHidden ? <HiddenPhoto hidden={profile.photoHidden} /> : null}
           {wait ? (
             <Text size={15} colour={colours.muted}>
               {wait.why === "new"

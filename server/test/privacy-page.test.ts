@@ -46,6 +46,11 @@ it.each([
 	"<strong>GitHub</strong> makes a safety copy of our database each night. One of its computers holds the copy, without photos, for a few minutes, puts it in Cloudflare’s storage and deletes it. This may happen outside the UK.",
 	"it asks our server for an area about 3 km across, never your exact position. We keep no record of which one.",
 	"When you accept the Terms and Conditions, you also say that you’re 13 or over.",
+	"When you share a photo, or add one to your profile, a computer checks it for nudity and sexual content before other people can see it. Google does the check, and it may take place outside the UK. If a photo is flagged, other people can’t see it, and you can ask us to look again. The check can make mistakes. We also check photos you shared before this began. People can still see those until they are checked.",
+	"<strong>Google Cloud Vision SafeSearch</strong> also checks photos you share, and your profile photo. We send only the photo, not your name. Google doesn’t store it or use it to train its systems.",
+	"The result of the check on each photo, and whether you asked us to look again.",
+	"A computer decides two things about you by itself. One is the photo check below. The other is whether your photos wait before everyone can see them in public lists.",
+	"The people in your lists still see them once they’ve been checked.",
 ])("promises: %s", async (sentence) => {
 	expect(await (await request("GET", "/privacy")).text()).toContain(sentence);
 });

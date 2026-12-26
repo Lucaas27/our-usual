@@ -59,11 +59,13 @@ When this is on, Google looks at each photo before others can see it. See [the d
 | `npm run safety live keep-hidden PHOTO` | Leaves it hidden, and takes it off the list. |
 | `npm run safety live check-photos on` | Starts checking. `off` stops it: what waits shows at once, and what was hidden stays hidden. |
 
-Look only at a photo that someone asked about. Answer their message by email. If a photo may show the sexual abuse of a child, don't copy it, save it or send it to anyone, and get advice from the Internet Watch Foundation or the police.
+Look only at a photo that someone asked about. Answer their message by email. A photo in swimwear may be hidden by mistake.
+
+**If a photo may show the sexual abuse of a child, don't open, download, copy or send it,** and leave it hidden. Go to [Child sexual abuse](#child-sexual-abuse).
 
 ### Switching it on
 
-1. The privacy page says that Google checks shared photos, in words that Lucas approved, and people were told.
+1. The privacy page says that Google checks shared photos. It is only true while this is on, so switch it on right after that page goes live, and change the page before switching it off for good.
 2. The server has its `GOOGLE_VISION_KEY` (see "Secrets" in [the architecture](architecture.md)). Without it every new photo waits.
 3. Do all of this on `test` first. Share a photo of food there, and see it arrive for someone else.
 4. `npm run safety live check-photos on`

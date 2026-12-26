@@ -8,7 +8,7 @@ import type { Identity, Provider } from "./identity.ts";
 import { hashOf, newKey } from "./keys.ts";
 import { readRows } from "./list-entries.ts";
 import { notTooManyCodes, notTooManyFaces, notTooOften } from "./not-too-often.ts";
-import { checkPhotos, flaggedFace } from "./photo-checks.ts";
+import { checkPhotos, hiddenFace } from "./photo-checks.ts";
 import { rulesVersion } from "./rules-page.ts";
 import { whyPhotosWait } from "./safety.ts";
 import { aDay, canProve, isJpeg, modelOf, noStore, sessionLasts, signedIn } from "./signed-in.ts";
@@ -302,7 +302,7 @@ async function profileOf(db: D1Database, personId: string) {
 	const [people, signIns] = await db.batch<Record<string, string | number | null>>([
 		db
 			.prepare(
-				`SELECT name, photo, ${whyPhotosWait("people.id")} AS wait, ${flaggedFace} AS flagged,
+				`SELECT name, photo, ${whyPhotosWait("people.id")} AS wait, ${hiddenFace} AS hidden,
 					(SELECT iif(for_good, 'banned', 'suspended') FROM suspensions
 						WHERE person_id = people.id) AS suspended,
 					rules_version IS ?2 AS accepted, ${isNew} AS isNew
@@ -321,8 +321,8 @@ async function profileOf(db: D1Database, personId: string) {
 		photo: typeof person?.photo === "string" ? await hashOf(person.photo) : null,
 		// Why it doesn't show in public lists yet.
 		photoWaits: person?.photo && typeof person.wait === "string" ? readRows(person.wait) : null,
-		// Set when a computer hid it from everyone else. See `photo-checks.ts`.
-		photoFlagged: typeof person?.flagged === "string" ? readRows(person.flagged) : null,
+		// Set while nobody else sees it, because of a check. See `photo-checks.ts`.
+		photoHidden: typeof person?.hidden === "string" ? readRows(person.hidden) : null,
 		// Whether we stopped them from sharing, and if it is for good.
 		suspended: person?.suspended ?? null,
 		signIns: signIns?.results.map(({ provider }) => provider) ?? [],

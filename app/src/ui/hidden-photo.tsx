@@ -1,16 +1,23 @@
 import { useRouter } from "expo-router";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import type { FlaggedPhoto as Flagged } from "../account";
+import type { HiddenPhoto as Hidden } from "../account";
 import { useTheme } from "../theme";
 import { Text } from "./text";
 
-/** Tells someone that others can't see a photo of theirs, beside it, and lets them ask us why. */
-export function FlaggedPhoto({
-  flagged: { id, asked },
+const words = {
+  waiting: "This photo is being checked. Other people can’t see it yet.",
+  failed: "We couldn’t check this photo, so other people can’t see it. Try adding it again.",
+  flagged:
+    "This photo can’t be shared because it may contain nudity. If we got this wrong, you can ask us to look again.",
+};
+
+/** Tells someone, beside a photo of theirs, why others can't see it. They can ask about a flagged one. */
+export function HiddenPhoto({
+  hidden: { id, why, asked },
   children,
 }: {
-  flagged: Flagged;
+  hidden: Hidden;
   /** The photo, small, unless it is on the screen already. */
   children?: ReactNode;
 }) {
@@ -21,10 +28,9 @@ export function FlaggedPhoto({
       {children}
       <View style={{ flex: 1 }}>
         <Text size={15} colour={colours.muted} style={{ lineHeight: 21 }}>
-          This photo can’t be shared because it may contain nudity. If we got this wrong, you can
-          ask us to look again.
+          {words[why]}
         </Text>
-        {asked ? (
+        {why !== "flagged" ? null : asked ? (
           <Text size={15} weight={600} style={styles.asked}>
             You’ve asked us to look again.
           </Text>

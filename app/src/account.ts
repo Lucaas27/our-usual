@@ -21,8 +21,8 @@ export type Profile = {
   suspended?: "suspended" | "banned" | null;
   /** Why the photo doesn't show in public lists yet. */
   photoWaits?: PhotosWait | null;
-  /** Set if a computer hid the photo from others. Missing from an answer kept by an older app. */
-  photoFlagged?: FlaggedPhoto | null;
+  /** Set while a check keeps the photo from others. Missing from an answer kept by an older app. */
+  photoHidden?: HiddenPhoto | null;
   /**
    * The rules this person still has to accept, and whether they are making their account now. Null
    * once they have, and missing from an answer kept by an older app.
@@ -31,8 +31,11 @@ export type Profile = {
 };
 /** Until when, in whole seconds since 1970, or until we have looked at a report. */
 export type PhotosWait = { why: "new"; until: number } | { why: "reported" };
-/** A photo that others can't see, and whether its author asked us to look again. */
-export type FlaggedPhoto = { id: string; asked: boolean };
+/**
+ * A photo that others can't see. It still waits for its check, couldn't be read, or was flagged. Then
+ * its author may have asked us to look again.
+ */
+export type HiddenPhoto = { id: string; why: "waiting" | "failed" | "flagged"; asked: boolean };
 type Account = { key: string; profile: Profile };
 
 /** Why something about the account didn't work, in words for the person. */

@@ -3,10 +3,10 @@
 ## Decision
 
 - Before other people can see a photo in a list, or a profile photo, Google's Cloud Vision (SafeSearch) looks at it for nudity and sexual content. A photo that nobody else can see is never sent.
-- Google's `adult` answer of "likely" or "very likely" hides the photo. `racy` alone doesn't, because it also covers swimwear and close-ups.
-- **It is off until we switch it on by hand**, with `check-photos` in [Reports](../safety.md). Until then nothing is sent, and sharing works as before. The privacy page must name Google first.
+- A photo is hidden when Google's answer for `adult` is "likely" or "very likely", or its answer for `racy` is "very likely". A lower `racy` alone hides nothing. An answer without both counts as none.
+- **It is off until we switch it on by hand**, with `check-photos` in [Reports](../safety.md). Until then nothing is sent, and sharing works as before. The privacy page names Google, so it and the switch go live together.
 - Once it is on, a photo that wasn't checked is never shown to others: not when Google is down, not when the month's limit is reached, and not when the key is missing. It waits, and we get one email.
-- Its author always sees their own photo. If it was hidden, the app says so beside it, and they can ask us to look again. Nobody is suspended for it, and no person looks unless they ask or someone reports it.
+- Its author always sees their own photo. The app says beside it when it was flagged, couldn't be read, or has waited for more than a minute. They can ask us to look again at one that was flagged. Nobody is suspended for it, and no person looks unless they ask or someone reports it.
 - Photos shared before the switch stay visible, and are checked one every ten minutes. Sharing one with someone new makes it wait like a new one.
 
 ## Why
@@ -25,7 +25,17 @@ Photos for chosen people are checked too. That is stricter than for words, becau
 
 ## What it doesn't do
 
-It doesn't recognise known images of abuse, so never say that we detect those. It can miss things and be wrong. On 26 December 2026 we tried it on 41 ordinary pictures: food, cafés, landscapes and our own drawings of screens. None would have been hidden. Two of them, one of bread, got "likely" for `racy`, so that one alone would hide photos of food. We haven't tried a photo that should be hidden, nor swimwear, bare arms or raw meat, because we had no lawful picture of those.
+It doesn't recognise known images of abuse, so never say that we detect those. It can miss things and be wrong. The rule rests on a small trial on 26 December 2026:
+
+| Pictures | `adult` | `racy` | Hidden |
+|---|---|---|---|
+| Titian's Venus of Urbino, the Rokeby Venus | Very likely | Very likely | Yes |
+| Goya's nude Maja, Manet's Olympia | Possible | Very likely | Yes, by `racy` alone |
+| Goya's clothed Maja | Unlikely | Possible | No |
+| The Mona Lisa | Very unlikely | Possible | No |
+| 41 ordinary ones: food, cafés, landscapes, our drawings of screens | At most possible | At most likely, such as bread | None |
+
+With `adult` alone, two of the four nudes would have been shown. With "likely" for `racy`, a photo of bread would have been hidden. The nudes are paintings: we haven't tried a photo that should be hidden, nor swimwear, bare arms or raw meat. Swimwear may well be flagged, and then asking us to look again is the way back.
 
 ## Rejected
 

@@ -30,9 +30,9 @@ afterEach(() => {
 	look.mockReset().mockResolvedValue(clears);
 });
 
-type Flagged = { id: string; photo: string; asked: boolean };
+type Hidden = { id: string; photo: string; why: string; asked: boolean };
 type Open = {
-	entries: Array<{ body: { photos: Array<string> }; flagged?: Array<Flagged> }>;
+	entries: Array<{ body: { photos: Array<string> }; hiddenPhotos?: Array<Hidden> }>;
 	people: Array<{ id: string; photo: string | null }>;
 };
 const position = { latitude: 40, longitude: 10 };
@@ -81,8 +81,8 @@ async function seen({ ada, ben, eve, us, open }: People) {
 const all = [1, 200, 1, 200, 1];
 const none = [0, 404, 0, 404, 0];
 
-const flagged = async (who: Person, path: string) =>
-	(await (await who.call("GET", path)).json<Open>()).entries[0]?.flagged;
+const hidden = async (who: Person, path: string) =>
+	(await (await who.call("GET", path)).json<Open>()).entries[0]?.hiddenPhotos;
 /** As if all of them were shared before there were checks. */
 const fromBefore = () =>
 	env.DB.prepare(
@@ -106,6 +106,23 @@ const states = async () => {
 	const { results } = await env.DB.prepare("SELECT state FROM photo_checks ORDER BY state").all();
 	return results.map(({ state }) => state);
 };
+
+/** Runs a command on the tests' own database. */
+async function type(words: string) {
+	const printed: Array<string> = [];
+	const isDone = await run(words.split(" "), {
+		query: async (_, steps) =>
+			(
+				await env.DB.batch<Record<string, string | number | null>>(
+					steps.map(({ sql, params = [] }) => env.DB.prepare(sql).bind(...params)),
+				)
+			).map(({ results }) => results),
+		ask: async () => "yes",
+		print: (line) => printed.push(line),
+	});
+	return { isDone, text: printed.join("\n") };
+}
+const switchTo = (words: string) => type(`live check-photos ${words}`);
 
 it("shows a shared photo to others only once a computer has cleared it", async () => {
 	const those = await people();
@@ -171,15 +188,41 @@ it("hides one that is flagged, and tells its author", async () => {
 	await visit(ada, [us, open]);
 	await send(ada);
 	expect(await seen(those)).toEqual({ others: none, author: all });
-	const told = [{ id: expect.any(String), photo: "p.jpg", asked: false }];
-	expect(await flagged(ada, `/lists/${us}/entries`)).toEqual(told);
-	expect(await flagged(ada, `/public/lists/${open}`)).toEqual(told);
-	expect(await flagged(ben, `/lists/${us}/entries`)).toBeUndefined();
-	expect(await flagged(ben, `/public/lists/${open}`)).toBeUndefined();
+	const told = [{ id: expect.any(String), photo: "p.jpg", why: "flagged", asked: false }];
+	expect(await hidden(ada, `/lists/${us}/entries`)).toEqual(told);
+	expect(await hidden(ada, `/public/lists/${open}`)).toEqual(told);
+	expect(await hidden(ben, `/lists/${us}/entries`)).toBeUndefined();
+	expect(await hidden(ben, `/public/lists/${open}`)).toBeUndefined();
 	// It isn't tried again by itself.
 	await letPass(60 * 24 * 7);
 	await everyMinute(0);
 	expect(look).toHaveBeenCalledTimes(1);
+});
+
+it("tells only its author that a photo waits, once that takes long, or couldn't be read", async () => {
+	const { ada, ben, us, open } = await people();
+	unanswered();
+	await visit(ada, [us, open]);
+	await send(ada);
+	expect(await ada.status("PUT", "/me/photo", jpeg(1))).toBe(200);
+	const face = async () =>
+		(await (await ada.call("GET", "/me")).json<{ photoHidden: Hidden | null }>()).photoHidden?.why;
+	const told = async (who: Person) => [
+		(await hidden(who, `/lists/${us}/entries`))?.map(({ why }) => why),
+		(await hidden(who, `/public/lists/${open}`))?.map(({ why }) => why),
+	];
+	expect([await told(ada), await face()]).toEqual([[undefined, undefined], undefined]);
+	await letPass(1);
+	expect([await told(ada), await face()]).toEqual([[["waiting"], ["waiting"]], "waiting"]);
+	expect(await told(ben)).toEqual([undefined, undefined]);
+
+	look.mockRejectedValue(new NoVerdict("not_a_picture", true));
+	await letPass(60);
+	await everyMinute();
+	expect([await told(ada), await face()]).toEqual([[["failed"], ["failed"]], "failed"]);
+	expect(await told(ben)).toEqual([undefined, undefined]);
+	expect((await switchTo("off")).isDone).toBe(true);
+	expect([await told(ada), await face()]).toEqual([[undefined, undefined], undefined]);
 });
 
 it("checks another picture under the same name again", async () => {
@@ -257,18 +300,18 @@ it("checks someone's own photo, which they see meanwhile", async () => {
 			await eve.status("GET", `/public/lists/${open}/people/${ada.id}/photo`),
 		];
 	};
-	const hidden = ["string", 200, "object", 404, "object", "object", 404];
+	const unseen = ["string", 200, "object", 404, "object", "object", 404];
 	look.mockResolvedValue(flags);
 	expect(await ada.status("PUT", "/me/photo", jpeg(1))).toBe(200);
-	expect(await faces()).toEqual(hidden);
+	expect(await faces()).toEqual(unseen);
 	expect(await (await ada.call("GET", "/me")).json()).toMatchObject({
-		photoFlagged: { photo: expect.any(String), asked: false },
+		photoHidden: { photo: expect.any(String), why: "flagged", asked: false },
 	});
 
 	look.mockResolvedValue(clears);
 	expect(await ada.status("PUT", "/me/photo", jpeg(2))).toBe(200);
 	expect(await faces()).toEqual(["string", 200, "string", 200, "string", "string", 200]);
-	expect(await (await ada.call("GET", "/me")).json()).toMatchObject({ photoFlagged: null });
+	expect(await (await ada.call("GET", "/me")).json()).toMatchObject({ photoHidden: null });
 	expect(await ada.status("DELETE", "/me/photo")).toBe(200);
 	expect(await states()).toEqual([]);
 });
@@ -410,22 +453,6 @@ it("keeps for a report only what others could see", async () => {
 	expect(await report()).toEqual(["[]", false]);
 });
 
-/** Runs a command on the tests' own database. */
-async function type(words: string) {
-	const printed: Array<string> = [];
-	const isDone = await run(words.split(" "), {
-		query: async (_, steps) =>
-			(
-				await env.DB.batch<Record<string, string | number | null>>(
-					steps.map(({ sql, params = [] }) => env.DB.prepare(sql).bind(...params)),
-				)
-			).map(({ results }) => results),
-		ask: async () => "yes",
-		print: (line) => printed.push(line),
-	});
-	return { isDone, text: printed.join("\n") };
-}
-
 it("lets someone ask us to look again, and us clear the photo", async () => {
 	const those = await people();
 	const { ada, ben, us, open } = those;
@@ -433,7 +460,8 @@ it("lets someone ask us to look again, and us clear the photo", async () => {
 	await visit(ada, [us, open]);
 	await send(ada);
 	const mine = async () =>
-		(await (await ada.call("GET", `/lists/${us}/entries`)).json<Open>()).entries[0]?.flagged?.[0];
+		(await (await ada.call("GET", `/lists/${us}/entries`)).json<Open>()).entries[0]
+			?.hiddenPhotos?.[0];
 	const id = (await mine())?.id ?? "";
 	expect((await type("live photos")).text).toBe("Nobody is waiting for us to look again.");
 	expect(await ben.status("PUT", `/photo-checks/${id}/asked`)).toBe(404);
@@ -462,8 +490,6 @@ const spend = (asked: number) =>
 		.bind(asked)
 		.run();
 
-const switchTo = (words: string) => type(`live check-photos ${words}`);
-
 it("hides and sends nothing until we switch it on, and what waits once it is off", async () => {
 	const those = await people();
 	const { ada, us, open } = those;
@@ -490,12 +516,12 @@ it("hides and sends nothing until we switch it on, and what waits once it is off
 	await everyMinute(0);
 	expect(look).toHaveBeenCalledTimes(1);
 	expect((await seen(those)).others).toEqual(none);
-	expect(await flagged(ada, `/lists/${us}/entries`)).toHaveLength(1);
+	expect(await hidden(ada, `/lists/${us}/entries`)).toHaveLength(1);
 
 	// What was flagged stays hidden. What waits doesn't.
 	expect((await switchTo("off")).isDone).toBe(true);
 	expect((await seen(those)).others).toEqual(none);
-	expect(await flagged(ada, `/lists/${us}/entries`)).toHaveLength(1);
+	expect(await hidden(ada, `/lists/${us}/entries`)).toHaveLength(1);
 	expect((await switchTo("on")).isDone).toBe(true);
 	unanswered();
 	await send(ada, jpeg(3));

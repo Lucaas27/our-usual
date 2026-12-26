@@ -39,17 +39,23 @@ export const photosFor = (viewer: string) =>
 export const coverFor = (viewer: string) =>
 	`(SELECT shot.value ${shotsFor(viewer)} ORDER BY shot.key LIMIT 1)`;
 
-/** The photos of the visit in `diary` that were hidden, for its author only. */
-export const flaggedIn = (viewer: string) => `iif(diary.person_id = ${viewer},
-	(SELECT json_group_array(${flagged}) FROM photo_checks AS hidden
-		WHERE hidden.person_id = diary.person_id AND hidden.visit_id = diary.id
-			AND hidden.state = 'flagged'), '[]')`;
-const flagged = `json_object('id', hidden.id, 'photo', hidden.photo,
+/** How long a photo waits before its author hears of it. Most take a second or two. */
+const waitsQuietly = 60;
+/** What the author of the photo in `hidden` is told: that others don't see it, and `why`. */
+const toItsAuthor = `json_object('id', hidden.id, 'photo', hidden.photo, 'why', hidden.state,
 	'asked', json(iif(hidden.asked_at IS NULL, 'false', 'true')))`;
-/** The same for the photo of the person in `people`. Null unless it was hidden. */
-export const flaggedFace = `(SELECT ${flagged} FROM photo_checks AS hidden
+const isWorthTelling = `(hidden.state = 'flagged' OR (${isOn} AND (hidden.state = 'failed'
+	OR (hidden.state = 'waiting' AND hidden.due_at IS NOT NULL
+		AND hidden.since <= unixepoch() - ${waitsQuietly}))))`;
+/** The photos of the visit in `diary` that others don't see, for its author only. */
+export const hiddenIn = (viewer: string) => `iif(diary.person_id = ${viewer},
+	(SELECT json_group_array(${toItsAuthor}) FROM photo_checks AS hidden
+		WHERE hidden.person_id = diary.person_id AND hidden.visit_id = diary.id
+			AND ${isWorthTelling}), '[]')`;
+/** The same for the photo of the person in `people`. Null if others see it. */
+export const hiddenFace = `(SELECT ${toItsAuthor} FROM photo_checks AS hidden
 	WHERE hidden.person_id = people.id AND hidden.visit_id = '' AND hidden.photo = people.photo
-		AND hidden.state = 'flagged')`;
+		AND ${isWorthTelling})`;
 
 type Photo = { personId: string; visitId: string; photo: string };
 /** Where it is in the bucket. Someone's own photo has its whole name in the database. */
