@@ -23,6 +23,7 @@ TasteDiary is an iPhone-first app for logging the places you eat and drink. `doc
 - `npm run check` or `npm run format` inside `server/`, `app/` or `place-data/` for one of them.
 - `cd place-data && npm run publish-places -- --dry-run`: build and check the place files without uploading them. Needs no key.
 - `cd app && npm run ios`: build and open on a simulated iPhone. Expo Go can't run it, because the map needs native code.
+- `cd app && npm run test:main-path` or `npm run test:upgrade`: try the real app on a simulated iPhone of its own. See `docs/testflight.md`.
 
 ## Gotchas
 
@@ -34,7 +35,7 @@ TasteDiary is an iPhone-first app for logging the places you eat and drink. `doc
 - The app uses the test server in development and the live one in TestFlight builds. `EXPO_PUBLIC_SERVER` names another, such as one on this Mac. See `app/src/server.ts`.
 - `app/src/db.ts` holds the phone's database steps. Add new ones to the end; never edit one that has shipped.
 - A visit's fields in an account only ever grow, and every new one is optional. Older versions of the app pass on the ones they don't know (`unknownIn` in `app/src/records.ts`). A version that starts to know one adds it to the lists there, and asks for the whole diary again in its database step, as `note_shared` did.
-- Tests run the phone's SQL on Node's SQLite, so only a simulated iPhone proves the real one.
+- Tests run the phone's SQL on Node's SQLite, so only a simulated iPhone proves the real one. `npm run test:upgrade` does, for a new database step.
 - Add app libraries with `npx expo install`, which picks the version that fits this Expo release.
 - Any code that changes a visit or place to try must call `noteChange` from `app/src/outbox.ts` in the same database step, or the account never hears of it.
 - `app/src/squares.ts` and `app/src/postcode-pack.ts` are shared with `place-data/`, which runs them in Node, so they must not import anything.

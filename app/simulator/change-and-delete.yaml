@@ -1,0 +1,31 @@
+# Starts the app again, changes the visit that log.yaml made, then deletes it.
+appId: com.tastediary.app
+---
+- runFlow: still-there.yaml
+- tapOn: "Edit visit, .*"
+- assertVisible: Photo 1
+- tapOn: "8.5"
+- tapOn: Save changes
+- extendedWaitUntil:
+    notVisible: Save changes
+    timeout: 30000
+- assertVisible: "8.5.*"
+- assertVisible: Made up for a test.
+- launchApp:
+    permissions:
+      location: never
+- extendedWaitUntil:
+    visible: ".*Test Cafe.*"
+    timeout: 60000
+- tapOn: ".*Test Cafe.*"
+- assertVisible: "8.5.*"
+- assertVisible: Made up for a test.
+- tapOn: "Edit visit, .*"
+- scrollUntilVisible:
+    element: Delete visit
+- tapOn: Delete visit
+- tapOn: Delete
+- extendedWaitUntil:
+    visible: "Where did you last eat or drink.*"
+    timeout: 30000
+- assertNotVisible: ".*Test Cafe.*"
