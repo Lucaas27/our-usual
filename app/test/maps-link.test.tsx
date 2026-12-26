@@ -1,5 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
+import * as areas from "../src/areas";
 import { db } from "../src/db";
 import { isShortMapsLink, placeFromMaps, readMapsLink } from "../src/maps-link";
 import { readRecords } from "../src/records";
@@ -19,14 +20,15 @@ const open = (link: string, text = "") =>
 let turn = 0;
 let pin: Position;
 let id = 0;
+const postcode = jest.spyOn(areas, "findPostcode");
 let places: PlaceRow[];
 let leadsTo: string | undefined;
 let asked: { url: string; init?: RequestInit }[];
-const row = (name: string, metres = 0): PlaceRow => [
+const row = (name: string, metres = 0, address = `${id + 1} Example St`): PlaceRow => [
   `made-up-${++id}`,
   name,
   "Coffee",
-  `${id} Example St`,
+  address,
   pin.longitude,
   pin.latitude + metres / 111_195,
   0.9,
@@ -42,6 +44,7 @@ beforeEach(() => {
   places = [];
   asked = [];
   leadsTo = undefined;
+  postcode.mockReset().mockImplementation(async (text) => (text === "AB1 2CD" ? pin : undefined));
   jest.spyOn(globalThis, "fetch").mockImplementation(async (address, init) => {
     const url = String(address);
     asked.push({ url, init });
@@ -60,7 +63,7 @@ beforeEach(() => {
     } as Response;
   });
 });
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => jest.mocked(fetch).mockRestore());
 
 it("reads the name and the pin, not where the map was", () => {
   expect(readMapsLink(google("Test & Café"))).toEqual({ name: "Test & Café", position: pin });
@@ -124,6 +127,59 @@ it.each([
   places = known.map((one) => row(one, 30));
   leadsTo = google(name);
   expect((await placeFromMaps(short)).place?.name).toBe(expected);
+});
+
+// What the Google Maps app shares leads to a name and address, and no pin.
+const fromTheApp = (told: string) =>
+  `https://maps.google.com/?q=${encodeURIComponent(told).replaceAll("%20", "+")}&ftid=0x1:0x2&entry=gps`;
+
+it("finds the place by its postcode when Google gives only an address", async () => {
+  places = [
+    row("Test & Table", 150, "27-29 Example St, Testham"),
+    row("Other Lounge", 150, "27-29 Example St, Testham"),
+  ];
+  leadsTo = fromTheApp("Test & Table, 27-29 Example St, Testham AB1 2CD, United Kingdom");
+  await open(short);
+  expect(await screen.findByText("Coffee, 27-29 Example St, Testham")).toBeOnTheScreen();
+  await press("Save place");
+  expect(readRecords().wants).toMatchObject([{ link: short }]);
+  expect(asked.filter(({ url }) => !url.includes("/places/"))).toHaveLength(1);
+});
+
+it.each([
+  // The number tells apart two of the same name, and lets one go by part of its name.
+  [
+    "Test Café, 8 Example St",
+    [
+      ["Test Café", "8 Example St"],
+      ["Test Café", "20 Example St"],
+    ],
+    "8 Example St",
+  ],
+  ["Test Café Testham, 8 Example St", [["Test Café", "8 Example St"]], "8 Example St"],
+  ["Test Café Testham, 8 Example St", [["Test Café", "20 Example St"]], undefined],
+  [
+    "Test Café, 8 Example St",
+    [
+      ["Test Café", "8 Example St"],
+      ["Test Café", "8 Example St"],
+    ],
+    undefined,
+  ],
+])("takes %s among %j to be the one at %s", async (told, known, expected) => {
+  places = known.map(([name, address]) => row(name!, 150, address));
+  leadsTo = `https://www.google.com/maps/place/${encodeURIComponent(`${told}, Testham AB1 2CD`)}/data=!4m2!3m1!1s0x1:0x2`;
+  expect((await placeFromMaps(short)).place?.address).toBe(expected);
+});
+
+it("searches for the name alone when there is no postcode, or not one we know", async () => {
+  for (const told of [
+    "Test Café, 8 Example St, Testham",
+    "Test Café, 8 Example St, Testham ZZ9 9ZZ",
+  ]) {
+    leadsTo = fromTheApp(told);
+    expect(await placeFromMaps(short)).toEqual({ name: "Test Café" });
+  }
 });
 
 it("puts the name in the search, around the pin, and keeps the pin for a place added by hand", async () => {

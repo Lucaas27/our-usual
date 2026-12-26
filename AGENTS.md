@@ -17,6 +17,7 @@ TasteDiary is an iPhone-first app for logging the places you eat and drink. `doc
 - `docs/launch.md`: everything that must happen before launch. Tick it there.
 - `docs/our-own-address.md`: the live server's two addresses, and what may never be part of one. Read it before adding a route.
 - `docs/runbook.md`: what to do when the server, the data or a key goes wrong. Read it before changing the live database by hand.
+- `docs/outside-services.md`: what we rely on that others run, their terms, and what happens when one stops. Add to it with any new service.
 - The four are separate npm projects. Run `npm install` inside the one you are changing.
 
 ## Commands

@@ -37,6 +37,7 @@ export function BaseMap({
   onSettle,
   onFailed,
   onRetry,
+  onYou,
   children,
 }: {
   start: InitialViewState;
@@ -50,6 +51,8 @@ export function BaseMap({
   onFailed?: (failed: boolean) => void;
   /** A new map is about to open at `start`. */
   onRetry?: () => void;
+  /** Someone asked to go to where they are, and the map is going, even if it is there already. */
+  onYou?: () => void;
   children?: ReactNode;
 }) {
   const [failed, setFailed] = useState(false);
@@ -62,7 +65,7 @@ export function BaseMap({
   const showYou = useLocationAllowed();
   const ownCamera = useRef<CameraRef>(null);
   const view = camera ?? ownCamera;
-  const you = useGoToYou(view);
+  const you = useGoToYou(view, onYou);
   // Where the map's own dot is. It's known sooner than a position asked for with the button.
   const position = useCurrentPosition({ enabled: startAtYou && showYou });
   // Any earlier, the map's own opening view would undo the move.
@@ -156,7 +159,7 @@ const closeTo = ({ longitude, latitude }: Position, rough: boolean) => ({
   zoom: rough ? 11 : 15,
 });
 
-function useGoToYou(camera: RefObject<CameraRef | null>) {
+function useGoToYou(camera: RefObject<CameraRef | null>, onYou?: () => void) {
   const [state, setState] = useState<"idle" | "finding" | "failed">("idle");
   const latest = useRef(0);
   const go = async () => {
@@ -166,6 +169,7 @@ function useGoToYou(camera: RefObject<CameraRef | null>) {
       const { rough, ...position } = await whereYouAre();
       if (turn !== latest.current) return;
       camera.current?.easeTo({ ...closeTo(position, rough), duration: moveTime() });
+      onYou?.();
       setState("idle");
     } catch {
       if (turn === latest.current) setState("failed");

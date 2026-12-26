@@ -79,8 +79,19 @@ function prepare(opened: SQLiteDatabase) {
 
 class NoSignal extends Error {}
 
+const onTheirWay = new Map<string, Promise<unknown>>();
+
+/** The map moves on before a download ends, and most of the squares it then needs are the same. */
+function download(path: string) {
+  const already = onTheirWay.get(path);
+  if (already) return already;
+  const asked = ask(path).finally(() => onTheirWay.delete(path));
+  onTheirWay.set(path, asked);
+  return asked;
+}
+
 /** Throws unless the answer is JSON from our server. A café's Wi-Fi sign-in page isn't. */
-async function download(path: string): Promise<unknown> {
+async function ask(path: string): Promise<unknown> {
   const response = await fetch(`${server}/${path}`, {
     signal: AbortSignal.timeout(20_000),
     headers: saysVersion(),
@@ -277,17 +288,26 @@ export function searchUkPlaces(text: string, near: Position, limit = 20): UkPlac
  * The one place on the phone that a maps app must mean, by its name and where it put the pin. Maps
  * differ by a few metres, and one may say "Dishoom" where another says "Dishoom Covent Garden".
  * Undefined when none fits or more than one does: then a person has to choose.
+ *
+ * With an `address`, the pin is only the middle of its postcode. Then it looks further, and the
+ * number in the street says which one it is.
  */
-export function sharedNamed(name: string, pin: Position) {
+export function sharedNamed(name: string, pin: Position, address?: string) {
   const wanted = plain(name);
   if (!wanted) return undefined;
   const near = openSquares(squaresAround(pin))
     .map((one) => ({ name: one.name, place: placeOf(one.row, pin) }))
-    .filter(({ place }) => place.metresAway <= 200);
-  const same = near.filter((one) => one.name === wanted);
+    .filter(({ place }) => place.metresAway <= (address ? 500 : 200));
+  const numbers = numbersIn(address);
+  const isThere = ({ place }: (typeof near)[number]) => {
+    const its = numbersIn(place.address);
+    return its.length > 0 && its.every((number) => numbers.includes(number));
+  };
+  const named = near.filter((one) => one.name === wanted);
+  const same = named.length > 1 && named.some(isThere) ? named.filter(isThere) : named;
   const alike = near.filter(
     (one) =>
-      one.place.metresAway <= 75 &&
+      (address ? isThere(one) : one.place.metresAway <= 75) &&
       one.name !== "" &&
       (`${wanted} `.startsWith(`${one.name} `) || `${one.name} `.startsWith(`${wanted} `)),
   );
@@ -296,6 +316,8 @@ export function sharedNamed(name: string, pin: Position) {
   const { metresAway: _, ...place } = found.place;
   return place;
 }
+
+const numbersIn = (address = ""): string[] => address.match(/\d+/g) ?? [];
 
 /** West, south, east and north. */
 export type Bounds = [west: number, south: number, east: number, north: number];

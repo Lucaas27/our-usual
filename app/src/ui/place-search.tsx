@@ -259,9 +259,7 @@ export function PlaceSearch({
           title="Choose an area"
           hint="Move the map to where you want to look."
           action="Look for places here"
-          start={
-            area?.around === "chosen" || area?.around === "shared" ? area.position : mapStart()
-          }
+          start={area && area.around !== "Manchester" ? area.position : mapStart()}
           zoom={12}
           onPick={(position) => {
             setChoosingArea(false);

@@ -41,7 +41,7 @@ export default function AddWantScreen() {
   );
   const [fromMaps, setFromMaps] = useState<MapPlace>();
   const mapsLink =
-    isWebLink(shared) && (isShortMapsLink(shared) || readMapsLink(shared)?.position)
+    isWebLink(shared) && (isShortMapsLink(shared) || readMapsLink(shared)?.name)
       ? shared
       : undefined;
   const isFinding = mapsLink !== undefined && fromMaps === undefined;

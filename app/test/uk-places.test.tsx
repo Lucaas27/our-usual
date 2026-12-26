@@ -151,6 +151,21 @@ it("moves to a new month's places a day later, and keeps the old ones until then
   expect(names("")).toEqual(["Newly opened"]);
 });
 
+it("asks once for a square that is already on its way, as when the map moves on", async () => {
+  const next = { ...here, longitude: here.longitude + 360 / 8192 };
+  fill(row("Test Café"), row("Next door", next));
+  const both = await Promise.all([phone.savePlacesAround(here), phone.savePlacesAround(next)]);
+  expect(both).toEqual([
+    { missing: 0, noSignal: false },
+    { missing: 0, noSignal: false },
+  ]);
+  // Which version is current, the nine squares around the first, and the three that only the second needs.
+  expect(asked).toHaveLength(13);
+  expect(new Set(asked).size).toBe(13);
+  expect(names("test")).toEqual(["Test Café"]);
+  expect(names("next", next)).toEqual(["Next door"]);
+});
+
 it("ignores an answer that isn't ours, such as a Wi-Fi sign-in page", async () => {
   fill(row("Test Café"));
   await phone.savePlacesAround(here);
