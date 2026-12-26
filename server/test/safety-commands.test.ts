@@ -255,3 +255,24 @@ it("takes out a place to try", async () => {
 	expect((await type(`live take-out ${id}`)).isDone).toBe(true);
 	expect((await inside(sam, us)).map((one) => one.id)).toEqual(["s"]);
 });
+
+it("removes a profile photo, and writes down what was done without whose it was", async () => {
+	const { alex, sam, visit } = await shared();
+	const face = `people/${sam.id}/face.jpg`;
+	await env.DB.prepare("UPDATE people SET photo = ? WHERE id = ?").bind(face, sam.id).run();
+	await env.DB.prepare("DELETE FROM safety_log").run();
+	const [person, other] = [await report(alex, { personId: sam.id }), await report(alex, visit)];
+	expect((await type(`live remove-photo ${other}`)).text).toContain("isn’t about a person");
+	expect((await type(`live remove-photo ${person}`)).text).toContain("deletes it, for good");
+	expect((await type(`live remove-photo ${person}`)).text).toContain("no profile photo any more");
+	// The server deletes the file, once what is held is copied.
+	expect(await env.DB.prepare("SELECT key FROM removed_photos").first("key")).toBe(face);
+	expect(await openReports()).toBe(1);
+	await type(`live suspend ${sam.id}`);
+	await type(`live close ${other}`, "no");
+	const { results } = await env.DB.prepare("SELECT action, about, via FROM safety_log").all();
+	expect(results).toEqual([
+		{ action: "remove-photo", about: person, via: "command" },
+		{ action: "suspend", about: null, via: "command" },
+	]);
+});
