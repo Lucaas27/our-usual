@@ -21,6 +21,8 @@ appId: com.tastediary.app
 - assertVisible: "8.5.*"
 - assertVisible: Made up for a test.
 - tapOn: "Edit visit, .*"
+# It starts out behind "Save changes", where the test would think that it can be seen.
+- scroll
 - scrollUntilVisible:
     element: Delete visit
 - tapOn: Delete visit
