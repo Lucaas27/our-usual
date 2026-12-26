@@ -3,6 +3,7 @@ import { appLinks } from "./app-links.ts";
 import { accounts, forgetDeleted } from "./accounts.ts";
 import { contact } from "./contact.ts";
 import { diary } from "./diary.ts";
+import { helpPage } from "./help-page.ts";
 import { joinPage } from "./join-page.ts";
 import { listEntries } from "./list-entries.ts";
 import { listInterests } from "./list-interests.ts";
@@ -24,7 +25,7 @@ const app = new Hono<{ Bindings: Cloudflare.Env }>();
 
 // Browsers then never open these without encryption, whatever the link says. On our own address that
 // is everything. On workers.dev it is the web pages.
-const webPages = new Set(["/join", "/privacy", "/terms", "/rules"]);
+const webPages = new Set(["/join", "/privacy", "/terms", "/rules", "/help"]);
 app.use(async (c, next) => {
 	await next();
 	if (isOurOwn(c) || webPages.has(c.req.path)) {
@@ -62,6 +63,8 @@ app.route("/", privacyPage);
 app.use("/terms", notTooManyPages);
 app.use("/rules", notTooManyPages);
 app.route("/", rulesPage);
+app.use("/help", notTooManyPages);
+app.route("/", helpPage);
 app.route("/", accounts);
 app.route("/", lists);
 app.route("/", listEntries);

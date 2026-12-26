@@ -52,8 +52,8 @@ it("shows the rules to anyone, and runs nothing", async () => {
 	expect(response.status).toBe(200);
 	expect(response.headers.get("Content-Type")).toMatch(/^text\/html/);
 	expect(html).toContain("<h1>Terms and Conditions</h1>");
-	expect(html).toContain("Last changed on 25 December 2026");
-	expect(html).toContain("as soon as possible");
+	expect(html).toContain("Last changed on 26 December 2026");
+	expect(html).toContain('<a href="/help">');
 	expect(html).toContain("mailto:tastediary@lucasgomes.dev");
 	const nonce = /<style nonce="([\w-]{43})">/.exec(html)?.[1];
 	expect(response.headers.get("Content-Security-Policy")).toBe(
@@ -62,6 +62,20 @@ it("shows the rules to anyone, and runs nothing", async () => {
 	);
 	expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
 	expect(html).not.toMatch(/<script|<link|\ssrc=/);
+});
+
+it.each([
+	"We look at every report within 3 to 5 business days. We look first at reports that a child may be in danger.",
+	"When you report something, we look at it within 3 to 5 business days, and then remove it or leave it.",
+	"This includes supporting terrorism.",
+	"Anything that encourages or teaches suicide, self-harm or an eating disorder,",
+	"and report it to the National Crime Agency, as the law requires.",
+	"A new account’s photos wait three days before everyone can see them.",
+	"you may have the right to take us to court for breaking our agreement with you.",
+])("says: %s", async (sentence) => {
+	const html = await (await request("GET", "/terms")).text();
+	expect(html).toContain(sentence);
+	expect(html).not.toContain("as soon as possible");
 });
 
 it("keeps when someone accepted, and which version, and nothing else", async () => {
@@ -119,6 +133,25 @@ it("lets nobody make a list public before they accept", async () => {
 	expect((await alex.read()).lists).toMatchObject([{ audience: "people" }]);
 	await accept(alex);
 	expect(await status(...save("public"))).toBe(204);
+});
+
+it("asks everyone again after a change, without closing their diary or their lists", async () => {
+	const [alex, sam] = [await person("Alex"), await person("Sam")];
+	const [open, ours] = [await alex.make("Open", "public"), await alex.make("Ours")];
+	await join(sam, await alex.link(ours));
+	await env.DB.prepare("UPDATE people SET rules_version = '2026-12-25'").run();
+	// Someone who accepted the last ones is never new, so a no can't delete their account.
+	expect(await rulesFor(alex)).toEqual({ version: rulesVersion, isNew: false });
+	expect(await status(alex, "POST", "/me/refuse-rules", {})).toBe(409);
+	expect(await send(alex, visit("a", [ours]))).toBe(204);
+	expect((await ask(alex, "GET", "/diary/changes?since=0")).status).toBe(200);
+	expect(await inside(sam, ours)).toMatchObject([{ id: "a" }]);
+	// A version from before the screen can't ask, so it carries on in public too.
+	expect(await alex.status("PUT", `/lists/${open}`, { name: "Open", audience: "public" })).toBe(
+		204,
+	);
+	expect(await alex.status("POST", "/diary/changes", { changes: [visit("b", [open])] })).toBe(204);
+	expect(await outside(sam, open)).toMatchObject([{ id: "b" }]);
 });
 
 it("leaves a list that was public already to its owner", async () => {

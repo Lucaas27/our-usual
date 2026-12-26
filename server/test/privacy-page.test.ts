@@ -43,6 +43,7 @@ it.each([
 	"You can download your diary yourself, with its photos, in Settings.",
 	"Cloudflare keeps records of traffic to our server, with the address asked for and your internet address, for up to 31 days.",
 	"<strong>GitHub</strong> makes a safety copy of our database each night. One of its computers holds the copy, without photos, for a few minutes, puts it in Cloudflare’s storage and deletes it. This may happen outside the UK.",
+	"We’ll confirm that we have your complaint within 30 days, and usually much sooner. We’ll look into it and tell you what we found.",
 	"it asks our server for an area about 3 km across, never your exact position. We keep no record of which one.",
 	"When you accept the Terms and Conditions, you also say that you’re 13 or over.",
 ])("promises: %s", async (sentence) => {

@@ -132,7 +132,7 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
 <h2>Your other rights</h2>
 <p>You can download your diary yourself, with its photos, in Settings. You can also ask us for a copy of your information, to correct it, to delete it, to limit how we use it, or to give it to you in a form you can take elsewhere. It’s free, and we’ll answer within a month.</p>
-<p>If you’re unhappy with how we handle your information, please tell us first so we can put it right. You can also <a href="https://ico.org.uk/make-a-complaint/">complain to the Information Commissioner’s Office</a>, which looks after privacy in the UK.</p>
+<p><strong>If you’re unhappy with how we handle your information</strong>, write to us with Contact us in Settings, or at <a href="mailto:tastediary@lucasgomes.dev">tastediary@lucasgomes.dev</a>. We’ll confirm that we have your complaint within 30 days, and usually much sooner. We’ll look into it and tell you what we found. You can also <a href="https://ico.org.uk/make-a-complaint/">complain to the Information Commissioner’s Office</a>, which looks after privacy in the UK.</p>
 
 <h2>Why the law lets us</h2>
 <ul>
