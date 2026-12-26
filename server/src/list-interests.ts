@@ -5,7 +5,8 @@ import type { SignedIn } from "./signed-in.ts";
 
 // "Interested", which people in a list say about a place to try, to find somewhere they would all
 // go. It isn't a reaction: nobody outside the list can say it or see it, even while the list is
-// public, and nobody is notified.
+// public, and nobody is notified. Whoever puts a place in the list says it by doing so: see
+// migrations/0021_own_interest.sql.
 
 /** The place to try ?4 of person ?3 in list ?2, if person ?1 is in that list and can see it. */
 const placeToTry = `${inList} AND entry.person_id = ?3 AND entry.entry_id = ?4 AND diary.kind = 'want'`;

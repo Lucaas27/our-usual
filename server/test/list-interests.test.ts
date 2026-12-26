@@ -43,7 +43,7 @@ const kept = (list: string) =>
 
 it("shows everyone in the list who is interested, once each, and takes back only their own", async () => {
 	const { alex, sam, path, mark, marked } = await shared();
-	expect(await marked(alex)).toEqual([]);
+	expect(await marked(alex)).toEqual([alex.id]);
 	for (const who of [sam, sam, alex]) {
 		expect(await mark(who)).toBe(204);
 	}
@@ -52,6 +52,20 @@ it("shows everyone in the list who is interested, once each, and takes back only
 	expect(await sam.status("DELETE", path)).toBe(204);
 	expect(await sam.status("DELETE", path)).toBe(204);
 	expect(await marked(sam)).toEqual([alex.id]);
+});
+
+it("counts whoever adds a place, until they take it back", async () => {
+	const { alex, sam, list, path, marked } = await shared();
+	expect(await marked(sam)).toEqual([alex.id]);
+	expect(await alex.status("DELETE", path)).toBe(204);
+	// Changing the place, or putting it in another list too, doesn't say it again here.
+	const other = await alex.make("Other");
+	await send(alex, "w", [list, other], 2);
+	expect(await marked(sam)).toEqual([]);
+	expect(await kept(other)).toBe(1);
+	// Nor does a visit count.
+	await send(alex, "v", [list], 1, "visit");
+	expect(await kept(list)).toBe(0);
 });
 
 it("is only for places to try", async () => {
@@ -82,7 +96,7 @@ it("keeps people outside out, also while the list is public", async () => {
 	// Nor may anyone say it while the list is closed to them.
 	await alex.status("PUT", `/lists/${list}`, { name: "Us", audience: "me" });
 	expect(await mark(sam)).toBe(404);
-	expect(await marked(alex)).toEqual([sam.id]);
+	expect(await marked(alex)).toEqual(sorted(alex, sam));
 });
 
 it("stops counting someone who leaves, is removed or deletes their account, for good", async () => {
@@ -90,15 +104,15 @@ it("stops counting someone who leaves, is removed or deletes their account, for 
 	await mark(sam);
 	await mark(tom);
 	expect(await sam.status("DELETE", `/lists/${list}/people/${sam.id}`)).toBe(204);
-	expect(await marked(alex)).toEqual([tom.id]);
+	expect(await marked(alex)).toEqual(sorted(alex, tom));
 	await join(sam, await alex.link(list));
-	expect(await marked(alex)).toEqual([tom.id]);
+	expect(await marked(alex)).toEqual(sorted(alex, tom));
 	expect(await alex.status("DELETE", `/lists/${list}/people/${tom.id}`)).toBe(204);
-	expect(await marked(alex)).toEqual([]);
+	expect(await marked(alex)).toEqual([alex.id]);
 	await mark(sam);
 	expect(await sam.status("POST", "/me/delete", {})).toBe(204);
-	expect(await marked(alex)).toEqual([]);
-	expect(await kept(list)).toBe(0);
+	expect(await marked(alex)).toEqual([alex.id]);
+	expect(await kept(list)).toBe(1);
 });
 
 it("hides two people who are apart from each other, and leaves out anyone suspended", async () => {
@@ -126,10 +140,10 @@ it("goes when the place leaves the list, whoever takes it out", async () => {
 	const { alex, sam, list, path, mark, marked } = await shared();
 	await mark(sam);
 	await send(alex, "w", [list], 2);
-	expect(await marked(alex)).toEqual([sam.id]);
+	expect(await marked(alex)).toEqual(sorted(alex, sam));
 	await send(alex, "w", [], 3);
 	await send(alex, "w", [list], 4);
-	expect(await marked(alex)).toEqual([]);
+	expect(await marked(alex)).toEqual([alex.id]);
 	await mark(sam);
 	expect(await alex.status("DELETE", path.replace("/interested", ""))).toBe(204);
 	expect(await kept(list)).toBe(0);
