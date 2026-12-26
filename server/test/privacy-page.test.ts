@@ -40,6 +40,8 @@ it.each([
 	"<strong>Phones signed in to an account you delete:</strong> up to a year.",
 	"a scrambled code of how you signed in stays after that, with the day you left, until we lift the ban.",
 	"The copy of a visit or profile goes within a day of us dealing with the report.",
+	"<strong>Child sexual abuse: if we have to report it to the National Crime Agency, we keep it, what we know about the account, and what it did in the two weeks before, for a year, even if the account is deleted.</strong> The law requires this. We keep the reference of the report for five years.",
+	"<strong>Because the law tells us to:</strong> reporting the sexual abuse of children, and answering the authorities.",
 	"You can download your diary yourself, with its photos, in Settings.",
 	"Cloudflare keeps records of traffic to our server, with the address asked for and your internet address, for up to 31 days.",
 	"<strong>GitHub</strong> makes a safety copy of our database each night. One of its computers holds the copy, without photos, for a few minutes, puts it in Cloudflare’s storage and deletes it. This may happen outside the UK.",

@@ -151,7 +151,7 @@ Settings has a switch for each kind (`app/src/notices.ts`), and the iPhone asks 
 
 ## Writing to us
 
-The form in Settings sends to `/contact` (`server/src/contact.ts`), which emails it to us and keeps nothing. New reports send an email too, without what was said. The live server looks three times a day for a report that has waited two days, and reminds us once a day at most (`remindUs` in `server/src/reports.ts`). Until a report is handled, it keeps what others could see of the visit it is about, with copies of the photos under `people/<person>/reports/`. The same job then lets go of them. `server/src/mail.ts` sends both, through Cloudflare. It is free, because it only writes to our own inbox, which was confirmed by hand. Writing to anyone else needs Cloudflare's paid plan. Emails from the test server come from "TasteDiary test".
+The form in Settings sends to `/contact` (`server/src/contact.ts`), which emails it to us and keeps nothing. New reports send an email too, without what was said. The live server looks three times a day for a report that has waited two days, and reminds us once a day at most (`remindUs` in `server/src/reports.ts`). Until a report is handled, it keeps what others could see of the visit it is about, with copies of the photos under `people/<person>/reports/`. The same job then lets go of them. What the law makes us keep for longer is held apart, under `held/` and in tables that don't go with the account: see `server/src/held.ts`. `server/src/mail.ts` sends both, through Cloudflare. It is free, because it only writes to our own inbox, which was confirmed by hand. Writing to anyone else needs Cloudflare's paid plan. Emails from the test server come from "TasteDiary test".
 
 `tastediary@lucasgomes.dev` is forwarded to the same inbox by Cloudflare's Email Routing on that domain.
 
@@ -256,7 +256,7 @@ They are far above what anyone does by hand, and stop one person or script from 
 | Comments on a visit in a list | 200, of which the last 50 are for people in the list, and 20 from anyone else |
 | Reading public lists and the people in them | 120 a minute for each person, without the photos |
 | Lists of one person in a search around a town | 3, those that come first |
-| Reports | 10 a day for each person. The same thing reported again by the same person counts as one. |
+| Reports | 10 a day for each person, and 10 more that a child may be in danger. The same thing reported again by the same person counts as one. |
 | Notifications to one person about another | 5 a minute of each kind, and 20 a day in all |
 | Notifications to one person about everyone | 60 a day |
 | Notifications of an invitation to the same list | One a day |

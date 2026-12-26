@@ -4,6 +4,7 @@ import { ask, hidePerson, refreshLists } from "./lists";
 // `docs/adr/2026-12-24-blocking-is-checked-on-the-server.md`.
 
 export const reasons = {
+  child_in_danger: "A child may be in danger",
   unkind: "Unkind or bullying",
   sexual_or_violent: "Sexual or violent",
   spam: "Spam or made up",
@@ -11,7 +12,7 @@ export const reasons = {
 } as const;
 export type Reason = keyof typeof reasons;
 
-/** A person, or something they put in a list. */
+/** A person, something they put in a list, or with a list alone the name they gave it. */
 export type Reported = {
   personId: string;
   listId?: string;
@@ -19,9 +20,16 @@ export type Reported = {
   commentId?: string;
 };
 
+/** The server keeps no more of what someone adds. */
+export const longestDetails = 1000;
+
 /** Give the same `reportId` when trying again, so that it isn't sent twice. */
-export async function report(reportId: string, what: Reported, reason: Reason) {
-  await ask("PUT", `/reports/${reportId}`, { ...what, reason });
+export async function report(reportId: string, what: Reported, reason: Reason, details = "") {
+  await ask("PUT", `/reports/${reportId}`, {
+    ...what,
+    reason,
+    ...(details.trim() && { details: details.trim() }),
+  });
 }
 
 const blockPath = (personId: string) => `/blocks/${encodeURIComponent(personId)}`;

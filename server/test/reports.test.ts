@@ -251,3 +251,64 @@ it("answers the same whether the thing is there, belongs to someone else or neve
 	expect(await report(alex, { reason: "spam", personId: "nobody" })).toBe(404);
 	expect(await report(sam, { reason: "spam", personId: sam.id })).toBe(404);
 });
+
+it("marks a child in danger as urgent, whatever was reported before", async () => {
+	const { alex, sam, visit } = await shared();
+	const profile = { reason: "spam", personId: sam.id };
+	await report(alex, profile);
+	await report(alex, visit);
+	mail.mockClear();
+	expect(await report(alex, { ...profile, reason: "child_in_danger" })).toBe(204);
+	expect(await report(alex, { ...visit, reason: "child_in_danger" })).toBe(204);
+	expect(await report(alex, { ...visit, reason: "child_in_danger" })).toBe(204);
+	expect(mail).toHaveBeenCalledTimes(2);
+	expect(mail.mock.calls[0]?.[0]).toMatchObject({ subject: "URGENT: a child may be in danger" });
+	expect(await count()).toBe(4);
+});
+
+it("counts reports of a child in danger apart from the others", async () => {
+	const alex = await person("Alex");
+	const send = async (reason: string) =>
+		report(alex, { reason, personId: (await person("Sam")).id });
+	for (let sent = 0; sent < 10; sent += 1) {
+		expect(await send("spam")).toBe(204);
+	}
+	expect(await send("other")).toBe(429);
+	for (let sent = 0; sent < 10; sent += 1) {
+		expect(await send("child_in_danger")).toBe(204);
+	}
+	expect(await send("child_in_danger")).toBe(429);
+});
+
+it("keeps what someone added, cut to size, and never emails it", async () => {
+	const { alex, sam } = await shared();
+	const details = ` He wrote to me 👋 ${"é".repeat(2000)}`;
+	expect(await report(alex, { reason: "other", personId: sam.id, details })).toBe(204);
+	const kept = await env.DB.prepare("SELECT details FROM reports").first<string>("details");
+	expect(kept).toHaveLength(1000);
+	expect(kept).toMatch(/^He wrote to me/);
+	const email = JSON.stringify(mail.mock.calls);
+	expect(email).toContain("They added something in their own words.");
+	expect(email).not.toContain("He wrote");
+	// Older apps send none.
+	expect(await report(await person("Kim"), { reason: "spam", personId: sam.id })).toBe(204);
+	expect(await count()).toBe(2);
+});
+
+it("takes a report of a list's name apart from its owner, and only from its owner", async () => {
+	const { alex, sam, visit } = await shared();
+	const list = { reason: "unkind", personId: sam.id, listId: visit.listId };
+	expect(await report(alex, { reason: "unkind", personId: sam.id })).toBe(204);
+	expect(await report(alex, list)).toBe(204);
+	expect(await lastReport()).toEqual({ words: "Us", kept: null });
+	expect(await report(alex, list)).toBe(204);
+	expect(await count()).toBe(2);
+	const other = await person("Kim");
+	expect(await report(alex, { ...list, personId: other.id })).toBe(204);
+	expect(await lastReport()).toEqual({ words: null, kept: null });
+	// It says nothing about their photo, so that one doesn't wait.
+	await env.DB.prepare("UPDATE people SET photo = 'x' WHERE id = ?").bind(sam.id).run();
+	await report(await person("Eve"), list);
+	const me = await (await sam.call("GET", "/me")).json<{ photoWaits: unknown }>();
+	expect(me.photoWaits).toBeNull();
+});

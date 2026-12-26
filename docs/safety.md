@@ -1,6 +1,6 @@
 # Reports
 
-The app promises that we look at every report as soon as possible. Reports wait in the `reports` table of the live database. The server emails us when a new one arrives, without what was said, and once a day while one has waited for two days or more. The table is what counts, because an email can go missing.
+The app promises that we look at every report within 3 to 5 business days. We look first at those sent because a child may be in danger. Reports wait in the `reports` table of the live database. The server emails us when a new one arrives, without what was said and marked urgent if a child may be in danger, and once a day while one has waited for two days or more. The table is what counts, because an email can go missing.
 
 Everything below is a command, so nobody types SQL into the live database. Run them inside `server/`, after `export CLOUDFLARE_ACCOUNT_ID=…`. Each names the server, `test` or `live`, says what it will do, and waits for you to type `yes`. They are in `server/safety/commands.ts`, with tests.
 
@@ -10,11 +10,15 @@ Everything below is a command, so nobody types SQL into the live database. Run t
 npm run safety live reports
 ```
 
-It shows what each comment, shared note or name said when it was reported, and the command to use next. A visit also shows its place, dishes and photos as they were, even if its author has changed or deleted it since. So does the photo of a person. To see one, give its address as `KEY`, and delete the file afterwards:
+It shows what each comment, shared note or name said when it was reported, what whoever reported it added, and the command to use next. The urgent ones come first. A visit also shows its place, dishes and photos as they were, even if its author has changed or deleted it since. So does the photo of a person.
+
+**If a photo may show the sexual abuse of a child, don't open, download, copy or send it.** Go to [Child sexual abuse](#child-sexual-abuse). For any other report, you can see a photo by giving its address as `KEY`. Delete the file afterwards:
 
 ```bash
 npx cf r2 objects get KEY --bucket-name photos > photo.jpg
 ```
+
+If what you see turns out to be the sexual abuse of a child, stop, delete the file, empty the bin and go to the same steps.
 
 The server lets go of these copies within a day of the report being closed, or at once when the account they are about is deleted. The test server never does, because nothing runs there by itself.
 
@@ -23,16 +27,32 @@ The server lets go of these copies within a day of the report being closed, or a
 | Command | What it does |
 |---|---|
 | `npm run safety live delete-comment REPORT` | Deletes the comment, for good. |
-| `npm run safety live take-out REPORT` | Takes the visit out of the list it was reported in, and out of any other that is public. What was said about it there is deleted. It stays in its author's own diary, but neither its author nor the list's owner can put it back in those lists. |
+| `npm run safety live take-out REPORT` | Takes the visit, or the place to try, out of the list it was reported in, and out of any other that is public. What was said about it there is deleted. It stays in its author's own diary, but neither its author nor the list's owner can put it back in those lists. |
+| `npm run safety live rename-list REPORT` | Changes the name of a list that was reported to "List". Its owner can change it again. |
+| `npm run safety live make-private REPORT` | Closes a list that was reported to everyone but its owner, and stops its unused links. Its owner can share it again. |
 | `npm run safety live close REPORT` | Says that we looked, and changes nothing else. |
 
 Each of these also closes every other report of the same thing.
 
 Once two different people have reported a visit, its photos are hidden from everyone who isn't in the list. The same goes for someone's own photo once two people have reported them. They show again when the reports are closed. See [the decision](adr/2026-12-25-some-photos-wait.md).
 
-Someone can report a thing after they left the list, or were removed or blocked, because otherwise whoever posted it could stop the report that way. The server can't check whether they ever saw it, so it takes every report about someone who has an account, up to 10 a day from one person. If the thing isn't in that list when the report arrives, the report says **Gone** and holds no words, photos or place: a visit that left a list is its author's alone again. It may have been deleted, or never have been there, so don't act on one such report alone. Look at the other reports about the same person, then close it.
+Someone can report a thing after they left the list, or were removed or blocked, because otherwise whoever posted it could stop the report that way. The server can't check whether they ever saw it, so it takes every report about someone who has an account, up to 10 a day from one person, and 10 more that a child may be in danger. If the thing isn't in that list when the report arrives, the report says **Gone** and holds no words, photos or place: a visit that left a list is its author's alone again. It may have been deleted, or never have been there, so don't act on one such report alone. Look at the other reports about the same person, then close it.
 
 Never edit someone's diary, and read only what the report is about.
+
+## Child sexual abuse
+
+UK law asks us to report it to the National Crime Agency, and to keep what we reported. If a child is in danger now, call 999 first. Then, in this order:
+
+1. **Hide it.** `npm run safety live ban PERSON`. Nobody else sees anything of theirs from then on.
+2. **Hold it.** `npm run safety live hold REPORT`. The server keeps the report, what it is about, the account, and what the account did in the two weeks before the thing was shared, with its photos. It stays when the report is closed, when something is changed or deleted, and when the account is deleted. The app can't show any of it. The photos are copied from one place on the server to another within a day, and before anything of theirs can be deleted, so none of it comes to your Mac.
+3. **Report it** to the Agency. `npm run safety live held REPORT` shows what is held, in words. Don't download the photos for this: ask the Agency how it wants to receive them.
+4. **Write down the reference,** on the same day. `npm run safety live sent REPORT REFERENCE`. The year counts from then. Use it again to correct the reference.
+5. **Close the report.** `npm run safety live close REPORT`. What is held stays.
+
+Don't tell the person why, unless the Agency says that you may.
+
+`npm run safety live holds` shows everything that is held, and until when. If it turns out that you didn't have to report it, `npm run safety live release REPORT` stops holding it, and it is deleted within a day. Otherwise it goes by itself: a year after you sent it, or after you held it if you never did. The reference stays for five years. On the test server nothing goes by itself.
 
 ## Stop someone
 
