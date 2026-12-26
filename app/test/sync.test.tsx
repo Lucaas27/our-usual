@@ -24,6 +24,10 @@ class Server {
   asked: string[] = [];
   /** What it says to everything instead, signing in included. */
   instead: (() => Response) | undefined;
+  /** It refuses a photo that holds just this. */
+  refusesPhoto: string | undefined;
+  /** Runs each time a photo has arrived. */
+  meanwhilePhoto: (() => void) | undefined;
   /** Runs once, just before the next answer. */
   meanwhile: (() => void | Promise<void>) | undefined;
   private seq = 0;
@@ -110,7 +114,11 @@ class Server {
       return Response.json({ error: "account_full" }, { status: 413 });
     }
     if (method === "PUT") {
+      if (this.refusesPhoto && new TextDecoder().decode(body as Uint8Array) === this.refusesPhoto) {
+        return Response.json({ error: "not_a_photo" }, { status: 400 });
+      }
       this.photos.set(photo!, body as Uint8Array);
+      this.meanwhilePhoto?.();
       return new Response(null, { status: 204 });
     }
     const file = this.photos.get(photo!);
@@ -568,6 +576,106 @@ it("sends the rest when the account can't take one", async () => {
   phone.changeVisit(bad!.id, { score: 5, removedPhotos: [], newPhotos: [] });
   await phone.sync();
   expect(phone.readStatus().unsent).toBe(0);
+});
+
+it("keeps a photo that the account refuses, sends the others, and leaves it for the next start", async () => {
+  jest.spyOn(console, "error").mockImplementation(() => undefined);
+  const phone = newPhone("sam");
+  const uploads = () => server.asked.filter((one) => one.startsWith("PUT")).length;
+  server.refusesPhoto = "bad";
+  phone.saveVisit({ place: cafe, score: 5, photos: [phone.take("bad"), phone.take("good")] });
+  await phone.sync();
+  expect(phone.readStatus()).toMatchObject({ state: "quiet", unsent: 0, photosToSend: 1 });
+  expect(server.photos.size).toBe(1);
+  const [bad] = visits(phone)[0]!.photos;
+  expect(phone.see(bad!, phone.photoUri(bad!))).toBe("bad");
+
+  const before = uploads();
+  await phone.sync();
+  expect(uploads()).toBe(before);
+  phone.saveVisit({ place: pub, score: 6, photos: [phone.take("next")] });
+  await phone.sync();
+  expect(server.photos.size).toBe(2);
+  // It is still on the list, which is what the app reads when it opens again.
+  expect(phone.photoJobs()).toMatchObject([{ file: bad, job: "send" }]);
+});
+
+describe("when the server goes wrong", () => {
+  const broken = () => Response.json({ error: "broken" }, { status: 500 });
+
+  it("keeps everything, and tries again after longer and longer waits", async () => {
+    const phone = newPhone("sam");
+    phone.saveVisit({ place: cafe, score: 5, photos: [phone.take("one")] });
+    server.instead = broken;
+    await phone.sync();
+    expect(phone.readStatus()).toMatchObject({ state: "behind", unsent: 1, photosToSend: 1 });
+
+    const sent = () => server.asked.filter((one) => one === "POST /diary/changes").length;
+    for (const seconds of [10, 30, 60, 300, 300]) {
+      const before = sent();
+      await jest.advanceTimersByTimeAsync(seconds * 1000 - 1);
+      expect(sent()).toBe(before);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(sent()).toBe(before + 1);
+    }
+    expect(visits(phone)).toHaveLength(1);
+
+    server.instead = undefined;
+    await phone.sync();
+    expect(phone.readStatus()).toMatchObject({ state: "quiet", unsent: 0, photosToSend: 0 });
+    expect(server.photos.size).toBe(1);
+
+    // The next time it goes wrong, the waits start again from the shortest.
+    server.instead = broken;
+    await phone.sync();
+    const before = server.asked.length;
+    await jest.advanceTimersByTimeAsync(9_999);
+    expect(server.asked).toHaveLength(before);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(server.asked.length).toBeGreaterThan(before);
+  });
+
+  it("finishes later when it stops halfway through the photos", async () => {
+    const phone = newPhone("sam");
+    phone.saveVisit({ place: cafe, score: 5, photos: [phone.take("one"), phone.take("two")] });
+    server.meanwhilePhoto = () => {
+      server.instead = broken;
+    };
+    await phone.sync();
+    expect(phone.readStatus()).toMatchObject({ state: "behind", unsent: 0, photosToSend: 1 });
+    server.instead = undefined;
+    await phone.sync();
+    expect(phone.isAllSaved()).toBe(true);
+    expect(server.photos.size).toBe(2);
+  });
+});
+
+it("sends a change again when its answer is lost, and ends up with it once", async () => {
+  const [one, two] = [newPhone("sam"), newPhone("sam")];
+  const lost = () => {
+    throw new Error("no signal");
+  };
+  one.saveVisit({ place: cafe, score: 5 });
+  server.meanwhile = lost;
+  await one.sync();
+  expect(server.rows.size).toBe(1);
+  expect(one.readStatus()).toMatchObject({ state: "behind", unsent: 1 });
+  await one.sync();
+  await two.sync();
+  expect(one.isAllSaved()).toBe(true);
+  expect(diary(one)).toHaveLength(1);
+  expect(diary(two)).toEqual(diary(one));
+
+  // The same for a visit that is deleted.
+  one.deleteVisit(visits(one)[0]!.id);
+  server.meanwhile = lost;
+  await one.sync();
+  expect(one.readStatus().unsent).toBe(1);
+  await one.sync();
+  await two.sync();
+  expect(one.isAllSaved()).toBe(true);
+  expect(visits(one)).toEqual([]);
+  expect(visits(two)).toEqual([]);
 });
 
 describe("a full account", () => {

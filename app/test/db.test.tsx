@@ -1,3 +1,4 @@
+import type * as Database from "../src/db";
 import type * as Outbox from "../src/outbox";
 import type * as Places from "../src/places";
 import type * as Records from "../src/records";
@@ -11,18 +12,29 @@ type NodeDatabase = {
   };
 };
 
-/** Makes the app open this database when it is loaded next. */
-function openWith(old: NodeDatabase) {
+/** Makes the app open this database when it is loaded next. `run` can get in the way of its SQL. */
+function openWith(old: NodeDatabase, run = (sql: string) => old.exec(sql)) {
   const sqlite = require("expo-sqlite");
   const { openDatabaseSync } = sqlite;
   jest.spyOn(sqlite, "openDatabaseSync").mockImplementation((...args) => {
     const [name] = args as [string];
     if (name !== "tastediary.db") return openDatabaseSync(name);
     return {
-      execSync: (sql: string) => old.exec(sql),
+      execSync: run,
       runSync: (sql: string, values: Values = []) => old.prepare(sql).run(...values),
       getAllSync: (sql: string, values: Values = []) => old.prepare(sql).all(...values),
-      withTransactionSync: (task: () => void) => task(),
+      // The same as in setup.tsx and on the phone, so that half a step is never kept.
+      withTransactionSync: (task: () => void) => {
+        old.exec("BEGIN");
+        try {
+          task();
+          old.exec("COMMIT");
+        } catch (error) {
+          old.exec("ROLLBACK");
+          throw error;
+        }
+      },
+      closeSync: () => undefined,
     };
   });
 }
@@ -178,5 +190,75 @@ it("reads a diary saved before lists, with everything in none", () => {
     expect(accountHere()).toEqual({ personId: "sam", seen: 0 });
     changeVisit("v", { score: 8, removedPhotos: [], newPhotos: [], addedLists: ["us"] });
     expect(readRecords().visits).toMatchObject([{ score: 8, lists: ["us"], photos: ["p.jpg"] }]);
+  });
+});
+
+describe("a step that fails", () => {
+  /** Everything in the database: its version, its tables and every row. */
+  const everything = (database: NodeDatabase) => {
+    const tables = database
+      .prepare("SELECT name, sql FROM sqlite_schema WHERE type = 'table' ORDER BY name")
+      .all() as { name: string; sql: string }[];
+    return {
+      version: database.prepare("PRAGMA user_version").all(),
+      schema: database.prepare("SELECT name, sql FROM sqlite_schema ORDER BY name").all(),
+      rows: tables.map(({ name }) => [name, database.prepare(`SELECT * FROM "${name}"`).all()]),
+    };
+  };
+  const load = (database: NodeDatabase, run?: (sql: string) => void) => {
+    let problem: Error | undefined;
+    jest.isolateModules(() => {
+      openWith(database, run);
+      problem = (require("../src/db") as typeof Database).startProblem();
+    });
+    return problem;
+  };
+  const isStep = (sql: string) => !sql.includes("PRAGMA");
+  /** A diary as version 1 left it, with one visit. */
+  const oldest = () => {
+    const { DatabaseSync } = jest.requireActual("node:sqlite");
+    const steps: string[] = [];
+    load(new DatabaseSync(":memory:"), (sql) => {
+      if (isStep(sql)) steps.push(sql);
+    });
+    const database: NodeDatabase = new DatabaseSync(":memory:");
+    database.exec(`${steps[0]}
+      INSERT INTO places (id, name, kind) VALUES ('a', 'Test Café', 'Coffee');
+      INSERT INTO visits (id, place_id, visited_on, score, had, note)
+        VALUES ('v', 'a', '2026-01-02', 7, 'Ramen', 'Nice');
+      PRAGMA user_version = 1;`);
+    return { database, count: steps.length };
+  };
+
+  it("changes nothing, wherever it stops, and the next start carries on from there", () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const { count } = oldest();
+    expect(count).toBeGreaterThan(10);
+    for (let failing = 0; failing < count - 1; failing += 1) {
+      const { database } = oldest();
+      let done = 0;
+      let before: unknown;
+      const problem = load(database, (sql) => {
+        if (isStep(sql) && done++ === failing) {
+          // As it was before this step began. All of the step is then done, and it still fails.
+          before = everything(database);
+          database.exec(sql);
+          throw new Error("the phone is full");
+        }
+        database.exec(sql);
+      });
+      expect(problem?.message).toBe("the phone is full");
+      expect(everything(database)).toEqual(before);
+      expect(database.prepare("PRAGMA user_version").all()).toEqual([
+        { user_version: failing + 1 },
+      ]);
+
+      expect(load(database)).toBeUndefined();
+      expect(database.prepare("PRAGMA user_version").all()).toEqual([{ user_version: count }]);
+      expect(database.prepare("SELECT score, note FROM visits").all()).toEqual([
+        { score: 7, note: "Nice" },
+      ]);
+      expect(database.prepare("SELECT name FROM dishes").all()).toEqual([{ name: "Ramen" }]);
+    }
   });
 });
