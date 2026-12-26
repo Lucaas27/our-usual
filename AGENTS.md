@@ -14,6 +14,7 @@ TasteDiary is an iPhone-first app for logging the places you eat and drink. `doc
 - `place-data/`: the job that copies UK places from Overture Maps to the `places` bucket. See `docs/place-data.md`.
 - `release/`: works out the app's version from commit messages, and checks how they are written.
 - `docs/privacy-promises.md`: what each promise on the privacy page (`server/src/privacy-page.ts`) rests on. Read it before changing what is kept, shared, logged or sent to another company, and change the page first.
+- `docs/launch.md`: everything that must happen before launch. Tick it there.
 - `docs/runbook.md`: what to do when the server, the data or a key goes wrong. Read it before changing the live database by hand.
 - The four are separate npm projects. Run `npm install` inside the one you are changing.
 
