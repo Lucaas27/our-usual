@@ -533,6 +533,47 @@ it("suggests what two others had at a place, most people first, without saying w
 	expect((await request("GET", "/public/dishes?place=x")).status).toBe(401);
 });
 
+it("takes the town and the place in a body too, where no record of addresses keeps them", async () => {
+	const { alex, eve, list, town } = await shared("public");
+	const place = { overtureId: crypto.randomUUID() };
+	await send(alex, visit("one", list, town, { dishes: ["Gyoza"] }, { ...place, kind: "Bakery" }));
+	const near = { ...town, km: 5 };
+	const inAddress = await browse(eve, town);
+	const inBody = await eve.call("POST", "/public/lists/search", near);
+	expect(inAddress.lists).toHaveLength(1);
+	expect(await inBody.json()).toEqual(inAddress);
+	expect(
+		await (await eve.call("POST", "/public/lists/search", { ...near, kind: "Zoo" })).json(),
+	).toEqual({ lists: [], more: false });
+	const kim = await person("Kim");
+	const kims = await kim.make("Kim's", "public");
+	await send(kim, visit("two", kims, town, { dishes: ["Gyoza"] }, place));
+	expect(
+		await (await eve.call("POST", "/public/dishes", { place: place.overtureId })).json(),
+	).toEqual({ dishes: [{ name: "Gyoza", people: 2 }] });
+
+	for (const body of [
+		undefined,
+		null,
+		[],
+		"x",
+		{},
+		{ ...near, km: 500 },
+		{ ...near, latitude: {} },
+	]) {
+		expect(await eve.status("POST", "/public/lists/search", body)).toBe(400);
+	}
+	expect(await eve.status("POST", "/public/dishes", {})).toBe(400);
+	expect((await request("POST", "/public/lists/search", undefined, near)).status).toBe(401);
+
+	// Someone suspended may still look, as they can with the address.
+	await env.DB.prepare("INSERT INTO suspensions (person_id, for_good) VALUES (?, 0)")
+		.bind(eve.id)
+		.run();
+	expect(await eve.status("POST", "/public/lists/search", near)).toBe(200);
+	expect(await eve.status("POST", "/public/dishes", { place: "x" })).toBe(200);
+});
+
 it("never reads everyone's visits or lists to answer one person", async () => {
 	const alex = await person("Alex");
 	const prepare = vi.spyOn(env.DB, "prepare");

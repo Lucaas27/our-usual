@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import type { Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { hashOf } from "./keys.ts";
 import {
 	allTalk,
@@ -142,12 +144,32 @@ const foundFrom = (rows: Array<FoundRow>) => ({
 });
 
 /**
+ * What was asked, as text. The town and the place come in the body, because an address can be
+ * recorded on its way here. Versions of the app up to 1.24 put them in the address, which only
+ * workers.dev takes. See own-address.ts.
+ */
+async function askedFrom(c: Context<SignedIn>): Promise<Record<string, string | undefined>> {
+	if (c.req.method !== "POST") {
+		return c.req.query();
+	}
+	const sent: unknown = await c.req.json().catch(() => undefined);
+	return Object.fromEntries(
+		Object.entries(typeof sent === "object" && sent !== null ? sent : {}).flatMap(
+			([name, value]: [string, unknown]) =>
+				typeof value === "string" || typeof value === "number" ? [[name, String(value)]] : [],
+		),
+	);
+}
+const smallBody = bodyLimit({ maxSize: 1024 });
+
+/**
  * Public lists with places around a town, by their `worth`. The phone names the kinds, so a kind that
  * nobody uses finds nothing.
  */
-publicLists.get("/public/lists", async (c) => {
-	const near = nearFrom(c.req.query());
-	const kind = c.req.query("kind") ?? null;
+const findLists = async (c: Context<SignedIn>) => {
+	const asked = await askedFrom(c);
+	const near = nearFrom(asked);
+	const kind = asked.kind ?? null;
 	if (!near || (kind?.length ?? 0) > longestKind) {
 		return c.json({ error: "invalid_search" }, 400);
 	}
@@ -162,7 +184,9 @@ publicLists.get("/public/lists", async (c) => {
 		.bind(c.get("personId"), near.south, near.north, near.west, near.east, kind)
 		.all<FoundRow>();
 	return c.json(foundFrom(results));
-});
+};
+publicLists.get("/public/lists", findLists);
+publicLists.post("/public/lists/search", smallBody, findLists);
 
 /**
  * Someone who shows themselves in a public list, and all the public lists where they do. The others
@@ -200,8 +224,8 @@ publicLists.get("/public/people/:person", async (c) => {
  * What at least two others had at a real place, by how many of them, for the phone to suggest. It says
  * nothing about who they are. The phone knows by itself what is in the lists this person is in.
  */
-publicLists.get("/public/dishes", async (c) => {
-	const place = c.req.query("place");
+const findDishes = async (c: Context<SignedIn>) => {
+	const { place } = await askedFrom(c);
 	if (!place || place.length > longestPlace) {
 		return c.json({ error: "invalid_place" }, 400);
 	}
@@ -217,7 +241,9 @@ publicLists.get("/public/dishes", async (c) => {
 		.all<{ name: string; people: number }>();
 	// A suggestion with a letter missing would be no use, so those with a swear word are left out.
 	return c.json({ dishes: results.filter(({ name }) => mild(name) === name) });
-});
+};
+publicLists.get("/public/dishes", findDishes);
+publicLists.post("/public/dishes", smallBody, findDishes);
 
 /** One public list: the people in it who agreed to be shown, their visits, and what was said. */
 publicLists.get("/public/lists/:list", async (c) => {

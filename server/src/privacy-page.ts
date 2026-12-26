@@ -18,7 +18,8 @@ privacyPage.get("/privacy", (c) => {
 			"form-action 'none'",
 			"frame-ancestors 'none'",
 		].join("; "),
-		"Cache-Control": "no-cache",
+		// "no-transform", or Cloudflare could hide the email address behind a script that can't run here.
+		"Cache-Control": "no-cache, no-transform",
 		"Referrer-Policy": "no-referrer",
 		"X-Content-Type-Options": "nosniff",
 		// It names a person, so searches for them shouldn't bring it up.
@@ -107,7 +108,7 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
 <h2>Companies that help us</h2>
 <ul>
-<li><strong>Cloudflare</strong> runs our server and stores accounts, diaries and photos, in western Europe. It also passes on the messages you send us. It works around the world, so some information may be handled outside the UK, under contract terms that UK law accepts for this. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a>.</li>
+<li><strong>Cloudflare</strong> runs our server and stores accounts, diaries and photos, in western Europe. It also passes on the messages you send us. Cloudflare keeps records of traffic to our server, with the address asked for and your internet address, for up to 31 days. It works around the world, so some information may be handled outside the UK, under contract terms that UK law accepts for this. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a>.</li>
 <li><strong>OpenFreeMap</strong> sends the map to your phone. It can see your internet address and which area of the map you look at, but not who you are. See <a href="https://openfreemap.org/privacy/">OpenFreeMap’s privacy policy</a>.</li>
 <li><strong>Apple and Google</strong> handle signing in, if you use them, under their own privacy policies. Apple also runs the inbox that receives your messages to us, and delivers notifications if you switch them on. Those name a person and a list, not what was said.</li>
 </ul>

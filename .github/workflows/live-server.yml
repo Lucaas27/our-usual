@@ -31,7 +31,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
-          ADDRESS: ${{ inputs.address || 'https://tastediary.lucasggomees.workers.dev/health' }}
+          # The app uses ours for nearly everything and workers.dev for the map. Older versions use
+          # workers.dev for all of it.
+          ADDRESSES: ${{ inputs.address || 'https://tastediary.lucasgomes.dev/health https://tastediary.lucasggomees.workers.dev/health' }}
           TITLE: ${{ inputs.address && 'Trying out the alert' || 'The live server is not answering' }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -39,9 +41,14 @@ jobs:
           open="$(gh api "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
             --jq "map(select(.title == \"$TITLE\"))[0].number // empty")"
 
-          # Six tries within about two minutes, so that one lost answer wakes nobody.
-          if curl --fail --silent --show-error --output /dev/null --max-time 10 \
-            --retry 5 --retry-all-errors --retry-delay 10 "$ADDRESS" 2> problem.txt; then
+          # Six tries within about two minutes for each address, so that one lost answer wakes nobody.
+          is_well() {
+            for asked in $ADDRESSES; do
+              curl --fail --silent --show-error --output /dev/null --max-time 10 \
+                --retry 5 --retry-all-errors --retry-delay 10 "$asked" 2> problem.txt || return 1
+            done
+          }
+          if is_well; then
             echo "It is well."
             if [ -n "$open" ]; then
               gh issue close "$open" --comment "It answers again. See $RUN"
@@ -55,7 +62,7 @@ jobs:
             exit 0
           fi
           gh issue create --assignee "$OWNER" --title "$TITLE" --body "$(printf '%s\n' \
-            "It was asked six times within about two minutes. The last answer was:" "" \
+            "$asked was asked six times within about two minutes. The last answer was:" "" \
             "    $(tail -n 1 problem.txt)" "" \
             "Phones keep new visits safe until it is back. This closes itself when it answers again." "" \
             "- What Cloudflare is having trouble with: https://www.cloudflarestatus.com" \

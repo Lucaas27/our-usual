@@ -50,7 +50,7 @@ it("may not send anything anywhere, or be found by a search", async () => {
 	);
 	expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
 	expect(response.headers.get("X-Robots-Tag")).toContain("noindex");
-	expect(response.headers.get("Cache-Control")).toBe("no-store");
+	expect(response.headers.get("Cache-Control")).toBe("no-store, no-transform");
 	// No picture, font, script or link from anywhere else.
 	expect(html).not.toMatch(/https?:|\ssrc=|<link/);
 	expect((await open()).html).not.toContain(nonce);
@@ -86,6 +86,7 @@ it("logs nothing when a page or an invitation is opened", async () => {
 	);
 	await open();
 	await request("GET", `/invitations/${newKey()}`);
+	await request("POST", "/invitations/look", undefined, { code: newKey() });
 	for (const log of logs) {
 		expect(log).not.toHaveBeenCalled();
 	}

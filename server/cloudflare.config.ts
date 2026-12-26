@@ -11,6 +11,11 @@ export default defineConfig(({ mode }) => {
 			name: isTest ? "tastediary-staging" : "tastediary",
 			compatibilityDate: "2026-12-17",
 			entrypoint,
+			// The live server also answers at tastediary.lucasgomes.dev. That name is attached by hand and is
+			// not in `domains` here, because every deploy would then set it again, and the key that deploys
+			// may not. Naming a domain here would also switch workers.dev off, which older versions of the
+			// app and the map depend on, unless this says otherwise. See docs/our-own-address.md.
+			workersDev: true,
 			// Only the newest version answers. Older ones are kept for going back, without an address.
 			previewUrls: false,
 			// Looks for reports that have waited too long, three times a day, and clears away what the

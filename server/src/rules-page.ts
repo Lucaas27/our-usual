@@ -26,7 +26,8 @@ rulesPage.get("/terms", (c) => {
 			"form-action 'none'",
 			"frame-ancestors 'none'",
 		].join("; "),
-		"Cache-Control": "no-cache",
+		// "no-transform", or Cloudflare could hide the email address behind a script that can't run here.
+		"Cache-Control": "no-cache, no-transform",
 		"Referrer-Policy": "no-referrer",
 		"X-Content-Type-Options": "nosniff",
 		// It names a person, so searches for them shouldn't bring it up.

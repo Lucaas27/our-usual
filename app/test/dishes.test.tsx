@@ -63,7 +63,7 @@ beforeEach(() => {
   isDown = false;
   inPublic = [];
   asked = [];
-  jest.spyOn(globalThis, "fetch").mockImplementation(async (address) => {
+  jest.spyOn(globalThis, "fetch").mockImplementation(async (address, options) => {
     if (isDown) throw new Error("no signal");
     const path = String(address).replace(/^https:\/\/[^/]+/, "");
     if (path === "/sign-in/code") return Response.json({ code: "one-time" });
@@ -72,8 +72,8 @@ beforeEach(() => {
     const profile = { id: "alex", name: "Alex", photo: null, signIns: ["apple"] };
     if (path === "/me") return Response.json(profile);
     if (path === "/sign-in") return Response.json({ key: "secret-key", profile });
-    if (path.startsWith("/public/dishes")) {
-      asked.push(path);
+    if (path === "/public/dishes") {
+      asked.push(String(options?.body));
       return Response.json({ dishes: inPublic });
     }
     if (path === "/sign-out") return new Response(null, { status: 204 });
@@ -154,7 +154,7 @@ it("offers what people in your lists and in public lists had, each once", async 
   await signedIn();
   await act(() => refreshListContent("us"));
   await logAgain();
-  expect(asked).toEqual(["/public/dishes?place=made-up-1"]);
+  expect(asked).toEqual([JSON.stringify({ place: "made-up-1" })]);
   expect(chips()).toEqual(["Add Tea", "Add Gyoza", "Add Miso"]);
   await press("Add a dish");
   await press("Add Miso, 2 people");

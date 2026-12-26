@@ -110,10 +110,13 @@ jobs:
           /usr/libexec/PlistBuddy -c "Set :aps-environment production" ios/TasteDiary/TasteDiary.entitlements
           codesign --force --sign - --entitlements ios/TasteDiary/TasteDiary.entitlements "$app"
       - name: Check that it uses the live server
-        # Nobody's diary may ever go to the test server, which can be emptied at any time.
+        # Nobody's diary may ever go to the test server, which can be emptied at any time. The second
+        # address is only for the map, whose requests may not be recorded. See app/src/server.ts.
         run: |
           code="$RUNNER_TEMP/TasteDiary.xcarchive/Products/Applications/TasteDiary.app/main.jsbundle"
-          grep -aqF "https://tastediary.lucasggomees.workers.dev" "$code"
+          for address in https://tastediary.lucasgomes.dev https://tastediary.lucasggomees.workers.dev; do
+            grep -aqF "$address" "$code" || { echo "::error::This build doesn't know $address"; exit 1; }
+          done
           if grep -aqF "tastediary-staging" "$code"; then
             echo "::error::This build would use the test server"
             exit 1
@@ -200,6 +203,7 @@ jobs:
           codesign -d --entitlements - --xml "$app" 2> /dev/null > "$RUNNER_TEMP/entitlements.plist"
           grep "LT44KP8XJX.com.tastediary.app" "$RUNNER_TEMP/entitlements.plist" > /dev/null
           grep "com.apple.developer.applesignin" "$RUNNER_TEMP/entitlements.plist" > /dev/null
+          grep -F "applinks:tastediary.lucasgomes.dev" "$RUNNER_TEMP/entitlements.plist" > /dev/null
           test "$(/usr/libexec/PlistBuddy -c "Print :aps-environment" "$RUNNER_TEMP/entitlements.plist")" = production
           share="$app/PlugIns/expo-sharing-extension.appex"
           codesign -d --entitlements - --xml "$share" 2> /dev/null > "$RUNNER_TEMP/share-entitlements.plist"

@@ -6,7 +6,7 @@ People's phones keep their whole diary and hold back what they can't send, so a 
 
 ## The server is down or answers with errors
 
-1. Ask `https://tastediary.lucasggomees.workers.dev/health`. `ok: true` with the version means it can reach its database and its files.
+1. Ask `https://tastediary.lucasgomes.dev/health` and `https://tastediary.lucasggomees.workers.dev/health`. `ok: true` with the version means it can reach its database and its files. If only the first fails, the trouble is with our domain, not the server: see [our own address](our-own-address.md).
 2. See if Cloudflare itself has a problem: `https://www.cloudflarestatus.com`.
 3. Did it start with a deploy? Go back, as below.
 4. Did a daily limit run out? On the free plan everything stops until midnight UTC. Headroom shows what is used. Wait, or move to the paid plan, which lifts it at once.
@@ -69,4 +69,4 @@ If personal information got out, write down what, whose and when you learned of 
 | Each TestFlight build | 90 days after it was sent | Send a new one |
 | iPhone certificate and profile | A year after they were made | `docs/testflight.md` |
 | Apple developer membership | Yearly | Apple Developer, Membership |
-| `lucasgomes.dev`, which our emails come from | Yearly | Cloudflare, Domain Registration |
+| `lucasgomes.dev`, which the app uses for the account, and our emails come from | Yearly | Cloudflare, Domain Registration |

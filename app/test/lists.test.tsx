@@ -170,13 +170,13 @@ it("keeps the code of a link out of what a preview would ask for", async () => {
 });
 
 it("shows who a link is from before signing in, and joins after", async () => {
-  answers["GET /invitations/abc"] = () => Response.json({ name: "Us", from: null });
-  answers["POST /invitations/abc/join"] = () => Response.json({ id: "us" });
+  answers["POST /invitations/look"] = () => Response.json({ name: "Us", from: null });
+  answers["POST /invitations/join"] = () => Response.json({ id: "us" });
   expect(await joinByLink("abc", false)).toBe("us");
   await act(signOutAndClear);
   expect(await lookAtLink("abc")).toEqual({ name: "Us", from: "Someone", isPublic: false });
   await expect(joinByLink("abc", false)).rejects.toThrow(/Sign in/);
-  answers["GET /invitations/abc"] = () =>
+  answers["POST /invitations/look"] = () =>
     Response.json({ error: "no_invitation" }, { status: 404 });
   await expect(lookAtLink("abc")).rejects.toThrow(/Ask for a new one/);
 });

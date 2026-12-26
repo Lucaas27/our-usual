@@ -8,6 +8,8 @@ it("shows the privacy policy to anyone, and runs nothing", async () => {
 	expect(response.headers.get("Content-Type")).toMatch(/^text\/html/);
 	expect(html).toContain("<h1>Privacy in TasteDiary</h1>");
 	expect(html).toContain("mailto:tastediary@lucasgomes.dev");
+	// Cloudflare may not swap that address for a script, which this page wouldn't run.
+	expect(response.headers.get("Cache-Control")).toContain("no-transform");
 	const nonce = /<style nonce="([\w-]{43})">/.exec(html)?.[1];
 	expect(response.headers.get("Content-Security-Policy")).toBe(
 		`default-src 'none'; style-src 'nonce-${nonce}'; ` +
@@ -39,6 +41,8 @@ it.each([
 	"a scrambled code of how you signed in stays after that, with the day you left, until we lift the ban.",
 	"The copy of a visit or profile goes within a day of us dealing with the report.",
 	"You can download your diary yourself, with its photos, in Settings.",
+	"Cloudflare keeps records of traffic to our server, with the address asked for and your internet address, for up to 31 days.",
+	"it asks our server for an area about 3 km across, never your exact position. We keep no record of which one.",
 	"When you accept the Terms and Conditions, you also say that you’re 13 or over.",
 ])("promises: %s", async (sentence) => {
 	expect(await (await request("GET", "/privacy")).text()).toContain(sentence);

@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { appLinks } from "./app-links.ts";
 import { accounts, forgetDeleted } from "./accounts.ts";
 import { contact } from "./contact.ts";
 import { diary } from "./diary.ts";
@@ -10,6 +11,7 @@ import { lists } from "./lists.ts";
 import { logProblem } from "./log.ts";
 import { forgetCounts, notices } from "./notices.ts";
 import { notTooManyPages } from "./not-too-often.ts";
+import { isOurOwn, onlyWhatMayBeRecorded } from "./own-address.ts";
 import { places } from "./places.ts";
 import { privacyPage } from "./privacy-page.ts";
 import { publicLists } from "./public-lists.ts";
@@ -20,6 +22,18 @@ import { notTooOld } from "./too-old.ts";
 
 const app = new Hono<{ Bindings: Cloudflare.Env }>();
 
+// Browsers then never open these without encryption, whatever the link says. On our own address that
+// is everything. On workers.dev it is the web pages.
+const webPages = new Set(["/join", "/privacy", "/terms", "/rules"]);
+app.use(async (c, next) => {
+	await next();
+	if (isOurOwn(c) || webPages.has(c.req.path)) {
+		c.header("Strict-Transport-Security", "max-age=31536000");
+	}
+});
+
+// Before the rest, so that nothing else ever answers what our own address may not be asked.
+app.use(onlyWhatMayBeRecorded);
 app.use(notTooOld);
 
 // Answers only when the database and both places for files do too. A deploy asks once, and
@@ -39,15 +53,10 @@ app.get("/health", notTooManyPages, async (c) => {
 	return c.json({ ok: true, version: c.env.VERSION.id }, 200, { "Cache-Control": "no-store" });
 });
 
-// Browsers then never open the web pages without encryption, whatever the link says.
-app.on("GET", ["/join", "/privacy", "/terms", "/rules"], async (c, next) => {
-	await next();
-	c.header("Strict-Transport-Security", "max-age=31536000");
-});
-
 app.route("/places", places);
 app.route("/diary", diary);
 app.route("/", joinPage);
+app.route("/", appLinks);
 app.use("/privacy", notTooManyPages);
 app.route("/", privacyPage);
 app.use("/terms", notTooManyPages);
