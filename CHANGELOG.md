@@ -1,5 +1,17 @@
 # What's new in TasteDiary
 
+## 1.26.2 (2026-12-26)
+
+### Fixed
+
+- Bring visits back without looking for photos a new phone can't have
+- Open the app faster with thousands of photos
+- Leave a long diary unread when nothing waits to be sent
+- Open the map at once with many places on it
+- Search a long diary without a wait after each letter
+- Keep the app quick while many photos are on their way
+- Bring a long diary back faster when you sign in on a new phone
+
 ## 1.26.1 (2026-12-26)
 
 ### Fixed
