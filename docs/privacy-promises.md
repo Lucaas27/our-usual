@@ -54,6 +54,7 @@ Read all of it before launch, and whenever a new company, a paid plan or a new k
 |---|---|
 | Cloudflare stores everything in western Europe, and may handle some of it elsewhere | Where the database and the buckets were made. It can't be changed later, so choose it again for any new one. Don't make the sentence stronger |
 | Cloudflare keeps the address asked for and the internet address, for up to 31 days | That is what it keeps for a name on our own domain. We can't switch it off, and never copy it anywhere. [Our own address](our-own-address.md) lists what each address says. Nothing that says where someone is, or lets someone in, may be in one. Look at the 31 days again if the plan changes |
+| GitHub makes the nightly copy, holds it for a few minutes and deletes it | `server/backup.sh`, run by `.github/workflows/backup.yml`. It exports the database only, never the photos, removes its folder when it ends, and logs nothing about what is inside. Never keep the copy as a file of the run |
 | OpenFreeMap sees an internet address and an area of the map, not who it is | `app/src/ui/map-style.ts`. Nothing about the person goes with those requests |
 | Notifications name a person and a list, not what was said | `tell` in `server/src/notices.ts` |
 | Nobody else gets anything | Habit: a new company goes on the page before it goes in the code |
