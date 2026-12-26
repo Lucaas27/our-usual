@@ -61,6 +61,12 @@ function asPostcode(text: string) {
   return part ? { district: part[1]!, rest: undefined } : undefined;
 }
 
+/** Where a full postcode is. */
+export async function findPostcode(text: string) {
+  const { district, rest } = asPostcode(text) ?? {};
+  return district && rest ? findInPack(await loadPostcodes(), district, rest) : undefined;
+}
+
 /** Without `postcodes`, which take a moment to read, it knows only the first halves. */
 function findPostcodes(text: string, postcodes: Uint8Array | undefined): Area[] {
   const typed = asPostcode(text);

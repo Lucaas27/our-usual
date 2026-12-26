@@ -73,6 +73,7 @@ function Picker({ title, hint, action, start, zoom, moveFirst, onPick, onClose }
             opened.current = false;
             setMoved(false);
           }}
+          onYou={() => setMoved(true)}
           onMove={({ nativeEvent }) => {
             const [longitude, latitude] = nativeEvent.center;
             centre.current = { longitude, latitude };
