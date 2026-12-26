@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import { rulesVersion } from "../src/rules-page.ts";
 import { join, person, request } from "./people.ts";
 import type { Person } from "./people.ts";
@@ -153,6 +153,90 @@ it("asks everyone again after a change, without closing their diary or their lis
 	);
 	expect(await alex.status("POST", "/diary/changes", { changes: [visit("b", [open])] })).toBe(204);
 	expect(await outside(sam, open)).toMatchObject([{ id: "b" }]);
+});
+
+const take = (who: Person, list: string, from: Person, id: string) =>
+	status(who, "DELETE", `/lists/${list}/people/${from.id}/entries/${id}`);
+/** Someone in their own public list and in Sam's, who has the new rules still to accept. */
+const waiting = async () => {
+	const [alex, sam] = [await person("Alex"), await person("Sam")];
+	const [own, theirs] = [await alex.make("Own", "public"), await sam.make("Sam’s", "public")];
+	await join(alex, await sam.link(theirs));
+	return { alex, sam, own, theirs };
+};
+const idsIn = async (who: Person, list: string) => (await inside(who, list)).map(({ id }) => id);
+
+describe("what was ticked for a public list before its author accepted", () => {
+	it("goes in by itself once they do, and not before", async () => {
+		const { alex, sam, own, theirs } = await waiting();
+		const now = Date.now();
+		expect(await send(alex, visit("a", [own, theirs], now), visit("b", [], now))).toBe(204);
+		expect([await outside(sam, own), await inside(sam, theirs)]).toEqual([[], []]);
+		expect((await accept(alex, "2020-01-01")).status).toBe(409);
+		expect(await outside(sam, own)).toEqual([]);
+
+		expect((await accept(alex)).status).toBe(200);
+		expect(await outside(sam, own)).toMatchObject([{ id: "a" }]);
+		expect(await idsIn(sam, theirs)).toEqual(["a"]);
+		// Accepting twice changes nothing.
+		expect((await accept(alex)).status).toBe(200);
+		expect(await idsIn(sam, theirs)).toEqual(["a"]);
+	});
+
+	it("works for a list that was made private meanwhile", async () => {
+		const { alex, own } = await waiting();
+		await send(alex, visit("a", [own], Date.now()));
+		expect(await status(alex, "PUT", `/lists/${own}`, { name: "Own", audience: "people" })).toBe(
+			204,
+		);
+		await accept(alex);
+		expect(await idsIn(alex, own)).toEqual(["a"]);
+	});
+
+	it("stays out if they unticked or deleted it", async () => {
+		const { alex, own } = await waiting();
+		const now = Date.now();
+		await send(alex, visit("a", [own], now), visit("b", [own], now), visit("c", [own], now));
+		await send(alex, visit("a", [], now + 1), { ...visit("b", [], now + 1), body: null });
+		await accept(alex);
+		expect(await idsIn(alex, own)).toEqual(["c"]);
+	});
+
+	it("stays out if it was taken out", async () => {
+		const { alex, sam, theirs } = await waiting();
+		const now = Date.now();
+		await alex.status("POST", "/diary/changes", { changes: [visit("a", [theirs], now)] });
+		expect(await take(sam, theirs, alex, "a")).toBe(204);
+		await send(alex, visit("a", [theirs], now + 1), visit("b", [theirs], now + 1));
+		await accept(alex);
+		expect(await idsIn(sam, theirs)).toEqual(["b"]);
+	});
+
+	it("stays out of a list that is gone, that they left, or whose owner they blocked", async () => {
+		const { alex, sam, own, theirs } = await waiting();
+		const third = await sam.make("Third", "public");
+		await join(alex, await sam.link(third));
+		await send(alex, visit("a", [own, theirs, third], Date.now()));
+		expect(await status(alex, "DELETE", `/lists/${own}`)).toBe(204);
+		expect(await status(alex, "DELETE", `/lists/${third}/people/${alex.id}`)).toBe(204);
+		expect(await status(alex, "PUT", `/blocks/${sam.id}`)).toBe(204);
+		expect((await accept(alex)).status).toBe(200);
+		const { results } = await env.DB.prepare("SELECT * FROM list_entries WHERE person_id = ?")
+			.bind(alex.id)
+			.all();
+		expect(results).toEqual([]);
+	});
+
+	it("doesn't share again what someone had there before they left and came back", async () => {
+		const { alex, sam, theirs } = await waiting();
+		const before = Date.now() - 60_000;
+		await send(alex, visit("a", [theirs], before));
+		await status(alex, "DELETE", `/lists/${theirs}/people/${alex.id}`);
+		await join(alex, await sam.link(theirs));
+		await send(alex, visit("b", [theirs], Date.now()));
+		await accept(alex);
+		expect(await idsIn(sam, theirs)).toEqual(["b"]);
+	});
 });
 
 it("leaves a list that was public already to its owner", async () => {

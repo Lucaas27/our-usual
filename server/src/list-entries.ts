@@ -3,6 +3,7 @@ import { mostInList } from "./account-limits.ts";
 import { hashOf } from "./keys.ts";
 import { isGuestGone, isPaused, mayOpen } from "./lists.ts";
 import { mild } from "./mild-words.ts";
+import { hasAccepted } from "./rules.ts";
 import { areApart, isKeptAway, isReported, isWaiting, whyPhotosWait } from "./safety.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
@@ -226,56 +227,81 @@ listEntries.delete("/lists/:list/people/:person/entries/:entry", async (c) => {
 export const photoKeyOf = (personId: string, visitId: string, photo: string) =>
 	`people/${personId}/visits/${visitId}/${photo}`;
 
+/** What person ?1's diary names a list for, where `which` holds. */
+const named = (
+	which: string,
+) => `SELECT diary.id AS entry_id, list.value AS list_id, diary.changed_at
+	FROM diary, json_each(diary.body, '$.lists') AS list
+	WHERE diary.person_id = ?1 AND diary.body IS NOT NULL AND ${which}`;
+
 /**
- * Puts these visits and places to try in the lists they now name, and takes them out of the others.
- * It reads the diary as it was kept, so a change that came too late does nothing. A list that the
- * person isn't in is passed over, and so is one where they have as many as one person may. So is a
- * public one, unless `inPublic`: the diary must still be saved for someone who said no to the rules.
+ * Puts those in the lists they name, where `mayGoIn` holds. A list that the person isn't in is passed
+ * over, and so is one where they have as many as one person may.
  *
  * The row of something that was taken out always stays, because it is what keeps it out.
+ */
+const putIn = (which: string, mayGoIn: string) => `WITH fresh AS MATERIALIZED (
+		SELECT DISTINCT list_people.list_id, named.entry_id FROM (${named(which)}) AS named
+		JOIN list_people ON list_people.list_id = named.list_id
+			AND list_people.person_id = ?1 AND list_people.joined_at IS NOT NULL
+		WHERE NOT EXISTS (SELECT 1 FROM list_entries AS entry
+			WHERE entry.list_id = named.list_id AND entry.person_id = ?1
+				AND entry.entry_id = named.entry_id)
+			AND ${mayGoIn}
+	), had AS MATERIALIZED (
+		SELECT list_id, (SELECT count(*) FROM list_entries AS entry
+			WHERE entry.list_id = lists.list_id AND entry.person_id = ?1
+				AND entry.taken_out = 0) AS count
+		FROM (SELECT DISTINCT list_id FROM fresh) AS lists
+	)
+	INSERT INTO list_entries (list_id, person_id, entry_id)
+	SELECT list_id, ?1, entry_id FROM (
+		SELECT fresh.list_id, fresh.entry_id, had.count
+			+ row_number() OVER (PARTITION BY fresh.list_id ORDER BY fresh.entry_id) AS place
+		FROM fresh JOIN had ON had.list_id = fresh.list_id)
+	WHERE place <= ${mostInList} ON CONFLICT DO NOTHING`;
+
+/**
+ * Puts these visits and places to try in the lists they now name, and takes them out of the others.
+ * It reads the diary as it was kept, so a change that came too late does nothing.
+ *
+ * Someone who still has to accept the rules, in an app that can ask them, gets nothing into a public
+ * list. The diary must be saved all the same. `fileWaiting` puts it in once they accept.
  */
 export function fileInLists(
 	db: D1Database,
 	personId: string,
 	ids: Array<string>,
-	inPublic: boolean,
+	canAcceptRules: boolean,
 ) {
-	const named = `SELECT diary.id AS entry_id, list.value AS list_id
-		FROM diary, json_each(diary.body, '$.lists') AS list
-		WHERE diary.person_id = ?1 AND diary.body IS NOT NULL
-			AND diary.id IN (SELECT value FROM json_each(?2))`;
+	const these = "diary.id IN (SELECT value FROM json_each(?2))";
 	return [
 		db
 			.prepare(
 				`DELETE FROM list_entries WHERE person_id = ?1 AND taken_out = 0
 					AND entry_id IN (SELECT value FROM json_each(?2))
-					AND (entry_id, list_id) NOT IN (${named})`,
+					AND (entry_id, list_id) NOT IN (SELECT entry_id, list_id FROM (${named(these)}))`,
 			)
 			.bind(personId, JSON.stringify(ids)),
 		db
 			.prepare(
-				`WITH fresh AS MATERIALIZED (
-					SELECT DISTINCT list_people.list_id, named.entry_id FROM (${named}) AS named
-					JOIN list_people ON list_people.list_id = named.list_id
-						AND list_people.person_id = ?1 AND list_people.joined_at IS NOT NULL
-					WHERE NOT EXISTS (SELECT 1 FROM list_entries AS entry
-						WHERE entry.list_id = named.list_id AND entry.person_id = ?1
-							AND entry.entry_id = named.entry_id)
-						AND (?3 OR NOT EXISTS (SELECT 1 FROM lists
-							WHERE lists.id = named.list_id AND lists.audience = 'public'))
-				), had AS MATERIALIZED (
-					SELECT list_id, (SELECT count(*) FROM list_entries AS entry
-						WHERE entry.list_id = lists.list_id AND entry.person_id = ?1
-							AND entry.taken_out = 0) AS count
-					FROM (SELECT DISTINCT list_id FROM fresh) AS lists
-				)
-				INSERT INTO list_entries (list_id, person_id, entry_id)
-				SELECT list_id, ?1, entry_id FROM (
-					SELECT fresh.list_id, fresh.entry_id, had.count
-						+ row_number() OVER (PARTITION BY fresh.list_id ORDER BY fresh.entry_id) AS place
-					FROM fresh JOIN had ON had.list_id = fresh.list_id)
-				WHERE place <= ${mostInList} ON CONFLICT DO NOTHING`,
+				putIn(
+					these,
+					`(?3 = 0 OR ${hasAccepted("?1")} OR NOT EXISTS (SELECT 1 FROM lists
+						WHERE lists.id = named.list_id AND lists.audience = 'public'))`,
+				),
 			)
-			.bind(personId, JSON.stringify(ids), inPublic ? 1 : 0),
+			.bind(personId, JSON.stringify(ids), canAcceptRules ? 1 : 0),
 	];
 }
+
+/**
+ * Puts what waited for its author to accept the rules in its lists. Run it with their yes. What they
+ * ticked before they last joined a list stays out, so that coming back doesn't share it all again.
+ */
+export const fileWaiting = (db: D1Database, personId: string) =>
+	db
+		.prepare(
+			putIn("1", `named.changed_at >= list_people.joined_at * 1000 AND ${hasAccepted("?1")}`),
+		)
+		.bind(personId);

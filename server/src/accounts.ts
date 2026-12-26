@@ -7,7 +7,7 @@ import { deleteAll, saveHeld } from "./held.ts";
 import { newSignInCode, readToken } from "./identity.ts";
 import type { Identity, Provider } from "./identity.ts";
 import { hashOf, newKey } from "./keys.ts";
-import { readRows } from "./list-entries.ts";
+import { fileWaiting, readRows } from "./list-entries.ts";
 import { notTooManyCodes, notTooManyFaces, notTooOften } from "./not-too-often.ts";
 import { rulesVersion } from "./rules-page.ts";
 import { whyPhotosWait } from "./safety.ts";
@@ -109,12 +109,13 @@ accounts.post("/me/rules", signedIn, smallBody, async (c) => {
 	if (version !== rulesVersion) {
 		return c.json({ error: "rules_changed" }, 409);
 	}
-	await c.env.DB.prepare(
-		`UPDATE people SET rules_version = ?2, rules_accepted_at = unixepoch()
-		WHERE id = ?1 AND rules_version IS NOT ?2`,
-	)
-		.bind(c.get("personId"), version)
-		.run();
+	await c.env.DB.batch([
+		c.env.DB.prepare(
+			`UPDATE people SET rules_version = ?2, rules_accepted_at = unixepoch()
+			WHERE id = ?1 AND rules_version IS NOT ?2`,
+		).bind(c.get("personId"), version),
+		fileWaiting(c.env.DB, c.get("personId")),
+	]);
 	return c.json(await profileOf(c.env.DB, c.get("personId")));
 });
 

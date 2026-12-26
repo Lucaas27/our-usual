@@ -6,15 +6,18 @@ import type { SignedIn } from "./signed-in.ts";
 // one, show their visits in it, or comment or react there. Their own diary never depends on it.
 
 /** Whether the person in `who` accepted the rules as they are now. */
-const hasAccepted = (who: string) => `EXISTS (SELECT 1 FROM people AS reader
+export const hasAccepted = (who: string) => `EXISTS (SELECT 1 FROM people AS reader
 	WHERE reader.id = ${who} AND reader.rules_version = '${rulesVersion}')`;
 
 /**
- * Whether person ?1 has to accept the rules first. A version of the app from before the rules can't
- * ask, and everything would look broken in it, so it is let through. See docs/old-versions.md.
+ * Whether the app can show the rules. A version from before them can't ask, and everything would look
+ * broken in it, so it is let through. See docs/old-versions.md.
  */
+export const canAcceptRules = (c: Context) => c.req.header("Can-Accept-Rules") === "yes";
+
+/** Whether person ?1 has to accept the rules first. */
 export async function mustAcceptRules(c: Context<SignedIn>) {
-	if (c.req.header("Can-Accept-Rules") !== "yes") {
+	if (!canAcceptRules(c)) {
 		return false;
 	}
 	const accepted = await c.env.DB.prepare(`SELECT 1 WHERE ${hasAccepted("?1")}`)
