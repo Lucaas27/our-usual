@@ -6,7 +6,10 @@ import { UnderMenu } from "../../ui/under-menu";
 // The tabs call this as a function, and only a component may use hooks.
 const menu = (props: BottomTabBarProps) => <MainMenu {...props} />;
 
-/** The four pages under the menu. Each stays as you left it while you look at another. */
+/**
+ * The pages under the menu, two of them under Discover. Each stays as you left it while you look at
+ * another.
+ */
 export default function TabsLayout() {
   return (
     <UnderMenu value>
@@ -14,6 +17,7 @@ export default function TabsLayout() {
         <Tabs.Screen name="index" />
         <Tabs.Screen name="lists" />
         <Tabs.Screen name="public" />
+        <Tabs.Screen name="taste" />
         <Tabs.Screen name="profile" />
       </Tabs>
     </UnderMenu>

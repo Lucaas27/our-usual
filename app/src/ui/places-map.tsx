@@ -101,6 +101,7 @@ export function PlacesMap({
   onSettle,
   onFailed,
   startAtYou,
+  first = [],
   padding,
   found,
   camera,
@@ -116,6 +117,8 @@ export function PlacesMap({
   onSettle: (bounds: LngLatBounds) => void;
   onFailed: (failed: boolean) => void;
   startAtYou: boolean;
+  /** The places to open on, instead of all of them. */
+  first?: Pinned[];
   /** The postcode you searched for. */
   found?: { name: string; position: Position };
   /** Keeps pins and their names clear of the edges, the buttons and the rim. */
@@ -124,7 +127,10 @@ export function PlacesMap({
 }) {
   const { colours } = useTheme();
   const [start] = useState<InitialViewState>(
-    () => viewOf(places, padding) ?? { center: centreOf(mapStart()), zoom: 13 },
+    () =>
+      viewOf(first.length > 0 ? first : places, padding) ??
+        // Nowhere to show yet.
+        { center: centreOf(mapStart()), zoom: 13 },
   );
   const isChosen = (place: Pinned | UkPlace) => place === chosen;
   const named = chosen && !("id" in chosen) ? [...places, chosen] : places;

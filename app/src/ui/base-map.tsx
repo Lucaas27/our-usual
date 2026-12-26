@@ -21,7 +21,7 @@ import { isRough, useLocationAllowed, whereYouAre } from "../search-area";
 import type { Position } from "../squares";
 import { floatShadow, useTheme } from "../theme";
 import { Button, RoundButton } from "./button";
-import { mapStyle } from "./map-style";
+import { mapStyle, plainMapStyle } from "./map-style";
 import { moveTime } from "./motion";
 import { saucer } from "./rim";
 import { Text } from "./text";
@@ -32,6 +32,7 @@ type MoveHandler = NonNullable<ComponentProps<typeof Map>["onRegionDidChange"]>;
 export function BaseMap({
   start,
   startAtYou = false,
+  isStill = false,
   camera,
   onMove,
   onSettle,
@@ -43,6 +44,8 @@ export function BaseMap({
   start: InitialViewState;
   /** Goes to where you are as it opens, if location is already allowed. */
   startAtYou?: boolean;
+  /** A picture of a map: plain, without you on it, and a finger on it scrolls the page. */
+  isStill?: boolean;
   camera?: RefObject<CameraRef | null>;
   /** Many times a second while the map moves, and once more when it stops. */
   onMove?: MoveHandler;
@@ -62,7 +65,8 @@ export function BaseMap({
   };
   const [attempt, setAttempt] = useState(0);
   const { colours, isDark } = useTheme();
-  const showYou = useLocationAllowed();
+  const isAllowed = useLocationAllowed();
+  const showYou = isAllowed && !isStill;
   const ownCamera = useRef<CameraRef>(null);
   const view = camera ?? ownCamera;
   const you = useGoToYou(view, onYou);
@@ -83,11 +87,16 @@ export function BaseMap({
       <Map
         key={attempt}
         style={StyleSheet.absoluteFill}
-        mapStyle={mapStyle(isDark)}
+        mapStyle={isStill ? plainMapStyle(isDark) : mapStyle(isDark)}
         logo={false}
         attribution={false}
         compass={false}
         touchPitch={false}
+        dragPan={!isStill}
+        touchZoom={!isStill}
+        doubleTapZoom={!isStill}
+        doubleTapHoldZoom={!isStill}
+        touchRotate={!isStill}
         onRegionIsChanging={(event) => {
           if (event.nativeEvent.userInteraction) {
             isStarted.current = true;
@@ -248,7 +257,7 @@ export function MapCredit({ onPress, bottom }: { onPress: () => void; bottom: nu
       hitSlop={12}
       style={[styles.credit, { bottom, backgroundColor: colours.float }]}
     >
-      <Text size={11} colour={colours.muted}>
+      <Text size={11} maxFontSizeMultiplier={1.3} colour={colours.muted}>
         © OpenMapTiles © OpenStreetMap
       </Text>
     </Pressable>

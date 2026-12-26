@@ -17,6 +17,7 @@ import { countOf, type Kind, kinds, kindWords } from "../../places";
 import { useTheme } from "../../theme";
 import { keepTown, lastTown, type Town } from "../../towns";
 import { Button } from "../../ui/button";
+import { DiscoverTop } from "../../ui/discover-top";
 import { ListNotice } from "../../ui/list-notice";
 import { ListsNeedAccount } from "../../ui/lists-need-account";
 import { StatusBarOverPicture } from "../../ui/rim";
@@ -84,15 +85,10 @@ export default function PublicListsScreen() {
           paddingBottom: 32,
         }}
         ListHeaderComponent={
-          <View style={{ gap: 18 }}>
-            <Text
-              accessibilityRole="header"
-              weight={600}
-              size={30}
-              style={[styles.side, { marginTop: 4, lineHeight: 36 }]}
-            >
-              Public lists
-            </Text>
+          <View style={{ gap: 22 }}>
+            <View style={styles.side}>
+              <DiscoverTop page="public" />
+            </View>
             {!me ? (
               <View style={styles.side}>
                 <ListsNeedAccount />

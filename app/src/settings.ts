@@ -8,7 +8,8 @@ type Setting =
   | "waiting-since"
   | "draft"
   | "rules-asked"
-  | "nearby-hidden";
+  | "nearby-hidden"
+  | "discover";
 
 export function readSetting(name: Setting) {
   return db.getAllSync<{ value: string }>("SELECT value FROM settings WHERE name = ?", [name])[0]

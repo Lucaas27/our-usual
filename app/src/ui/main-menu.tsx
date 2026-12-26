@@ -6,23 +6,24 @@ import {
   Compass,
   type LucideIcon,
   Plus,
-  UsersRound,
+  Soup,
 } from "lucide-react-native";
 import { useEffect } from "react";
 import { AppState, Pressable, StyleSheet, View } from "react-native";
 import { useProfile } from "../account";
 import { refreshLists, useLists } from "../lists";
 import { useTheme } from "../theme";
+import { discoverPages, lastDiscoverPage } from "./discover-top";
 import { Text } from "./text";
 
-type Item = { name: string; label: string; spoken?: string; icon: LucideIcon };
+type Item = { pages: readonly string[]; label: string; spoken?: string; icon: LucideIcon };
 const before: Item[] = [
-  { name: "index", label: "Diary", icon: BookOpen },
-  { name: "lists", label: "My lists", icon: UsersRound },
+  { pages: ["index"], label: "Diary", icon: BookOpen },
+  { pages: discoverPages, label: "Discover", icon: Compass },
 ];
 const after: Item[] = [
-  { name: "public", label: "Discover", icon: Compass },
-  { name: "profile", label: "Profile", spoken: "Your profile", icon: CircleUserRound },
+  { pages: ["taste"], label: "Taste", spoken: "Your taste", icon: Soup },
+  { pages: ["profile"], label: "Profile", spoken: "Your profile", icon: CircleUserRound },
 ];
 
 /** Stays at the bottom of the four main pages, with the button to log a visit in the middle. */
@@ -33,12 +34,15 @@ export function MainMenu({ state, emitter, navigateToTab, insets }: BottomTabBar
   const open = state.routes[state.index]?.name;
   const show = (item: Item) => (
     <Tab
-      key={item.name}
+      key={item.label}
       {...item}
-      selected={item.name === open}
-      hasNews={item.name === "lists" && hasNews}
+      selected={item.pages.some((name) => name === open)}
+      hasNews={item.pages === discoverPages && hasNews}
       onPress={() => {
-        const route = state.routes.find(({ name }) => name === item.name);
+        const page =
+          item.pages.find((name) => name === open) ??
+          (item.pages === discoverPages ? lastDiscoverPage() : item.pages[0]);
+        const route = state.routes.find(({ name }) => name === page);
         if (!route) return;
         const event = emitter.emit({
           type: "tabPress",

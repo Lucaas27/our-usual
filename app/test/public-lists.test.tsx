@@ -131,7 +131,7 @@ describe("browsing", () => {
       return Response.json({ lists: isByKind ? [] : [found], more: false });
     };
     await open("/lists");
-    await fireEvent.press(screen.getByRole("tab", { name: "Discover" }));
+    await fireEvent.press(screen.getByRole("tab", { name: "Public lists" }));
     expect(screen).toHavePathname("/public");
     expect(asked.some(({ path }) => path.startsWith("/public"))).toBe(false);
     await press("Choose a town");

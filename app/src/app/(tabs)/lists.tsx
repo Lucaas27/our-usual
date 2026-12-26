@@ -9,6 +9,7 @@ import { acceptInvitation, type Invitation, type SharedList, takeOut } from "../
 import { useEntries } from "../../places";
 import { useTheme } from "../../theme";
 import { Button, RoundButton } from "../../ui/button";
+import { DiscoverTop } from "../../ui/discover-top";
 import { Face } from "../../ui/face";
 import { useFreshLists } from "../../ui/fresh-lists";
 import { ListRow } from "../../ui/list-row";
@@ -77,17 +78,9 @@ export default function ListsScreen() {
         contentContainerStyle={[styles.body, { paddingTop: insets.top + 4, paddingBottom: 32 }]}
         ListHeaderComponent={
           <View style={{ gap: 22 }}>
-            <View style={styles.top}>
-              <Text
-                accessibilityRole="header"
-                weight={600}
-                size={30}
-                style={{ flex: 1, lineHeight: 36 }}
-              >
-                My lists
-              </Text>
+            <DiscoverTop page="lists">
               {me ? <RoundButton label="Make a list" icon={Plus} onPress={makeOne} /> : null}
-            </View>
+            </DiscoverTop>
             {me && problem ? (
               <View>
                 <Text accessibilityRole="alert" weight={600}>
@@ -233,7 +226,6 @@ function Waiting({ invitation: { id, name, from, audience } }: { invitation: Inv
 
 const styles = StyleSheet.create({
   body: { gap: 22, paddingHorizontal: 20 },
-  top: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 12 },
   waiting: { gap: 14, padding: 16, borderRadius: 24 },
   // Side by side while they fit, and one above the other in large text.
   answers: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
