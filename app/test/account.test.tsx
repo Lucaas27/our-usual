@@ -4,7 +4,8 @@ import { AuthRequest, exchangeCodeAsync } from "expo-auth-session";
 import Constants from "expo-constants";
 import { Directory, File, Paths } from "expo-file-system";
 import { renderRouter } from "expo-router/testing-library";
-import { Alert, Linking } from "react-native";
+import { openBrowserAsync } from "expo-web-browser";
+import { Alert, Appearance, Linking } from "react-native";
 import {
   call,
   forgetAccount,
@@ -543,19 +544,41 @@ it("sends us a message without an account, and keeps the words until it has gone
 });
 
 it("opens the privacy policy, even without an account", async () => {
-  const open = jest.spyOn(Linking, "openURL").mockResolvedValue();
+  const leave = jest.spyOn(Linking, "openURL");
   await renderRouter("./src/app", { initialUrl: "/settings" });
   await press("Privacy policy");
-  expect(open).toHaveBeenLastCalledWith(`${serverAddress}/privacy`);
-  open.mockRestore();
+  expect(openBrowserAsync).toHaveBeenLastCalledWith(`${serverAddress}/privacy`, expect.anything());
+  expect(leave).not.toHaveBeenCalled();
+  leave.mockRestore();
 });
 
-it("remembers the look someone chose", async () => {
+it("opens where the map and the data come from, and says so if it can't", async () => {
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+  await renderRouter("./src/app", { initialUrl: "/credits" });
+  jest.mocked(openBrowserAsync).mockRejectedValueOnce(new Error("no page"));
+  await fireEvent.press(screen.getAllByRole("link")[0]!);
+  expect(openBrowserAsync).toHaveBeenLastCalledWith(
+    expect.stringMatching(/^https:/),
+    expect.anything(),
+  );
+  await waitFor(() =>
+    expect(alert).toHaveBeenCalledWith(
+      "That didn’t work",
+      "The page couldn’t be opened. Try again in a while.",
+    ),
+  );
+  alert.mockRestore();
+});
+
+it("remembers the look someone chose, and gives it to what the phone draws", async () => {
+  const phoneDraws = jest.spyOn(Appearance, "setColorScheme");
   await renderRouter("./src/app", { initialUrl: "/settings" });
   const dark = () => screen.getByRole("switch", { name: "Dark mode" });
   expect(dark()).toHaveProp("value", true);
   await fireEvent(dark(), "valueChange", false);
   expect(readSetting("look")).toBe("light");
+  expect(phoneDraws).toHaveBeenLastCalledWith("light");
   await fireEvent(dark(), "valueChange", true);
   expect(readSetting("look")).toBe("dark");
+  expect(phoneDraws).toHaveBeenLastCalledWith("dark");
 });

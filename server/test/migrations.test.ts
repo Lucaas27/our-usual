@@ -27,6 +27,8 @@ it("takes a database with people in it from 0012 to the end, and suits the code 
 		"0016",
 		"0017",
 		"0018",
+		"0019",
+		"0020",
 	]);
 	await applyD1Migrations(DB, all.slice(0, last + 1));
 
@@ -48,8 +50,12 @@ it("takes a database with people in it from 0012 to the end, and suits the code 
 	expect(await DB.prepare("SELECT rules_version FROM people").first("rules_version")).toBeNull();
 	expect(await DB.prepare("SELECT kept FROM reports").first("kept")).toBeNull();
 
+	await run("INSERT INTO notice_counts (to_id, day, from_id) VALUES ('sam', 1, 'sam')");
+
 	await write("alex");
 	await run("UPDATE sessions SET last_used_at = unixepoch() WHERE key_hash = 'key-sam'");
 	await run("DELETE FROM people WHERE id = 'sam'");
-	expect(await Promise.all(["people", "sessions", "reports"].map(count))).toEqual([1, 1, 0]);
+	expect(await Promise.all(["people", "sessions", "reports", "notice_counts"].map(count))).toEqual([
+		1, 1, 0, 0,
+	]);
 });

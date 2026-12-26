@@ -67,10 +67,24 @@ These live in the `testflight` environment on GitHub, which only `main` can use:
 | Secret | What it is |
 |---|---|
 | `IOS_CERTIFICATE_P12`, `IOS_CERTIFICATE_PASSWORD` | The Apple Distribution certificate and its private key |
-| `IOS_PROVISIONING_PROFILE` | The profile named `TasteDiary App Store` |
+| `IOS_PROVISIONING_PROFILE` | The profile named `TasteDiary App Store`, for `com.tastediary.app` |
+| `IOS_SHARE_PROVISIONING_PROFILE` | The profile named `TasteDiary Share App Store`, for `com.tastediary.app.share`, the part in the share sheet |
 | `APP_STORE_CONNECT_KEY`, `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID` | The key that uploads, with App Manager access |
 | `RELEASE_DEPLOY_KEY` | The deploy key that adds the notes to `main`. Only this key may push there without a pull request |
 
-The certificate and profile last a year. Make new ones on Apple's site before then, and replace the secrets. A new capability, such as Sign in with Apple, needs a new profile too. Builds already on the App Store keep working.
+The certificate and profiles last a year. Make new ones on Apple's site before then, and replace the secrets. A new capability, such as Sign in with Apple, needs a new profile too. Builds already on the App Store keep working.
+
+### The part in the share sheet
+
+"Save a place from any app" is a small app of its own inside ours, so Apple wants an identifier and a profile for it too. The two hand over what was shared through an App Group. Set up once, at [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources), before the first build that has it:
+
+1. **Identifiers**, choose **App Groups** at the top right, **+**: the description `TasteDiary` and the identifier `group.com.tastediary.app`.
+2. **Identifiers**, `com.tastediary.app`: tick **App Groups**, **Configure**, choose that group, then save. Apple warns that the app's profile stops being valid, which step 4 puts right.
+3. **Identifiers**, **+**, **App IDs**, **App**: the description `TasteDiary Share` and the explicit bundle ID `com.tastediary.app.share`. Tick **App Groups**. After registering it, open it again, **Configure**, and choose the same group.
+4. **Profiles**, `TasteDiary App Store`, **Edit**, then save and download it. Keep its name.
+5. **Profiles**, **+**, **App Store Connect** under Distribution: the app ID `com.tastediary.app.share`, the same Apple Distribution certificate, and the name `TasteDiary Share App Store`. Download it.
+6. In the `testflight` environment on GitHub, replace `IOS_PROVISIONING_PROFILE` with the first file and add `IOS_SHARE_PROVISIONING_PROFILE` with the second, both as base64 (`base64 -i <file>`).
+
+The workflow's last checks stop a build where the two don't share the group.
 
 The deploy key doesn't run out. To replace it, delete `TestFlight release notes` under Settings, Deploy keys, add a new one with write access, and put its private half in the secret.

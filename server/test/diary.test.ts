@@ -52,7 +52,7 @@ const visit = (id: string, changedAt: number, body: object | null = {}) => ({
 	changedAt,
 	body: body && { score: 8, photos: [], ...body },
 });
-const jpeg = (byte: number) => new Uint8Array([0xff, 0xd8, 0xff, byte]);
+const jpeg = (byte: number) => new Uint8Array([0xff, 0xd8, 0xff, byte, 0xff, 0xd9]);
 
 it("gives another phone only what it hasn't seen, oldest first", async () => {
 	const sam = await person();

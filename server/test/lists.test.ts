@@ -232,7 +232,7 @@ it("has room for ten people, counting those who were asked", async () => {
 it("shows a face only to people who share a list", async () => {
 	const [alex, sam, eve] = [await person("Alex"), await person("Sam"), await person("Eve")];
 	const file = `people/${sam.id}/face.jpg`;
-	await env.PHOTOS.put(file, new Uint8Array([0xff, 0xd8, 0xff, 1]));
+	await env.PHOTOS.put(file, new Uint8Array([0xff, 0xd8, 0xff, 1, 0xff, 0xd9]));
 	await env.DB.prepare("UPDATE people SET photo = ? WHERE id = ?").bind(file, sam.id).run();
 	const list = await alex.make();
 	const path = `/people/${sam.id}/photo`;

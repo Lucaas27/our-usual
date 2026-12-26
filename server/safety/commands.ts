@@ -39,7 +39,8 @@ const itsPlaces = `(person_id, entry_id) = (SELECT person_id, entry_id FROM repo
 		UNION SELECT id FROM lists WHERE audience = 'public')`;
 
 const reported = `SELECT reports.*, people.name,
-	(SELECT count(*) FROM list_comments WHERE id = reports.comment_id) AS comments,
+	(SELECT count(*) FROM list_comments WHERE id = reports.comment_id
+		AND author_id = reports.person_id) AS comments,
 	(SELECT count(*) FROM list_entries WHERE ${itsPlaces}) AS lists
 	FROM reports JOIN people ON people.id = person_id WHERE reports.id = ?1`;
 
@@ -63,7 +64,8 @@ const commands: Record<string, Command> = {
 							will: `Deletes this comment of ${tidy(name)}’s, for good: “${tidy(words)}”. The report is closed.`,
 						},
 		steps: [
-			"DELETE FROM list_comments WHERE id = (SELECT comment_id FROM reports WHERE id = ?1)",
+			`DELETE FROM list_comments WHERE (id, author_id) =
+				(SELECT comment_id, person_id FROM reports WHERE id = ?1)`,
 			handle,
 		],
 	},
@@ -200,18 +202,34 @@ const waiting = `SELECT reports.*, people.name, datetime(reports.created_at, 'un
 	WHERE handled_at IS NULL ORDER BY reports.created_at, reports.id`;
 
 function describeReport(row: Row) {
-	const { id, reason, person_id, entry_id, comment_id, name, words, sent, about_them, stopped } =
-		row;
+	const {
+		id,
+		reason,
+		person_id,
+		entry_id,
+		comment_id,
+		name,
+		words,
+		sent,
+		about_them,
+		stopped,
+		kept,
+		place,
+	} = row;
 	const [what, action] =
 		comment_id !== null
 			? ["A comment", "delete-comment"]
 			: entry_id !== null
 				? ["A visit", "take-out"]
 				: ["A person", undefined];
+	const isGone =
+		comment_id !== null ? words === null : entry_id !== null && kept !== null && place === null;
 	return [
 		`${what}, reported as ${tidy(reason)} on ${sent} UTC`,
 		`  From:   ${tidy(name)}, person ${person_id}${stopped ?? ""}`,
-		`  Said:   ${words === null ? "nothing they shared" : `“${tidy(words)}”`}`,
+		isGone
+			? "  Gone:   it wasn’t in the list when the report arrived, or never was"
+			: `  Said:   ${words === null ? "nothing they shared" : `“${tidy(words)}”`}`,
 		...describeKept(row),
 		`  Reports about this person so far: ${about_them}`,
 		`  Next:   ${action ? `${action} ${id}, or ` : ""}close ${id}`,

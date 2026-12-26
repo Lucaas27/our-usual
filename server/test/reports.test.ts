@@ -186,3 +186,68 @@ it("keeps the photo of a reported person", async () => {
 	const id = await env.DB.prepare("SELECT id FROM reports").first<string>("id");
 	expect(await textOf(`people/${sam.id}/reports/${id}/face.jpg`)).toBe("face");
 });
+
+type Kept = { words: string | null; kept: string | null };
+const lastReport = () =>
+	env.DB.prepare("SELECT words, kept FROM reports ORDER BY rowid DESC LIMIT 1").first<Kept>();
+const leave = (who: Person, list: string, person: Person) =>
+	who.status("DELETE", `/lists/${list}/people/${person.id}`);
+
+it.each([
+	["left", ({ alex, list }) => leave(alex, list, alex)],
+	["was removed", ({ alex, sam, list }) => leave(sam, list, alex)],
+	["was blocked", ({ alex, sam }) => sam.status("PUT", `/blocks/${alex.id}`)],
+	["blocked them", ({ alex, sam }) => alex.status("PUT", `/blocks/${sam.id}`)],
+	[
+		"can’t open it, because it is private now",
+		({ sam, list }) => sam.status("PUT", `/lists/${list}`, { name: "Us", audience: "me" }),
+	],
+] satisfies Array<[string, (all: { alex: Person; sam: Person; list: string }) => Promise<number>]>)(
+	"still takes reports from someone who %s",
+	async (_, end) => {
+		const { alex, sam, visit, comment } = await shared();
+		expect(await end({ alex, sam, list: visit.listId })).toBe(204);
+		expect(await alex.status("GET", `/lists/${visit.listId}/entries`)).toBe(404);
+		expect(await report(alex, comment)).toBe(204);
+		// What was said is still there, so the report has it.
+		expect((await lastReport())?.words).toBe("Hi");
+		expect(await report(alex, visit)).toBe(204);
+		expect((await lastReport())?.kept).toContain("Place");
+		expect(await report(alex, { reason: "unkind", personId: sam.id })).toBe(204);
+		expect(await count()).toBe(3);
+	},
+);
+
+it("takes a report after its author took it away, and copies nothing that is private again", async () => {
+	const { alex, sam, visit, comment } = await shared();
+	const body = { place: { name: "Place" }, note: "Rude", noteShared: true, photos: [], lists: [] };
+	const changes = [{ id: "s", kind: "visit", changedAt: 2, body }];
+	expect(await sam.status("POST", "/diary/changes", { changes })).toBe(204);
+	expect(await report(alex, comment)).toBe(204);
+	expect(await lastReport()).toEqual({ words: null, kept: null });
+	expect(await report(alex, visit)).toBe(204);
+	expect(await lastReport()).toEqual({ words: null, kept: '{"photos":[]}' });
+});
+
+it("answers the same whether the thing is there, belongs to someone else or never was", async () => {
+	const { alex, sam, visit, comment } = await shared();
+	const [eve, kim] = [await person("Eve"), await person("Kim")];
+	const answers = [];
+	for (const what of [
+		comment,
+		visit,
+		{ ...comment, commentId: "nothing" },
+		{ ...visit, entryId: "nothing" },
+		{ ...visit, listId: "nothing" },
+		{ ...comment, personId: kim.id },
+	]) {
+		const response = await eve.call("PUT", `/reports/${crypto.randomUUID()}`, what);
+		answers.push([response.status, await response.text()]);
+	}
+	expect(answers).toEqual(answers.map(() => [204, ""]));
+	// Nobody is blamed for words that aren't theirs.
+	expect((await lastReport())?.words).toBeNull();
+	// Only what can't be anyone else's is turned down.
+	expect(await report(alex, { reason: "spam", personId: "nobody" })).toBe(404);
+	expect(await report(sam, { reason: "spam", personId: sam.id })).toBe(404);
+});

@@ -31,6 +31,12 @@ const isKnown = `EXISTS (SELECT 1 FROM reports AS known WHERE known.reporter_id 
 /**
  * Reports a comment, a visit or a person. The words are copied from what the server has, so that
  * nobody can report something that wasn't said.
+ *
+ * It never asks whether the reporter can see the thing now. Someone could otherwise post abuse, then
+ * remove or block whoever it was aimed at, or take it away, and be safe from a report. Nothing here
+ * remembers who once saw what, so the server can't tell a stranger from someone who was removed. The
+ * IDs are long and random, so whoever has them almost surely saw it. A thing that is gone, or never
+ * was, gets the same answer as one that is there, and the report then says that nothing was found.
  */
 reports.put("/reports/:report", bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
 	const id = c.req.param("report");
@@ -53,25 +59,25 @@ reports.put("/reports/:report", bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
 	if ((today ?? 0) >= mostReportsADay) {
 		return c.json({ error: "too_many_reports" }, 429);
 	}
-	const what = commentId
+	const words = commentId
 		? `SELECT words FROM list_comments WHERE id = ?7 AND author_id = ?4 AND list_id = ?5
 			AND entry_id = ?6`
 		: entryId
-			? `SELECT iif(diary.body ->> '$.noteShared', diary.body ->> '$.note', NULL) AS words
+			? `SELECT iif(diary.body ->> '$.noteShared', diary.body ->> '$.note', NULL)
 				FROM list_entries JOIN diary USING (person_id) WHERE diary.id = entry_id
-				AND person_id = ?4 AND list_id = ?5 AND entry_id = ?6 AND ?7 IS NULL`
-			: `SELECT name AS words FROM people WHERE id = ?4 AND ?5 IS NULL AND ?6 IS NULL
-				AND ?7 IS NULL`;
+				AND person_id = ?4 AND list_id = ?5 AND entry_id = ?6`
+			: "people.name";
 	const { meta } = await c.env.DB.prepare(
 		`INSERT INTO reports (id, reporter_id, reason, person_id, list_id, entry_id, comment_id, words)
-		SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, found.words FROM (${what}) AS found
-		WHERE ?4 <> ?2 AND NOT ${isKnown}
+		SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, (${words}) FROM people
+		WHERE people.id = ?4 AND ?4 <> ?2 AND NOT ${isKnown}
 		ON CONFLICT (id) DO NOTHING`,
 	)
 		.bind(...bound)
 		.run();
 	if (!meta.changes) {
-		// The same report may have arrived twice at the same moment.
+		// The same report may have arrived twice at the same moment. Otherwise it is about themselves, or
+		// about nobody who has an account.
 		return (await isSentAlready(c, bound))
 			? c.body(null, 204)
 			: c.json({ error: "nothing_there" }, 404);
@@ -106,12 +112,16 @@ const keptPhoto = (personId: string, reportId: string, name: string) =>
  * Copies what others could see of a reported visit, or the photo of a reported person. The photos are
  * copies, because their author could put another picture under the same name. A comment is only words,
  * and the report has those already.
+ *
+ * A visit that isn't in that list any more is its author's alone again, so nothing of it is copied.
  */
 async function keepWhatItIsAbout(env: Cloudflare.Env, id: string) {
 	const about = await env.DB.prepare(
 		`SELECT reports.person_id AS personId, reports.entry_id AS entryId, diary.body, people.photo
 		FROM reports JOIN people ON people.id = reports.person_id
-		LEFT JOIN diary ON diary.person_id = reports.person_id AND diary.id = reports.entry_id
+		LEFT JOIN list_entries AS entry ON entry.list_id = reports.list_id
+			AND entry.person_id = reports.person_id AND entry.entry_id = reports.entry_id
+		LEFT JOIN diary ON diary.person_id = entry.person_id AND diary.id = entry.entry_id
 		WHERE reports.id = ? AND comment_id IS NULL`,
 	)
 		.bind(id)
@@ -220,7 +230,10 @@ function reportFrom(sent: unknown) {
 		typeof reason !== "string" ||
 		!reasons.has(reason) ||
 		typeof personId !== "string" ||
-		!(isIdOrNone(listId) && isIdOrNone(entryId) && isIdOrNone(commentId))
+		!(isIdOrNone(listId) && isIdOrNone(entryId) && isIdOrNone(commentId)) ||
+		// A visit is always in a list, and a comment is always about a visit.
+		!listId !== !entryId ||
+		(commentId && !entryId)
 	) {
 		return undefined;
 	}

@@ -962,6 +962,26 @@ describe("details that a newer version of the app added", () => {
     });
   });
 
+  it("become a place's own page once this version knows about it, and never a visit's", async () => {
+    const link = "https://example.com/buns";
+    const old = newPhone("sam");
+    old.saveWant({ ...cafe, link });
+    old.saveVisit({ place: pub, score: 7 });
+    await old.sync();
+    expect(inAccount("place:made-up-1").body).toMatchObject({ link });
+    const { id } = visits(old)[0]!;
+    inAccount(id).body.link = "from a later version";
+
+    const phone = newPhone("sam");
+    await phone.sync();
+    expect(phone.readRecords().wants).toMatchObject([{ link }]);
+    phone.putWantInList(phone.readRecords().wants[0]!.placeId, "a-list", true);
+    change(phone, id, 8);
+    await phone.sync();
+    expect(inAccount("place:made-up-1").body).toMatchObject({ link, lists: ["a-list"] });
+    expect(inAccount(id).body).toMatchObject({ link: "from a later version", score: 8 });
+  });
+
   it("go when the newer version takes them away", async () => {
     const { phone, id } = await visitFromNewer();
     const { mood: _, ...rest } = inAccount(id).body;

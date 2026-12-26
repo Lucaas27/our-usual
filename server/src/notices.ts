@@ -9,6 +9,13 @@ import type { SignedIn } from "./signed-in.ts";
 const kinds = ["invitations", "comments", "reactions"] as const;
 type Kind = (typeof kinds)[number];
 
+/** In a day, from one person to another. After this many they know to look in the app. */
+const mostFromOne = 20;
+/** In a day, to one person from everyone, so that several people can't do it together. */
+const mostToOne = 60;
+/** A day begins at midnight, UTC. */
+const today = "unixepoch() / 86400";
+
 export const notices = new Hono<SignedIn>();
 
 /** Where Apple finds this phone, and which notifications it wants. Wanting none forgets the phone. */
@@ -18,7 +25,9 @@ notices.put("/me/device", noStore, signedIn, bodyLimit({ maxSize: 1024 }), async
 		return c.json({ error: "invalid_device" }, 400);
 	}
 	const { token, wanted } = sent;
-	// Someone else may have used this phone before, without the server hearing that they signed out.
+	// Someone else may have used this phone before, without the server hearing that they signed out. So
+	// whoever knew a phone's address could stop its notifications, until its app next opens. The address
+	// is long, and only that phone, Apple and we have it. Two accounts told on one phone would be worse.
 	const forget = c.env.DB.prepare("DELETE FROM devices WHERE key_hash = ?1 OR token = ?2").bind(
 		c.get("keyHash"),
 		token,
@@ -59,11 +68,34 @@ type Told = {
 	opens?: Notice["opens"];
 };
 
+/** Lets go of the counts of earlier days. */
+export const forgetCounts = (db: D1Database) =>
+	db.prepare(`DELETE FROM notice_counts WHERE day < ${today}`);
+
+/** Whether one more may go today, counting it if so. An invitation to the same list goes only once. */
+async function isWithinDay(db: D1Database, { kind, list, from, to }: Told) {
+	const [, counted] = await db.batch([
+		forgetCounts(db),
+		db
+			.prepare(
+				`INSERT INTO notice_counts (to_id, day, from_id, invited_to) SELECT ?1, ${today}, ?2, ?3
+				WHERE (SELECT coalesce(sum(sent), 0) FROM notice_counts
+						WHERE to_id = ?1 AND day = ${today} AND from_id = ?2) < ${mostFromOne}
+					AND (SELECT coalesce(sum(sent), 0) FROM notice_counts
+						WHERE to_id = ?1 AND day = ${today}) < ${mostToOne}
+				ON CONFLICT DO UPDATE SET sent = sent + 1 WHERE invited_to = ''`,
+			)
+			.bind(to, from, kind === "invitations" ? list : ""),
+	]);
+	return (counted?.meta.changes ?? 0) > 0;
+}
+
 /**
  * Tells someone, on every phone of theirs that wants it, what another person did in a list. Whoever
  * calls this checks first that they may see it. A problem here must never spoil what was done.
  */
-export async function tell(env: Cloudflare.Env, { kind, list, from, to, did, ...more }: Told) {
+export async function tell(env: Cloudflare.Env, told: Told) {
+	const { kind, list, from, to, did, ...more } = told;
 	try {
 		const { results: phones } = await env.DB.prepare(
 			`SELECT devices.token FROM devices JOIN sessions ON sessions.key_hash = devices.key_hash
@@ -74,7 +106,8 @@ export async function tell(env: Cloudflare.Env, { kind, list, from, to, did, ...
 		// Taking a reaction away and giving it again mustn't make someone's phone buzz all day.
 		if (
 			!phones.length ||
-			!(await env.NOTICE_LIMIT.limit({ key: `${kind} ${from} ${to}` })).success
+			!(await env.NOTICE_LIMIT.limit({ key: `${kind} ${from} ${to}` })).success ||
+			!(await isWithinDay(env.DB, told))
 		) {
 			return;
 		}
@@ -87,7 +120,9 @@ export async function tell(env: Cloudflare.Env, { kind, list, from, to, did, ...
 		if (!about) {
 			return;
 		}
-		const shown = about.audience === "public" ? mild : (text: string) => text;
+		// Whoever is invited hasn't agreed to anything from this list yet.
+		const isSoft = about.audience === "public" || kind === "invitations";
+		const shown = isSoft ? mild : (text: string) => text;
 		const notice: Notice = {
 			title: shown(about.list),
 			body: `${shown(about.person ?? "Someone")} ${did}`,
