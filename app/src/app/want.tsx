@@ -95,6 +95,7 @@ export default function AddWantScreen() {
           </Text>
           <RoundButton label="Close" icon={X} onPress={close} />
         </View>
+        {link ? <SharedLink link={link} onRemove={() => setLink(undefined)} /> : null}
         <PlacePicker
           label="Where do you want to go?"
           choice={choice}
@@ -109,7 +110,6 @@ export default function AddWantScreen() {
           multiline
           maxLength={1000}
         />
-        {link ? <SharedLink link={link} onRemove={() => setLink(undefined)} /> : null}
         <ListTicks of="want" {...lists} />
       </ScrollView>
       <View style={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: insets.bottom + 8 }}>
