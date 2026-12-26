@@ -110,7 +110,12 @@ export function clearLeftoverPhotos() {
       db.getAllSync<{ file: string }>("SELECT file FROM photos").map(({ file }) => file),
     );
     if (folder().exists) {
-      for (const item of folder().list()) if (!saved.has(item.name)) item.delete();
+      // What `list` is made of. With thousands of photos that takes seconds, because it makes a file
+      // of each. So does `info`, which adds up their sizes.
+      for (const { uri, isDirectory } of folder().listAsRecords()) {
+        const name = decodeURIComponent(uri.slice(uri.lastIndexOf("/") + 1));
+        if (!saved.has(name)) (isDirectory ? new Directory(uri) : new File(uri)).delete();
+      }
     }
   } catch (error) {
     console.error(error);
