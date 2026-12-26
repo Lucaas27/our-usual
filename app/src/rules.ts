@@ -6,7 +6,7 @@ import { readSetting, saveSetting } from "./settings";
 // they can't do in public until then. The diary itself never waits for them, except in an account
 // that is being made. See docs/adr/2026-12-25-rules-come-before-public.md.
 
-/** The whole rules, on the web. */
+/** The whole rules, as a web page that opens over the app. */
 export const rulesAddress = `${serverAddress}/terms`;
 
 /** Who is asked about which rules, if there are any left to accept. */

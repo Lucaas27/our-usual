@@ -1,6 +1,7 @@
 import { db, fromLists, mostLists, toLists } from "./db";
 import { maxPhotos } from "./photos";
 import { type Kind, kinds, samePlace } from "./places";
+import { isWebLink } from "./web-link";
 
 // How places and visits are written outside this phone's database, in accounts. Those live for years, so never change what these fields mean. Only add to them.
 export type SavedPlace = {
@@ -29,7 +30,14 @@ export type SavedVisit = {
   lists?: string[];
   createdAt: string;
 };
-export type SavedWant = { placeId: string; note?: string; lists?: string[]; createdAt: string };
+export type SavedWant = {
+  placeId: string;
+  note?: string;
+  /** The web page where they saw it. Only its owner ever gets it. */
+  link?: string;
+  lists?: string[];
+  createdAt: string;
+};
 
 /** How a visit or a place to try is written in an account, with its place inside. */
 export type VisitBody = Omit<SavedVisit, "id" | "placeId"> & { place: SavedPlace };
@@ -45,14 +53,10 @@ const knownInPlace: Record<keyof SavedPlace, true> = {
   position: true,
   createdAt: true,
 };
-const knownInWant: Record<keyof WantBody, true> = {
-  place: true,
-  note: true,
-  lists: true,
-  createdAt: true,
-};
+const knownInBoth = { place: true, note: true, lists: true, createdAt: true } as const;
+const knownInWant: Record<keyof WantBody, true> = { ...knownInBoth, link: true };
 const knownInVisit: Record<keyof VisitBody, true> = {
-  ...knownInWant,
+  ...knownInBoth,
   visitedOn: true,
   score: true,
   wouldGoBack: true,
@@ -156,12 +160,17 @@ export function readRecords() {
         createdAt: row.created_at,
       })),
     wants: db
-      .getAllSync<{ place_id: string; note: string | null; lists: string; created_at: string }>(
-        "SELECT * FROM wants ORDER BY rowid",
-      )
+      .getAllSync<{
+        place_id: string;
+        note: string | null;
+        link: string | null;
+        lists: string;
+        created_at: string;
+      }>("SELECT * FROM wants ORDER BY rowid")
       .map((row): SavedWant => ({
         placeId: row.place_id,
         note: row.note ?? undefined,
+        link: row.link ?? undefined,
         lists: toLists(row.lists),
         createdAt: row.created_at,
       })),
@@ -322,5 +331,6 @@ export const isWant = (value: unknown): value is SavedWant =>
   isRecord(value) &&
   isId(value.placeId) &&
   isMissingOr(value.note, isText) &&
+  isMissingOr(value.link, isWebLink) &&
   isMissingOr(value.lists, isLists) &&
   isText(value.createdAt);

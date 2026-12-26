@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { ArrowUpRight, HeartHandshake } from "lucide-react-native";
+import { ChevronRight, HeartHandshake } from "lucide-react-native";
 import { useState } from "react";
-import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   acceptRules,
@@ -11,6 +11,7 @@ import {
   refuseRules,
   useProfile,
 } from "../account";
+import { openPage } from "../link";
 import { noteRulesAsked, rulesAddress } from "../rules";
 import { useTheme } from "../theme";
 import { Button } from "../ui/button";
@@ -101,13 +102,13 @@ export default function RulesScreen() {
           ))}
           <Pressable
             accessibilityRole="link"
-            onPress={() => void Linking.openURL(rulesAddress)}
+            onPress={() => void openPage(rulesAddress)}
             style={styles.link}
           >
             <Text weight={600} colour={colours.accent}>
               Read the full terms
             </Text>
-            <ArrowUpRight size={18} color={colours.accent} />
+            <ChevronRight size={18} color={colours.accent} />
           </Pressable>
         </View>
         {rules ? (

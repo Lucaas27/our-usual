@@ -1,7 +1,8 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import * as Apple from "expo-apple-authentication";
 import { renderRouter } from "expo-router/testing-library";
-import { Alert, Linking } from "react-native";
+import { openBrowserAsync } from "expo-web-browser";
+import { Alert } from "react-native";
 import { type Profile, readAccount, signIn } from "../src/account";
 import { db } from "../src/db";
 import { refreshLists } from "../src/lists";
@@ -75,7 +76,6 @@ beforeEach(() => {
     if (!answer) throw new Error("no signal");
     return answer();
   });
-  jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
   jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
   jest.mocked(Apple.signInAsync).mockResolvedValue({
     identityToken: "token",
@@ -239,7 +239,7 @@ describe("an account from before the rules", () => {
 it("opens the whole rules from Settings without an account", async () => {
   await go("/settings");
   await press("Terms and Conditions");
-  expect(Linking.openURL).toHaveBeenCalledWith(`${serverAddress}/terms`);
+  expect(openBrowserAsync).toHaveBeenCalledWith(`${serverAddress}/terms`, expect.anything());
 });
 
 it("opens what is left to accept from Settings, with a link to the whole rules", async () => {
@@ -249,5 +249,5 @@ it("opens what is left to accept from Settings, with a link to the whole rules",
   await press("Terms and Conditions");
   await isOnRules();
   await fireEvent.press(screen.getByRole("link", { name: "Read the full terms" }));
-  expect(Linking.openURL).toHaveBeenCalledWith(`${serverAddress}/terms`);
+  expect(openBrowserAsync).toHaveBeenCalledWith(`${serverAddress}/terms`, expect.anything());
 });

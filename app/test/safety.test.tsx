@@ -1,7 +1,8 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import * as Apple from "expo-apple-authentication";
 import { renderRouter } from "expo-router/testing-library";
-import { ActionSheetIOS, Alert, Linking } from "react-native";
+import { openBrowserAsync } from "expo-web-browser";
+import { ActionSheetIOS, Alert } from "react-native";
 import { signIn } from "../src/account";
 import { readListContent, readLists, refreshListContent, refreshLists } from "../src/lists";
 import { serverAddress } from "../src/server";
@@ -123,10 +124,9 @@ it("reports a comment, sends it once however often it's tried, and hides it", as
   await choose("Report this comment");
   expect(screen.getByRole("header", { name: "Report Sam’s comment" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Send report" })).toBeDisabled();
-  const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
   expect(screen.getByText(/^We look at every report as soon as possible\./)).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole("link", { name: "Read the Terms and Conditions" }));
-  expect(openURL).toHaveBeenCalledWith(`${serverAddress}/terms`);
+  expect(openBrowserAsync).toHaveBeenCalledWith(`${serverAddress}/terms`, expect.anything());
   await fireEvent.press(screen.getByRole("radio", { name: "Unkind or bullying" }));
   await press("Send report");
   expect(await screen.findByText(/There’s no connection/)).toBeOnTheScreen();
