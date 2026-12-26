@@ -18,6 +18,7 @@ import {
   visitLine,
   type Want,
 } from "../../places";
+import { type Nearby, useNearbyWants } from "../../nearby";
 import { onPicture, useTheme } from "../../theme";
 import { DiaryMap } from "../../ui/diary-map";
 import { Button, RoundButton } from "../../ui/button";
@@ -26,6 +27,7 @@ import { KindPicture } from "../../ui/kind-picture";
 import { readAccount } from "../../account";
 import { readSetting, saveSetting } from "../../settings";
 import { MonthView } from "../../ui/month-view";
+import { NearbyLine } from "../../ui/nearby-line";
 import { Photo } from "../../ui/photo";
 import { placeLine, PlaceRow } from "../../ui/place-row";
 import {
@@ -55,6 +57,7 @@ export default function DiaryScreen() {
   const height = insets.top + 276;
   const { isPast, onScroll, backToTop } = usePastPicture(height);
   const isOverPicture = view === "list" && !isPast;
+  const nearby = useNearbyWants();
 
   // Offered once. After that it waits in the profile.
   useEffect(() => {
@@ -75,6 +78,7 @@ export default function DiaryScreen() {
           height={height}
           isPast={isPast}
           onScroll={onScroll}
+          nearby={nearby}
         />
       ) : view === "month" ? (
         <MonthView />
@@ -140,12 +144,14 @@ function Diary({
   height,
   isPast,
   onScroll,
+  nearby,
 }: {
   tab: Tab;
   onTab: (tab: Tab) => void;
   order: Order;
   onOrder: (order: Order) => void;
   height: number;
+  nearby: Nearby[];
 } & Pick<ReturnType<typeof usePastPicture>, "isPast" | "onScroll">) {
   const { colours } = useTheme();
   const insets = useSafeAreaInsets();
@@ -282,6 +288,7 @@ function Diary({
                 <PictureTitle title="Where did you last eat or drink?" />
               )}
             </RimWithSeat>
+            <NearbyLine nearby={nearby} />
             {!isTry && latest ? (
               <OrderPicker order={order} onOrder={onOrder} />
             ) : (
