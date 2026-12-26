@@ -304,6 +304,9 @@ async function failed(): Promise<never> {
 }
 
 function readUnsent(): Change[] {
+  const waiting = readWaiting();
+  // Most times there is nothing, and reading a long diary takes a while.
+  if (waiting.length === 0) return [];
   const { places, visits, wants } = readRecords();
   const place = new Map(places.map((one) => [one.id, one]));
   const unknown = new Map(
@@ -321,7 +324,7 @@ function readUnsent(): Change[] {
     const body = { ...want, place: place.get(placeId)! };
     bodies.set(wantKey(body.place), withUnknown(body, unknown.get(placeId)!));
   }
-  return readWaiting().map(({ id, kind, changed_at }) => ({
+  return waiting.map(({ id, kind, changed_at }) => ({
     id,
     kind,
     changedAt: changed_at,

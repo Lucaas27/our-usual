@@ -295,6 +295,16 @@ it("reads the whole list of photos no more often when there are more of them", a
   expect(one.readStatus()).toMatchObject({ photosToFetch: new Set(), photosToSend: 0 });
 });
 
+it("doesn't read the diary when there is nothing to send", async () => {
+  const phone = newPhone("sam");
+  phone.saveVisit({ place: cafe, score: 5 });
+  await phone.sync();
+  const read = jest.spyOn(phone.db, "getAllSync");
+  await phone.sync();
+  expect(read.mock.calls.filter(([sql]) => sql.startsWith("SELECT * FROM visits"))).toEqual([]);
+  read.mockRestore();
+});
+
 it("counts the photos that still have to go as each one goes, whatever else happens", async () => {
   const phone = newPhone("sam");
   phone.saveVisit({ place: pub, score: 4, photos: [phone.take("gone"), phone.take("too")] });
