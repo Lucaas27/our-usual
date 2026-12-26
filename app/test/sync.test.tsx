@@ -176,6 +176,7 @@ function newPhone(person?: string) {
         return account.signIn("apple");
       },
       apple,
+      File,
       take: (text: string) => {
         const file = new File(Paths.cache, `${text}.jpg`);
         void file.write(new TextEncoder().encode(text));
@@ -267,6 +268,22 @@ it("looks through every place once for each page, not for each visit", async () 
   expect(times(read.mock.calls, /^SELECT id, name, overture_id FROM places$/)).toBe(2);
   expect(times(read.mock.calls, /FROM wants JOIN places ON places.id = wants.place_id$/)).toBe(0);
   expect(times(write.mock.calls, /^DELETE FROM places WHERE id NOT IN/)).toBe(2);
+});
+
+it("looks for no photo that a new phone can't have yet", async () => {
+  const old = newPhone("sam");
+  const photos = Array.from({ length: 6 }, (_, index) => old.take(`${index}`));
+  old.saveVisit({ place: cafe, score: 5, photos });
+  await old.sync();
+  const fresh = newPhone("sam");
+  server.photos.clear();
+  // What a file and a folder have in common.
+  const look = jest.spyOn(Object.getPrototypeOf(fresh.File.prototype), "exists", "get");
+  await fresh.sync();
+  expect(fresh.readStatus().photosToFetch.size).toBe(6);
+  // Whether there is a folder of photos at all.
+  expect(look).toHaveBeenCalledTimes(1);
+  look.mockRestore();
 });
 
 it("reads the whole list of photos no more often when there are more of them", async () => {

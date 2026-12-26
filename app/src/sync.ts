@@ -41,7 +41,7 @@ import {
   wantKey,
   whenChanged,
 } from "./outbox";
-import { clearLeftoverPhotos, deletePhoto, photoUri, writePhoto } from "./photos";
+import { clearLeftoverPhotos, deletePhoto, photoFinder, photoUri, writePhoto } from "./photos";
 import { reloadPlaces } from "./places";
 import {
   insertRecord,
@@ -342,6 +342,8 @@ async function fetchChanges(check: () => void) {
     check();
     const gone: string[] = [];
     places = undefined;
+    // No photo comes or goes while a page is taken in.
+    hasPhoto = photoFinder();
     db.withTransactionSync(() => {
       for (const change of page.changes) gone.push(...take(change, seen));
       if (page.changes.length > 0) removeUnusedPlaces();
@@ -367,6 +369,9 @@ async function fetchChanges(check: () => void) {
  */
 let places: ReturnType<typeof placeFinder> | undefined;
 const knownPlaces = () => (places ??= placeFinder());
+
+/** Whether this phone has a photo. Made again for each page. */
+let hasPhoto: ReturnType<typeof photoFinder>;
 
 /**
  * Makes one change from the account here too, or leaves everything as it was and remembers to ask
@@ -425,9 +430,7 @@ function applyVisit({ id, changedAt, body }: Change): string[] | undefined {
     // The same as logging a visit: somewhere you've been is no longer somewhere to try.
     takeOffWants(placeId);
     insertRecord(visit, placeId, changedAt, unknownIn("visit", body as VisitBody));
-    fetchPhotos(
-      visit.photos.filter((name) => !before.includes(name) && !new File(photoUri(name)).exists),
-    );
+    fetchPhotos(visit.photos.filter((name) => !before.includes(name) && !hasPhoto(name)));
   }
   if (old) removeIfUnused(old.place_id);
   return before.filter((name) => !visit?.photos.includes(name));

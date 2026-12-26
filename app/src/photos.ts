@@ -13,6 +13,15 @@ const folder = () => new Directory(Paths.document, "photos");
 /** The database keeps only the file's name, because iOS moves the folder when the app updates. */
 export const photoUri = (name: string) => new File(folder(), name).uri;
 
+/**
+ * Says which photos are on this phone, for asking about many at once. A new phone has no folder for
+ * them yet, and then there is no need to look for each of thousands.
+ */
+export function photoFinder() {
+  if (!folder().exists) return () => false;
+  return (name: string) => new File(photoUri(name)).exists;
+}
+
 /** Where the small copies wait until their visit is saved. */
 const drafts = () => new Directory(Paths.cache, "ImageManipulator");
 export const draftPhotoName = (uri: string) => new File(uri).name;
