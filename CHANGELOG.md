@@ -1,5 +1,16 @@
 # What's new in TasteDiary
 
+## 1.29.0 (2026-12-26)
+
+### New
+
+- Find public lists under Discover in the menu
+- Sort your diary by rating, highest or lowest first
+
+### Fixed
+
+- Delete old answers to Would I go back from your phone
+
 ## 1.28.0 (2026-12-26)
 
 ### New
