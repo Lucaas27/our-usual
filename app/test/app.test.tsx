@@ -242,7 +242,7 @@ it("shows what you order most, and how long there was between visits", async () 
   saveVisit({ place, score: 6, visitedOn: "2020-01-01", dishes: ["Tea", "Cake"] });
   saveVisit({ place, score: 7, visitedOn: "2020-01-06", dishes: ["Toast", "tea"] });
   await open("/");
-  await press("Best");
+  await press("Rating");
   await fireEvent.press((await screen.findAllByText("Test Café"))[0]!);
   const ordered = await screen.findAllByLabelText(/, \d times?$/);
   expect(ordered.map((dish) => dish.props.accessibilityLabel)).toEqual([
@@ -380,7 +380,7 @@ it("deletes one visit only after you confirm, and works out the score again", as
   saveVisit({ place, score: 6, visitedOn: "2020-01-02", note: "Too loud" });
   saveVisit({ place, score: 9, visitedOn: "2020-01-03", note: "Lovely" });
   await open("/");
-  await press("Best");
+  await press("Rating");
   await fireEvent.press((await screen.findAllByText("Test Café"))[0]!);
   await press(`Edit visit, ${dayName("2020-01-02")}`);
   await press("Delete visit");
@@ -491,9 +491,17 @@ describe("the diary", () => {
     });
     saveVisit({ place: cafe, score: 8, visitedOn: "2020-01-02" });
     await open("/");
-    await press("Best");
+    await press("Rating");
     expect(texts(/^Test/)).toEqual(["Test Café", "Test Café", "Test Pub"]);
     expect(screen.getAllByText("Coffee, 2 January 2020")).toHaveLength(2);
+    // Again turns it round, with the lowest at the top of the screen too.
+    await press("Rating, highest first");
+    expect(texts(/^Test/)).toEqual(["Test Pub", "Test Pub", "Test Café"]);
+    expect(screen.getByRole("button", { name: "Rating, lowest first" })).toBeSelected();
+    await press("Rating, lowest first");
+    expect(texts(/^Test/)).toEqual(["Test Café", "Test Café", "Test Pub"]);
+    await press("Latest");
+    expect(screen.getByRole("button", { name: "Rating" })).not.toBeSelected();
   });
 
   it("shows a month, the visits of a day, and never goes past this month", async () => {
