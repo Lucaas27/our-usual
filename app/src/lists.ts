@@ -241,7 +241,8 @@ export async function acceptInvitation(listId: string, shown: boolean) {
 
 /** Who a link is from. Works before signing in. */
 export async function lookAtLink(code: string) {
-  const answer = await call("GET", `/invitations/${encodeURIComponent(code)}`);
+  // In the body, as everything private is. See server.ts.
+  const answer = await call("POST", "/invitations/look", { code });
   const { name, from, audience } = answer as {
     name: string;
     audience?: Audience;
@@ -252,9 +253,7 @@ export async function lookAtLink(code: string) {
 
 /** Uses a link, and gives the ID of the list it opened. `shown` is as in `acceptInvitation`. */
 export async function joinByLink(code: string, shown: boolean) {
-  const { id } = (await ask("POST", `/invitations/${encodeURIComponent(code)}/join`, {
-    shown,
-  })) as { id: string };
+  const { id } = (await ask("POST", "/invitations/join", { code, shown })) as { id: string };
   await refreshLists();
   return id;
 }
@@ -370,11 +369,11 @@ export type FoundList = {
  */
 export async function findPublicLists(town: Town, kind?: Kind) {
   const { latitude, longitude, km } = town;
-  const near = `latitude=${latitude}&longitude=${longitude}&km=${km}`;
-  const { lists, more } = (await ask(
-    "GET",
-    `/public/lists?${near}${kind ? `&kind=${encodeURIComponent(kind)}` : ""}`,
-  )) as { lists: RawFound[]; more: boolean };
+  const near = { latitude, longitude, km };
+  const { lists, more } = (await ask("POST", "/public/lists/search", { ...near, kind })) as {
+    lists: RawFound[];
+    more: boolean;
+  };
   return { lists: lists.map(withOwner), more };
 }
 type RawFound = Omit<FoundList, "owner"> & { owner: string | null };
@@ -389,8 +388,7 @@ const isDish = (dish: unknown): dish is { name: string; people: number } =>
 
 /** What others had at a real place, from the public lists it is in. Never says who. */
 export async function findDishes(overtureId: string) {
-  const path = `/public/dishes?place=${encodeURIComponent(overtureId)}`;
-  const answer = await ask("GET", path);
+  const answer = await ask("POST", "/public/dishes", { place: overtureId });
   return isRecord(answer) && Array.isArray(answer.dishes) ? answer.dishes.filter(isDish) : [];
 }
 

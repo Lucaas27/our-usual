@@ -63,7 +63,7 @@ beforeEach(() => {
     "GET /diary/changes?since=0": () => Response.json({ changes: [], next: 0, more: false }),
     "POST /sign-out": done,
     "GET /lists": () => Response.json({ lists, invitations }),
-    [`GET /invitations/${code}`]: () => Response.json({ name: "Lisbon", from: "Priya" }),
+    "POST /invitations/look": () => Response.json({ name: "Lisbon", from: "Priya" }),
   };
   jest.spyOn(globalThis, "fetch").mockImplementation(async (address, options) => {
     const path = String(address).replace(/^https:\/\/[^/]+/, "");
@@ -519,7 +519,7 @@ describe("joining with a link", () => {
     db.runSync("DELETE FROM settings");
     profile.name = null;
     answers["PATCH /me"] = () => Response.json({ ...profile, name: "Alex" });
-    answers[`POST /invitations/${code}/join`] = joined;
+    answers["POST /invitations/join"] = joined;
     await open(`/join?code=${code}`);
     expect(
       await screen.findByRole("header", { name: "Priya invited you to “Lisbon”" }),
@@ -531,9 +531,21 @@ describe("joining with a link", () => {
     await waitFor(() => expect(screen).toHavePathname("/name"));
     await press("Create my account");
     await waitFor(() => expect(screen).toHavePathname("/join"));
-    expect(sent("POST", `/invitations/${code}/join`)).toEqual([]);
+    expect(sent("POST", "/invitations/join")).toEqual([]);
     await press("Join the list");
     await waitFor(() => expect(screen).toHavePathname("/list/lisbon"));
+  });
+
+  it("opens from the link itself, and sends the code only in a body", async () => {
+    await signedIn();
+    answers["POST /invitations/join"] = joined;
+    await open(`https://tastediary.lucasgomes.dev/join#${code}`);
+    await screen.findByRole("header", { name: "Priya invited you to “Lisbon”" });
+    await press("Join the list");
+    await waitFor(() => expect(screen).toHavePathname("/list/lisbon"));
+    expect(sent("POST", "/invitations/look")[0]?.body).toEqual({ code });
+    expect(sent("POST", "/invitations/join")[0]?.body).toEqual({ code, shown: false });
+    expect(asked.filter(({ path }) => path.includes(code))).toEqual([]);
   });
 
   it("comes straight back for someone who has an account, or who changes their mind", async () => {
@@ -554,11 +566,11 @@ describe("joining with a link", () => {
     await screen.findByRole("header", { name: /Priya/ });
     await press("Not now");
     expect(screen).toHavePathname("/");
-    expect(sent("POST", `/invitations/${code}/join`)).toEqual([]);
+    expect(sent("POST", "/invitations/join")).toEqual([]);
   });
 
   it("explains a link that was used or ran out, or has no code", async () => {
-    answers[`GET /invitations/${code}`] = () => refused("no_invitation");
+    answers["POST /invitations/look"] = () => refused("no_invitation");
     await open(`/join?code=${code}`);
     expect(await screen.findByRole("header", { name: /doesn’t work any more/ })).toBeOnTheScreen();
     await press("Your lists");
@@ -571,17 +583,17 @@ describe("joining with a link", () => {
     await signedIn();
     await open(`/join?code=${code}`);
     await screen.findByRole("header", { name: /Priya/ });
-    answers[`POST /invitations/${code}/join`] = () => refused("list_full", 409);
+    answers["POST /invitations/join"] = () => refused("list_full", 409);
     await press("Join the list");
     expect(await screen.findByRole("alert")).toHaveTextContent(/list is full/);
-    answers[`POST /invitations/${code}/join`] = () => refused("no_invitation");
+    answers["POST /invitations/join"] = () => refused("no_invitation");
     await press("Join the list");
     expect(await screen.findByRole("header", { name: /doesn’t work any more/ })).toBeOnTheScreen();
   });
 
   it("says when someone is already in the list", async () => {
     joined();
-    answers[`POST /invitations/${code}/join`] = joined;
+    answers["POST /invitations/join"] = joined;
     await signedIn();
     await open(`/join?code=${code}`);
     await screen.findByRole("header", { name: /Priya/ });
@@ -594,11 +606,11 @@ describe("joining with a link", () => {
   });
 
   it("tries again after there was no signal", async () => {
-    const answer = answers[`GET /invitations/${code}`]!;
-    delete answers[`GET /invitations/${code}`];
+    const answer = answers["POST /invitations/look"]!;
+    delete answers["POST /invitations/look"];
     await open(`/join?code=${code}`);
     expect(await screen.findByText(/no connection/)).toBeOnTheScreen();
-    answers[`GET /invitations/${code}`] = answer;
+    answers["POST /invitations/look"] = answer;
     await press("Try again");
     expect(await screen.findByRole("header", { name: /Priya invited you/ })).toBeOnTheScreen();
   });

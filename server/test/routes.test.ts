@@ -10,6 +10,7 @@ afterEach(() => {
 
 /** Everything that answers without a key. Anything else that does has a door open by mistake. */
 const open = [
+	"GET /.well-known/apple-app-site-association",
 	"GET /health",
 	"GET /invitations/:code",
 	"GET /join",
@@ -19,6 +20,7 @@ const open = [
 	"GET /rules",
 	"GET /terms",
 	"POST /contact",
+	"POST /invitations/look",
 	"POST /sign-in",
 	"POST /sign-in/code",
 ];

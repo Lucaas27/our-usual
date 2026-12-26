@@ -13,12 +13,16 @@ import { Text } from "../ui/text";
 import { useWork, wordsFor } from "../ui/work";
 
 /**
- * Where an invitation link leads, from the web page in `server/src/join-page.ts`. This screen holds
- * the code, and stays underneath while someone signs in and says what to call them.
+ * Where an invitation link leads. iOS opens it here by itself, with the code still after the #, or the
+ * web page in `server/src/join-page.ts` does, with `?code=`. This screen holds the code, and stays
+ * underneath while someone signs in and says what to call them.
  */
 export default function JoinScreen() {
-  const { code } = useLocalSearchParams<{ code?: string | string[] }>();
-  const one = typeof code === "string" ? code : "";
+  const { code, "#": afterHash } = useLocalSearchParams<{
+    code?: string | string[];
+    "#"?: string;
+  }>();
+  const one = typeof code === "string" ? code : (afterHash ?? "");
   // Another link starts afresh.
   return <Invitation key={one} code={one} />;
 }

@@ -61,7 +61,8 @@ const found = {
   places: 8,
   photos: [{ personId: "sam", id: "s1", photo: "one.jpg" }],
 };
-const manchester = "/public/lists?latitude=53.481&longitude=-2.237&km=8";
+const manchester = { latitude: 53.481, longitude: -2.237, km: 8 };
+const search = "POST /public/lists/search";
 
 let answers: Record<string, () => Response>;
 let asked: { method: string; path: string; body: unknown }[];
@@ -83,7 +84,7 @@ beforeEach(async () => {
       }),
     "POST /sign-out": done,
     "GET /lists": () => Response.json({ lists, invitations: [] }),
-    [`GET ${manchester}`]: () => Response.json({ lists: [found], more: false }),
+    [search]: () => Response.json({ lists: [found], more: false }),
     "GET /public/lists/flat": () => Response.json(publicOne()),
   };
   jest.spyOn(globalThis, "fetch").mockImplementation(async (address, options) => {
@@ -125,8 +126,10 @@ it("finds towns by name, the biggest first, and tells apart those that share one
 
 describe("browsing", () => {
   it("asks for a town once, then finds lists there by kind of place", async () => {
-    const coffee = `${manchester}&kind=Pub%20or%20bar`;
-    answers[`GET ${coffee}`] = () => Response.json({ lists: [], more: false });
+    answers[search] = () => {
+      const isByKind = JSON.stringify(asked.at(-1)?.body).includes("kind");
+      return Response.json({ lists: isByKind ? [] : [found], more: false });
+    };
     await open("/lists");
     await fireEvent.press(screen.getByRole("tab", { name: "Public lists" }));
     expect(screen).toHavePathname("/public");
@@ -138,6 +141,13 @@ describe("browsing", () => {
     expect(screen.getByText("1 list with places here")).toBeOnTheScreen();
     await press("Pub or bar");
     expect(await screen.findByText(/^No public lists here yet for pubs or bars/)).toBeOnTheScreen();
+    // The town goes in the body, never in the address, which can be recorded.
+    const searches = asked.filter(({ path }) => path.startsWith("/public"));
+    expect(searches.map(({ path }) => path)).toEqual(Array(2).fill("/public/lists/search"));
+    expect(searches.map(({ body }) => body)).toEqual([
+      manchester,
+      { ...manchester, kind: "Pub or bar" },
+    ]);
     await fireEvent.press(screen.getByRole("tab", { name: "Diary" }));
     await fireEvent.press(screen.getByRole("tab", { name: "Public lists" }));
     expect(await button("Manchester, change town")).toBeOnTheScreen();
@@ -145,11 +155,11 @@ describe("browsing", () => {
 
   it("says when there's no signal, and tries again", async () => {
     saveSetting("town", "Manchester, ");
-    const answer = answers[`GET ${manchester}`]!;
-    delete answers[`GET ${manchester}`];
+    const answer = answers[search]!;
+    delete answers[search];
     await open("/public");
     expect(await screen.findByRole("alert")).toHaveTextContent(/no connection/);
-    answers[`GET ${manchester}`] = answer;
+    answers[search] = answer;
     await press("Try again");
     expect(await button(/^Best flat whites/)).toBeOnTheScreen();
   });
@@ -157,7 +167,7 @@ describe("browsing", () => {
   it("opens a list this person is in as one of their own", async () => {
     saveSetting("town", "Manchester, ");
     lists = [listOf("public")];
-    answers[`GET ${manchester}`] = () =>
+    answers[search] = () =>
       Response.json({ lists: [{ ...found, id: "us", name: "Us", ownerId: "alex" }], more: false });
     await act(refreshLists);
     await open("/public");
@@ -441,16 +451,17 @@ describe("joining a list that is already public", () => {
   it("does the same for a link, but not when the list isn't public", async () => {
     for (const audience of ["public", "people"]) {
       const isPublic = audience === "public";
-      answers["GET /invitations/abc"] = () => Response.json({ name: "Us", audience, from: "Sam" });
-      answers["POST /invitations/abc/join"] = () => Response.json({ id: "us" });
+      answers["POST /invitations/look"] = () =>
+        Response.json({ name: "Us", audience, from: "Sam" });
+      answers["POST /invitations/join"] = () => Response.json({ id: "us" });
       const view = await open("/join?code=abc");
       await button("Join the list");
       expect(screen.queryByText(promise) !== null).toBe(isPublic);
       await press("Join the list");
       await waitFor(() =>
         expect(sent("POST").at(-1)).toMatchObject({
-          path: "/invitations/abc/join",
-          body: { shown: isPublic },
+          path: "/invitations/join",
+          body: { code: "abc", shown: isPublic },
         }),
       );
       await view.unmount();
