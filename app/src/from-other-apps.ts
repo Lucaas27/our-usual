@@ -94,7 +94,12 @@ export function useSharedFromOtherApps() {
         isOpening = false;
         router.push({
           pathname: "/want",
-          params: { ...(text && { text }), ...(link && { link }) },
+          // The router decodes these once more than it encodes them, which would change or lose a link
+          // with a space or a percent sign in it.
+          params: {
+            ...(text && { text: encodeURIComponent(text) }),
+            ...(link && { link: encodeURIComponent(link) }),
+          },
         });
       });
     };

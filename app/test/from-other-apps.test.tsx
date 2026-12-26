@@ -136,6 +136,19 @@ it("opens a place to try with what was shared, without signal, and keeps the pag
   expect(openBrowserAsync).toHaveBeenCalledWith(page, expect.anything());
 });
 
+it.each([
+  "https://example.com/a%20b?name=Fish%20%26%20Chips&at=50%25",
+  "https://example.com/a+b?c=%2B#d",
+])("keeps %s exactly as it was", async (link) => {
+  share(text("100% Test %20 + Bakery"), url(link));
+  await open();
+  expect(await search()).toHaveProp("value", "100% Test %20 + Bakery");
+  await press("Add “100% Test %20 + Bakery” by hand");
+  await press("Bakery");
+  await press("Save place");
+  expect(readRecords().wants).toMatchObject([{ link }]);
+});
+
 it("can leave the page out", async () => {
   share(text("Test Bakery"), url(page));
   await open();
