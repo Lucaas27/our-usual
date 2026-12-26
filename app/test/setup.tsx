@@ -172,33 +172,42 @@ jest.mock("expo-file-system", () => {
     Directory,
     Paths: {
       document: new Directory(root, "Documents"),
-      cache: new Directory(root, "Caches"),
+      cache: new Directory(root, "Library", "Caches"),
     },
   };
 });
 
-// Shrinking needs a phone too. The stand-in writes a new file, as the real one does.
+// Shrinking needs a phone too. The stand-in writes a new file, as the real one does. Like the real
+// one, it draws a small photo again only when asked to, and otherwise carries over what is inside.
 jest.mock("expo-image-manipulator", () => {
   const { File, Paths } = jest.requireMock("expo-file-system");
   let made = 0;
   return {
     SaveFormat: { JPEG: "jpeg" },
     ImageManipulator: {
-      manipulate: (uri: string) => ({
-        release: () => undefined,
-        renderAsync: async () => {
-          const text = new File(uri).textSync();
-          if (text === "broken") throw new Error("not a picture");
-          return {
-            release: () => undefined,
-            saveAsync: async () => {
-              const file = new File(Paths.cache, "ImageManipulator", `${++made}.jpg`);
-              file.write(`small ${text}`);
-              return { uri: file.uri };
-            },
-          };
-        },
-      }),
+      manipulate: (uri: string) => {
+        let isDrawn = false;
+        const context = {
+          rotate: () => {
+            isDrawn = true;
+            return context;
+          },
+          release: () => undefined,
+          renderAsync: async () => {
+            const text = new File(uri).textSync();
+            if (text === "broken") throw new Error("not a picture");
+            return {
+              release: () => undefined,
+              saveAsync: async () => {
+                const file = new File(Paths.cache, "ImageManipulator", `${++made}.jpg`);
+                file.write(isDrawn ? `small ${text}` : `small ${text} with its thumbnail`);
+                return { uri: file.uri };
+              },
+            };
+          },
+        };
+        return context;
+      },
     },
   };
 });

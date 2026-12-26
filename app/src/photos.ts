@@ -42,7 +42,10 @@ export async function preparePhoto(original: string, side = longestSide) {
     const context = ImageManipulator.manipulate(original, {
       maxWidth: side,
       maxHeight: side,
-    });
+    })
+      // A turn by nothing, because it always draws the photo again. Without one, a small photo keeps
+      // the thumbnail inside it, which can show what someone had cropped away.
+      .rotate(0);
     const image = await context.renderAsync();
     const { uri } = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.8 });
     context.release();
@@ -81,10 +84,19 @@ export function keepPhotos(uris: string[], save: (names: string[]) => void) {
 
 /**
  * Clears the originals the phone copied for us. When it can't read one of several, it gives us
- * none of their addresses, though the copies are there with their location inside.
+ * none of their addresses, though the copies are there with their location inside. For a photo that
+ * is cropped, iOS also leaves the whole original in its own temporary folder, and never says so.
  */
 export function clearOriginals() {
   clearCache("ImagePicker");
+  try {
+    const temporary = new Directory(Paths.cache, "..", "..", "tmp");
+    if (!temporary.exists) return;
+    // Only those named as iOS names them. Other things of the phone's are there too.
+    for (const item of temporary.list()) if (/^[\dA-F-]{36}\.\w+$/.test(item.name)) item.delete();
+  } catch (error) {
+    console.error(error);
+  }
 }
 
 /** Where "Download my diary" waits while it is being shared. */
@@ -115,7 +127,7 @@ export function clearLeftoverPhotos() {
   } catch (error) {
     console.error(error);
   }
-  clearCache("ImagePicker");
+  clearOriginals();
   clearDownload();
   try {
     const kept = readDraft()?.visit.photos ?? [];

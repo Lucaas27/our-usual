@@ -4,7 +4,7 @@ import * as ImagePicker from "expo-image-picker";
 import { renderRouter } from "expo-router/testing-library";
 import { Alert, Linking } from "react-native";
 import { db } from "../src/db";
-import { clearLeftoverPhotos, photoUri } from "../src/photos";
+import { clearLeftoverPhotos, clearOriginals, photoUri } from "../src/photos";
 import { deleteVisit, reloadPlaces, saveVisit } from "../src/places";
 import { readRecords } from "../src/records";
 
@@ -292,4 +292,19 @@ it("clears files left by a visit that was never saved, and keeps the saved ones"
   clearLeftoverPhotos();
   expect(savedFiles()).toEqual(["saved"]);
   expect(temporaryFiles()).toEqual([]);
+});
+
+it("clears the original that iOS keeps of a photo you crop, and nothing else of its own", () => {
+  const temporary = new Directory(Paths.cache, "..", "..", "tmp");
+  const original = new File(temporary, "7F6A0D11-BC46-441B-A304-72445CDD1301.jpeg");
+  for (const clear of [clearOriginals, clearLeftoverPhotos]) {
+    void original.write("with its location");
+    void new File(temporary, "CFNetworkDownload_a1.tmp").write("a download");
+    void new File(temporary, "TemporaryItems", "one").write("inside");
+    clear();
+    expect((temporary.list() as File[]).map(({ name }) => name).sort()).toEqual([
+      "CFNetworkDownload_a1.tmp",
+      "TemporaryItems",
+    ]);
+  }
 });
