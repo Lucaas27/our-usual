@@ -1,0 +1,118 @@
+// Holding a report: what the law asks us to keep when we tell the National Crime Agency of child
+// sexual abuse, for a year from then. It is regulation 8 of SI 2026/268. `server/src/held.ts` copies the
+// photos, and lets go of all of it afterwards. docs/safety.md says when to use it.
+
+/** From the two weeks before the thing was shared, and no more than that. */
+const inTime = (at: string) => `${at} BETWEEN held.shared_at - 14 * 86400 AND held.shared_at`;
+
+/** Their visits and places to try that others could see, put in a list or changed in that time. */
+const theirEntries = (more = "") => `FROM held_reports AS held
+	JOIN list_entries AS entry ON entry.person_id = held.person_id
+	JOIN lists ON lists.id = entry.list_id AND lists.audience <> 'me'
+	JOIN diary ON diary.person_id = entry.person_id AND diary.id = entry.entry_id
+		AND diary.body IS NOT NULL ${more}
+	WHERE held.id = ?1 AND (${inTime("entry.added_at")} OR ${inTime("diary.changed_at / 1000")})`;
+
+const hold = (what: string, body: string, from: string) =>
+	`INSERT INTO held_things (report_id, what, body) SELECT ?1, '${what}', ${body} ${from}`;
+
+const time = (seconds: string) => `datetime(${seconds}, 'unixepoch')`;
+
+/** The same fields as `forOthers` in `server/src/list-entries.ts`: nothing that only its author sees. */
+const seenByOthers = `'place', json_object('name', diary.body -> '$.place.name',
+		'kind', diary.body -> '$.place.kind', 'overtureId', diary.body -> '$.place.overtureId',
+		'address', diary.body -> '$.place.address', 'position', diary.body -> '$.place.position'),
+	'visitedOn', diary.body -> '$.visitedOn', 'score', diary.body -> '$.score',
+	'wouldGoBack', diary.body -> '$.wouldGoBack', 'dishes', diary.body -> '$.dishes',
+	'photos', diary.body -> '$.photos',
+	'note', iif(json_type(diary.body, '$.noteShared') = 'true', diary.body ->> '$.note', NULL)`;
+
+const visitPhoto = "'people/' || held.person_id || '/visits/' || diary.id || '/' || photo.value";
+const reportPhoto = "'people/' || held.person_id || '/reports/' || held.id || '/' || photo.value";
+
+/** Each takes the report's ID as ?1. They run together, so that a report is held whole or not at all. */
+export const holdSteps = [
+	`INSERT INTO held_reports (id, person_id, shared_at, until)
+	SELECT reports.id, reports.person_id, min(reports.created_at, coalesce(
+			(SELECT created_at FROM list_comments WHERE id = reports.comment_id
+				AND author_id = reports.person_id),
+			(SELECT max(entry.added_at, diary.changed_at / 1000) FROM list_entries AS entry
+				JOIN diary ON diary.person_id = entry.person_id AND diary.id = entry.entry_id
+				WHERE entry.list_id = reports.list_id AND entry.person_id = reports.person_id
+					AND entry.entry_id = reports.entry_id AND reports.comment_id IS NULL),
+			reports.created_at)), unixepoch('now', '+1 year')
+	FROM reports WHERE id = ?1`,
+	hold(
+		"report",
+		`json_object('reported', ${time("reports.created_at")}, 'shared', ${time("held.shared_at")},
+			'reason', reason, 'details', details, 'words', words, 'seen', json(kept),
+			'listId', list_id, 'list', (SELECT name FROM lists WHERE id = list_id),
+			'entryId', entry_id, 'commentId', comment_id)`,
+		"FROM reports JOIN held_reports AS held USING (id) WHERE id = ?1",
+	),
+	hold(
+		"account",
+		`json_object('id', people.id, 'name', people.name, 'made', ${time("people.created_at")},
+			'acceptedTerms', rules_version, 'signIns', (SELECT json_group_array(json_object(
+				'provider', provider, 'code', subject, 'since', ${time("created_at")}))
+				FROM sign_ins WHERE person_id = people.id))`,
+		"FROM held_reports AS held JOIN people ON people.id = held.person_id WHERE held.id = ?1",
+	),
+	hold(
+		"device",
+		`json_object('model', model, 'lastUsed', ${time("last_used_at")})`,
+		`FROM held_reports AS held JOIN sessions ON sessions.person_id = held.person_id
+			WHERE held.id = ?1`,
+	),
+	// Who else is in each, by ID alone: the law asks for connections with other accounts.
+	hold(
+		"list",
+		`json_object('id', lists.id, 'name', lists.name, 'audience', audience,
+			'made', ${time("lists.created_at")}, 'isTheirs', json(iif(owner_id = held.person_id, 'true', 'false')),
+			'joined', ${time("me.joined_at")}, 'people', (SELECT json_group_array(person_id)
+				FROM list_people WHERE list_id = lists.id AND person_id <> held.person_id))`,
+		`FROM held_reports AS held JOIN list_people AS me ON me.person_id = held.person_id
+			JOIN lists ON lists.id = me.list_id
+			WHERE held.id = ?1 AND (audience <> 'me'
+				OR lists.id = (SELECT list_id FROM reports WHERE id = ?1))`,
+	),
+	hold(
+		"shared",
+		`json_object('id', diary.id, 'kind', diary.kind, 'listId', entry.list_id,
+			'added', ${time("entry.added_at")}, ${seenByOthers})`,
+		theirEntries(),
+	),
+	hold(
+		"comment",
+		`json_object('id', talk.id, 'listId', talk.list_id, 'about', talk.person_id || ' ' || talk.entry_id,
+			'said', ${time("talk.created_at")}, 'words', talk.words)`,
+		`FROM held_reports AS held JOIN list_comments AS talk ON talk.author_id = held.person_id
+			WHERE held.id = ?1 AND ${inTime("talk.created_at")}`,
+	),
+	// The copy that was made when it was reported, or else the photo itself.
+	`INSERT INTO held_files (report_id, name, source, other_source)
+	SELECT held.id, 'reported-' || photo.value, ${reportPhoto},
+		iif(reports.entry_id IS NULL, people.photo,
+			'people/' || held.person_id || '/visits/' || reports.entry_id || '/' || photo.value)
+	FROM held_reports AS held JOIN reports ON reports.id = held.id
+		JOIN people ON people.id = held.person_id, json_each(reports.kept, '$.photos') AS photo
+	WHERE held.id = ?1 ON CONFLICT DO NOTHING`,
+	// That copy goes a while after a report is closed, and the visit may still be there.
+	`INSERT INTO held_files (report_id, name, source)
+	SELECT held.id, 'reported-' || photo.value, ${visitPhoto}
+	FROM held_reports AS held JOIN reports ON reports.id = held.id AND reports.kept IS NULL
+			AND reports.comment_id IS NULL
+		JOIN diary ON diary.person_id = held.person_id AND diary.id = reports.entry_id,
+		json_each(diary.body, '$.photos') AS photo
+	WHERE held.id = ?1 ON CONFLICT DO NOTHING`,
+	// Not those of the visit that was reported, so that there is only one copy of them.
+	`INSERT INTO held_files (report_id, name, source)
+	SELECT held.id, 'shared-' || diary.id || '-' || photo.value, ${visitPhoto}
+	${theirEntries("JOIN json_each(diary.body, '$.photos') AS photo")}
+		AND diary.id IS NOT (SELECT entry_id FROM reports WHERE id = ?1)
+	ON CONFLICT DO NOTHING`,
+	`INSERT INTO held_files (report_id, name, source)
+	SELECT held.id, 'profile.jpg', people.photo
+	FROM held_reports AS held JOIN people ON people.id = held.person_id
+	WHERE held.id = ?1 AND people.photo IS NOT NULL`,
+];

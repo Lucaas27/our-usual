@@ -1,11 +1,12 @@
 import { randomUUID } from "expo-crypto";
 import { useState } from "react";
 import { Pressable, StyleSheet, Switch, View } from "react-native";
-import { openPage } from "../link";
+import { openApp, openPage } from "../link";
 import { rulesAddress } from "../rules";
-import { block, type Reason, reasons, report, type Reported } from "../safety";
+import { block, longestDetails, type Reason, reasons, report, type Reported } from "../safety";
 import { useTheme } from "../theme";
 import { Button } from "./button";
+import { Field } from "./field";
 import { Sheet } from "./sheet";
 import { Text } from "./text";
 import { useWork } from "./work";
@@ -30,6 +31,7 @@ export function ReportSheet({
   const { busy, problem, run } = useWork();
   const [reportId] = useState(randomUUID);
   const [reason, setReason] = useState<Reason>();
+  const [details, setDetails] = useState("");
   const [blocksToo, setBlocksToo] = useState(false);
   const [isSent, setIsSent] = useState(false);
 
@@ -41,9 +43,24 @@ export function ReportSheet({
         onClose={finish}
         footer={<Button label="Done" onPress={finish} style={styles.button} />}
       >
-        <Text accessibilityRole="alert" colour={colours.muted} style={{ lineHeight: 24 }}>
-          We’ll look at your report as soon as possible.
+        <Text accessibilityRole="alert" style={styles.words}>
+          We’ll look at it within 3 to 5 business days
+          {reason === "child_in_danger" ? ", and we look at reports like this first" : ""}. We may
+          remove it, and stop the person from sharing. We won’t tell them who reported it.
           {blocksToo ? ` You and ${name} won’t see each other again.` : ""}
+        </Text>
+        <Text weight={600} style={styles.words}>
+          If someone is in danger, call <Call number="999" />.
+        </Text>
+        <Text style={styles.words}>
+          <Text weight={600}>Need to talk?</Text> If you’re under 19, Childline is free on{" "}
+          <Call number="0800 1111" />. For worries about eating, see{" "}
+          <Link
+            text="beateatingdisorders.org.uk"
+            onPress={() => void openPage("https://www.beateatingdisorders.org.uk")}
+          />
+          . If you’re thinking of hurting yourself, call Samaritans on <Call number="116 123" />, at
+          any time.
         </Text>
       </Sheet>
     );
@@ -52,7 +69,7 @@ export function ReportSheet({
   const send = () =>
     run(async () => {
       if (!reason) return;
-      await report(reportId, what, reason);
+      await report(reportId, what, reason, details);
       if (blocksToo) await block(what.personId);
       setIsSent(true);
     });
@@ -93,6 +110,16 @@ export function ReportSheet({
           );
         })}
       </View>
+      <Field
+        label="Something else to tell us?"
+        value={details}
+        onChangeText={setDetails}
+        placeholder="Optional"
+        multiline
+        maxLength={longestDetails}
+        editable={!busy}
+        style={{ minHeight: 96, textAlignVertical: "top" }}
+      />
       <View style={[styles.block, { backgroundColor: colours.card }]}>
         <View style={{ flex: 1, gap: 2 }}>
           <Text weight={500}>Block {name} too</Text>
@@ -111,7 +138,7 @@ export function ReportSheet({
         />
       </View>
       <Text size={15} colour={colours.muted} style={{ lineHeight: 21 }}>
-        We look at every report as soon as possible. {name} isn’t told who sent it.
+        We look at every report within 3 to 5 business days. {name} isn’t told who sent it.
       </Text>
       <Pressable
         accessibilityRole="link"
@@ -131,8 +158,34 @@ export function ReportSheet({
   );
 }
 
+/** Words inside a text that do something. */
+function Link({ text, label, onPress }: { text: string; label?: string; onPress: () => void }) {
+  const { colours } = useTheme();
+  return (
+    <Text
+      accessibilityRole="link"
+      accessibilityLabel={label}
+      weight={600}
+      colour={colours.accent}
+      onPress={onPress}
+    >
+      {text}
+    </Text>
+  );
+}
+
+const Call = ({ number }: { number: string }) => (
+  <Link
+    // Never split over two lines.
+    text={number.replaceAll(" ", "\u00A0")}
+    label={`Call ${number}`}
+    onPress={() => void openApp(`tel:${number.replaceAll(" ", "")}`, "The phone")}
+  />
+);
+
 const styles = StyleSheet.create({
   button: { borderRadius: 18 },
+  words: { lineHeight: 24 },
   reason: { minHeight: 50, flexDirection: "row", alignItems: "center", gap: 14 },
   circle: { width: 24, height: 24, borderRadius: 12 },
   rules: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },

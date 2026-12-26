@@ -3,6 +3,7 @@ import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { disconnectApple } from "./apple.ts";
 import { isBanned, keepOut } from "./banned.ts";
+import { deleteAll, saveHeld } from "./held.ts";
 import { newSignInCode, readToken } from "./identity.ts";
 import type { Identity, Provider } from "./identity.ts";
 import { hashOf, newKey } from "./keys.ts";
@@ -147,7 +148,7 @@ accounts.post("/me/refuse-rules", signedIn, smallBody, async (c) => {
 		);
 	}
 	// They may have added a photo of themselves.
-	await deleteFiles(c.env.PHOTOS, personId).catch((error: unknown) => console.error(error));
+	await deleteFiles(c.env, personId).catch((error: unknown) => console.error(error));
 	return c.body(null, 204);
 });
 
@@ -179,7 +180,7 @@ accounts.post("/me/delete", signedIn, smallBody, async (c) => {
 		);
 	}
 	// The files go first: once the person is gone, nobody could ask again after a problem.
-	await deleteFiles(c.env.PHOTOS, personId);
+	await deleteFiles(c.env, personId);
 	await c.env.DB.batch([
 		...(await keepOut(c.env, personId)),
 		// So that each phone still signed in hears why it no longer is. For a day less than it could have
@@ -192,7 +193,7 @@ accounts.post("/me/delete", signedIn, smallBody, async (c) => {
 		c.env.DB.prepare("DELETE FROM people WHERE id = ?").bind(personId),
 	]);
 	// Another phone may have sent a photo in between.
-	await deleteFiles(c.env.PHOTOS, personId).catch((error: unknown) => console.error(error));
+	await deleteFiles(c.env, personId).catch((error: unknown) => console.error(error));
 	return c.body(null, 204);
 });
 
@@ -200,14 +201,10 @@ accounts.post("/me/delete", signedIn, smallBody, async (c) => {
 export const forgetDeleted = (db: D1Database) =>
 	db.prepare("DELETE FROM deleted_sessions WHERE expires_at <= unixepoch()");
 
-async function deleteFiles(bucket: R2Bucket, personId: string) {
-	for (;;) {
-		const { objects } = await bucket.list({ prefix: `people/${personId}/` });
-		if (objects.length === 0) {
-			return;
-		}
-		await bucket.delete(objects.map(({ key }) => key));
-	}
+/** What the law asks us to hold is copied first. If that fails, nothing is deleted. */
+async function deleteFiles(env: Cloudflare.Env, personId: string) {
+	await saveHeld(env, personId);
+	await deleteAll(env.PHOTOS, `people/${personId}/`);
 }
 
 /** Adds the other way to sign in. It never moves one away from another account. */
@@ -279,6 +276,7 @@ accounts.delete("/me/photo", signedIn, async (c) => {
 });
 
 async function changePhoto(c: Context<SignedIn>, personId: string, name: string | null) {
+	await saveHeld(c.env, personId);
 	// In one step, so that of two photos at the same moment each sees the one before it. Otherwise one
 	// file would stay with nothing naming it.
 	const [before, changed] = await c.env.DB.batch<{ photo: string | null }>([
