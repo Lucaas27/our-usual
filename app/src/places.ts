@@ -306,7 +306,8 @@ export function dishesAt(place: Place) {
 export const photosOf = (place: Place) =>
   [...place.visits].sort((a, b) => b.score - a.score).flatMap(({ photos }) => photos);
 
-function plainName(name: string) {
+/** What decides whether two names are the same. */
+export function plainName(name: string) {
   return name.trim().toLocaleLowerCase("en-GB");
 }
 

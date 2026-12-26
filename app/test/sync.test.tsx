@@ -30,6 +30,8 @@ class Server {
   meanwhilePhoto: (() => void) | undefined;
   /** Runs once, just before the next answer. */
   meanwhile: (() => void | Promise<void>) | undefined;
+  /** How many changes it gives at once. */
+  page = 2;
   private seq = 0;
 
   answer = async (address: unknown, options: RequestInit = {}): Promise<Response> => {
@@ -94,7 +96,7 @@ class Server {
         .filter(([key, { seq }]) => key.startsWith(`${person}/`) && seq > since)
         .map(([, row]) => row)
         .sort((a, b) => a.seq - b.seq);
-      const page = all.slice(0, 2);
+      const page = all.slice(0, this.page);
       return Response.json({
         changes: page.map(({ id, kind, changedAt, body: kept }) => ({
           id,
@@ -103,7 +105,7 @@ class Server {
           body: kept,
         })),
         next: page.at(-1)?.seq ?? since,
-        more: all.length > 2,
+        more: all.length > this.page,
       });
     }
     const [, , , visit, , photo] = path.split("/");
@@ -174,6 +176,7 @@ function newPhone(person?: string) {
         return account.signIn("apple");
       },
       apple,
+      File,
       take: (text: string) => {
         const file = new File(Paths.cache, `${text}.jpg`);
         void file.write(new TextEncoder().encode(text));
@@ -246,6 +249,127 @@ it("brings everything back on a new phone, photos included", async () => {
   expect(photos.map((name) => fresh.see(name, fresh.photoUri(name)))).toEqual(["one", "two"]);
   expect(fresh.readStatus().photosToFetch.size).toBe(0);
   expect(fresh.isAllSaved()).toBe(true);
+});
+
+it("looks through every place once for each page, not for each visit", async () => {
+  const old = newPhone("sam");
+  for (let count = 0; count < 12; count += 1) {
+    old.saveVisit({ place: { ...pub, name: `Test Pub ${count}` }, score: 6 });
+  }
+  await old.sync();
+  server.page = 6;
+  const fresh = newPhone("sam");
+  const read = jest.spyOn(fresh.db, "getAllSync");
+  const write = jest.spyOn(fresh.db, "runSync");
+  await fresh.sync();
+  expect(diary(fresh)).toHaveLength(12);
+  const times = (calls: unknown[][], sql: RegExp) =>
+    calls.filter(([text]) => sql.test(text as string)).length;
+  expect(times(read.mock.calls, /^SELECT id, name, overture_id FROM places$/)).toBe(2);
+  expect(times(read.mock.calls, /FROM wants JOIN places ON places.id = wants.place_id$/)).toBe(0);
+  expect(times(write.mock.calls, /^DELETE FROM places WHERE id NOT IN/)).toBe(2);
+});
+
+it("looks for no photo that a new phone can't have yet", async () => {
+  const old = newPhone("sam");
+  const photos = Array.from({ length: 6 }, (_, index) => old.take(`${index}`));
+  old.saveVisit({ place: cafe, score: 5, photos });
+  await old.sync();
+  const fresh = newPhone("sam");
+  server.photos.clear();
+  // What a file and a folder have in common.
+  const look = jest.spyOn(Object.getPrototypeOf(fresh.File.prototype), "exists", "get");
+  await fresh.sync();
+  expect(fresh.readStatus().photosToFetch.size).toBe(6);
+  // Whether there is a folder of photos at all.
+  expect(look).toHaveBeenCalledTimes(1);
+  look.mockRestore();
+});
+
+it("reads the whole list of photos no more often when there are more of them", async () => {
+  const old = newPhone("sam");
+  const lists = async (phone: Phone) => {
+    const read = jest.spyOn(phone.db, "getAllSync");
+    await phone.sync();
+    const whole = read.mock.calls.filter(([sql]) =>
+      /FROM photo_jobs JOIN photos.*ORDER BY/s.test(sql),
+    );
+    read.mockRestore();
+    return whole.length;
+  };
+  const log = (count: number) => {
+    const photos = Array.from({ length: count }, (_, index) => old.take(`${count}-${index}`));
+    old.saveVisit({ place: cafe, score: 5, photos });
+  };
+  await old.sync();
+  log(1);
+  const toSendOne = await lists(old);
+  const one = newPhone("sam");
+  const toFetchOne = await lists(one);
+  log(6);
+  expect(await lists(old)).toBe(toSendOne);
+  expect(await lists(one)).toBe(toFetchOne);
+  expect(one.readStatus()).toMatchObject({ photosToFetch: new Set(), photosToSend: 0 });
+});
+
+it("doesn't read the diary when there is nothing to send", async () => {
+  const phone = newPhone("sam");
+  phone.saveVisit({ place: cafe, score: 5 });
+  await phone.sync();
+  const read = jest.spyOn(phone.db, "getAllSync");
+  await phone.sync();
+  expect(read.mock.calls.filter(([sql]) => sql.startsWith("SELECT * FROM visits"))).toEqual([]);
+  read.mockRestore();
+});
+
+it("counts the photos that still have to go as each one goes, whatever else happens", async () => {
+  const phone = newPhone("sam");
+  phone.saveVisit({ place: pub, score: 4, photos: [phone.take("gone"), phone.take("too")] });
+  phone.saveVisit({ place: cafe, score: 5, photos: [phone.take("one"), phone.take("two")] });
+  const seen: number[] = [];
+  server.meanwhilePhoto = () => {
+    // The first one's visit goes while it is on its way, and takes the one that waits with it.
+    const old = visits(phone).find(({ score }) => score === 4);
+    if (old) phone.deleteVisit(old.id);
+    seen.push(phone.readStatus().photosToSend);
+  };
+  await phone.sync();
+  // One on its way counts until it has arrived.
+  expect(seen).toEqual([2, 2, 1]);
+  expect(phone.readStatus().photosToSend).toBe(0);
+});
+
+it("finds a place again after its last visit went, or after a visit it couldn't take", async () => {
+  const old = newPhone("sam");
+  old.saveVisit({ place: pub, score: 5 });
+  await old.sync();
+  const other = newPhone("sam");
+  await other.sync();
+  // One page then says that its only visit is gone, and brings others.
+  old.deleteVisit(visits(old)[0]!.id);
+  old.saveVisit({ place: { ...pub, kind: "Bakery", address: "2 Example St" }, score: 6 });
+  await old.sync();
+  const last = [...server.rows.values()].at(-1)!;
+  const add = (id: string, seq: number, name: string, photos: string[]) => {
+    const place = { ...last.body.place, id: name, name };
+    server.rows.set(`sam/${id}`, { ...last, id, seq, body: { ...last.body, place, photos } });
+  };
+  add("first", 100, "Bar", ["one.jpg"]);
+  // The database refuses a photo that another visit has, once this visit's place is already added.
+  add("second", 101, "Deli", ["one.jpg"]);
+  add("third", 102, "Deli", []);
+  server.page = 10;
+  jest.spyOn(console, "error").mockImplementation(() => undefined);
+  await other.sync();
+  expect(other.readRecords().places.map(({ name, address }) => [name, address])).toEqual([
+    [pub.name, "2 Example St"],
+    ["Bar", "2 Example St"],
+    ["Deli", "2 Example St"],
+  ]);
+  expect(diary(other).map(({ place }) => place)).toEqual(
+    expect.arrayContaining([pub.name, "Bar", "Deli"]),
+  );
+  expect(other.readStatus().unread.visits).toBe(1);
 });
 
 it("keeps logging without signal, and sends it when there is some", async () => {

@@ -165,6 +165,14 @@ jest.mock("expo-file-system", () => {
     list() {
       return fs.readdirSync(this.path).map((name: string) => new File(this.path, name));
     }
+    listAsRecords() {
+      return fs
+        .readdirSync(this.path, { withFileTypes: true })
+        .map((item: { name: string; isDirectory: () => boolean }) => ({
+          isDirectory: item.isDirectory(),
+          uri: `file://${this.path}/${encodeURIComponent(item.name)}${item.isDirectory() ? "/" : ""}`,
+        }));
+    }
   }
   return {
     File,

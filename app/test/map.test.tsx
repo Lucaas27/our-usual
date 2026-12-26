@@ -73,6 +73,38 @@ it("shows the place whose pin you tap, and opens its page", async () => {
   expect(await screen.findByText("On your want to try list")).toBeOnTheScreen();
 });
 
+it("draws the best places in view as pins, and all the others as dots you can tap", async () => {
+  for (let number = 0; number < 80; number++) {
+    // Those in the west are the best.
+    const longitude = number < 70 ? -2.24 : -1;
+    saveVisit({ place: place(`Cafe ${number}`, longitude), score: number < 70 ? 9 : 6 });
+  }
+  const dots = () =>
+    screen
+      .getByTestId("source-dots")
+      .props.data.features.map((one: GeoJSON.Feature) => one.properties?.name);
+  await openMap();
+  expect(screen.getAllByTestId("pin")).toHaveLength(60);
+  expect(dots()).toHaveLength(20);
+  expect(screen.queryByRole("button", { name: "Cafe 75, 6 out of 10" })).toBeNull();
+
+  const id = screen
+    .getByTestId("source-dots")
+    .props.data.features.find((one: GeoJSON.Feature) => one.properties?.name === "Cafe 75")
+    .properties.id;
+  await fireEvent(screen.getByTestId("source-dots"), "press", {
+    nativeEvent: { features: [{ properties: { id } }] },
+  });
+  expect(pin("Cafe 75, 6 out of 10")).toBeSelected();
+  expect(screen.getByText("Coffee, Cafe 75 St")).toBeOnTheScreen();
+  expect(dots()).toHaveLength(19);
+
+  // Closer up, everything in view is a pin again.
+  await showArea(-1.1, 53.4, -0.9, 53.5);
+  expect(screen.getAllByTestId("pin")).toHaveLength(10);
+  expect(dots()).toHaveLength(70);
+});
+
 it("opens the chosen place in Google Maps, or in Apple Maps without it", async () => {
   saveVisit({ place: place("Good"), score: 9 });
   const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue();

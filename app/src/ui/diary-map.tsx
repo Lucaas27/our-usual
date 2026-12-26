@@ -85,6 +85,7 @@ export function DiaryMap() {
         picture={
           <PlacesMap
             places={pinned}
+            inView={inView}
             others={others}
             chosen={chosen}
             onChoose={(place) => {

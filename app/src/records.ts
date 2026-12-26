@@ -1,6 +1,6 @@
 import { db, fromLists, mostLists, toLists } from "./db";
 import { maxPhotos } from "./photos";
-import { type Kind, kinds, samePlace } from "./places";
+import { type Kind, kinds, plainName } from "./places";
 import { isWebLink } from "./web-link";
 
 // How places and visits are written outside this phone's database, in accounts. Those live for years, so never change what these fields mean. Only add to them.
@@ -179,19 +179,29 @@ export function readRecords() {
 
 /**
  * Finds places on this phone that match saved ones. The same place may have another ID here, if it
- * was typed in again.
+ * was typed in again. It reads every place once, so get another after any of them has gone.
  */
 export function placeFinder() {
-  const known = db
-    .getAllSync<{ id: string; name: string; overture_id: string | null }>(
-      "SELECT id, name, overture_id FROM places",
-    )
-    .map(({ id, name, overture_id }) => ({ id, name, overtureId: overture_id ?? undefined }));
-  const find = (place: SavedPlace) =>
-    (
-      known.find((other) => other.id === place.id) ??
-      known.find((other) => samePlace({ ...other, kind: place.kind }, place))
-    )?.id;
+  // Matched as `samePlace` does, without going through thousands of places for each visit.
+  const ids = new Set<string>();
+  const byOvertureId = new Map<string, string>();
+  const byName = new Map<string, string>();
+  const know = (id: string, name: string, overtureId?: string | null) => {
+    ids.add(id);
+    const [known, key] = overtureId ? [byOvertureId, overtureId] : [byName, plainName(name)];
+    if (!known.has(key)) known.set(key, id);
+  };
+  for (const { id, name, overture_id } of db.getAllSync<{
+    id: string;
+    name: string;
+    overture_id: string | null;
+  }>("SELECT id, name, overture_id FROM places")) {
+    know(id, name, overture_id);
+  }
+  const find = ({ id, name, overtureId }: SavedPlace) => {
+    if (ids.has(id)) return id;
+    return overtureId ? byOvertureId.get(overtureId) : byName.get(plainName(name));
+  };
   /** `changedAt` is when whatever names this place was last changed. */
   const findOrAdd = (place: SavedPlace, changedAt: number) => {
     const { longitude = null, latitude = null } = place.position ?? {};
@@ -225,7 +235,7 @@ export function placeFinder() {
         place.createdAt,
       ],
     );
-    known.push({ id: place.id, name: place.name, overtureId: place.overtureId });
+    know(place.id, place.name, place.overtureId);
     return place.id;
   };
   return { find, findOrAdd };

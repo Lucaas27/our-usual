@@ -85,9 +85,16 @@ const pointsAt = <T,>(places: T[], of: (place: T, order: number) => PointOf) => 
 });
 type PointOf = { position: Position; [name: string]: unknown };
 
+/**
+ * How many places get a pin of their own, which a screen reader can read. Each is a view that moves
+ * with the map, and a thousand of them stop the whole screen for seconds.
+ */
+const mostPins = 60;
+
 /** Scores for places you've been, a bookmark for those you want to try, and everywhere else. */
 export function PlacesMap({
   places,
+  inView,
   others,
   chosen,
   onChoose,
@@ -99,6 +106,8 @@ export function PlacesMap({
   camera,
 }: {
   places: Pinned[];
+  /** Those of them that the map shows now, the best first. */
+  inView: Pinned[];
   /** Places that aren't on your lists. */
   others: UkPlace[];
   /** The place under the map. Its pin is bigger, in colour, and on top. */
@@ -119,6 +128,9 @@ export function PlacesMap({
   );
   const isChosen = (place: Pinned | UkPlace) => place === chosen;
   const named = chosen && !("id" in chosen) ? [...places, chosen] : places;
+  const best = new Set<unknown>([...inView.slice(0, mostPins), chosen]);
+  const pins = places.length > mostPins ? places.filter((place) => best.has(place)) : places;
+  const dots = places.length > mostPins ? places.filter((place) => !best.has(place)) : [];
   const words = { "text-color": colours.ink, "text-halo-color": colours.background };
   return (
     <BaseMap
@@ -169,6 +181,31 @@ export function PlacesMap({
         />
       </GeoJSONSource>
       <GeoJSONSource
+        id="dots"
+        data={pointsAt(dots, (place) => ({
+          position: place.position,
+          id: place.id,
+          name: place.name,
+          isBeen: "score" in place,
+        }))}
+        onPress={({ nativeEvent }) => {
+          const id: unknown = nativeEvent.features[0]?.properties?.id;
+          const place = dots.find((dot) => dot.id === id);
+          if (place) onChoose(place);
+        }}
+      >
+        <Layer
+          id="dots"
+          type="circle"
+          paint={{
+            "circle-radius": 6,
+            "circle-color": ["case", ["get", "isBeen"], colours.accent, colours.highlight],
+            "circle-stroke-width": 2,
+            "circle-stroke-color": colours.background,
+          }}
+        />
+      </GeoJSONSource>
+      <GeoJSONSource
         id="names"
         data={pointsAt([...(found ? [found] : []), ...named], (place) => ({
           position: place.position,
@@ -200,7 +237,7 @@ export function PlacesMap({
           paint={{ ...words, "text-halo-width": 1.8 }}
         />
       </GeoJSONSource>
-      {places.map((place) => {
+      {pins.map((place) => {
         const been = "score" in place;
         return (
           <Marker

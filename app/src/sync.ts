@@ -28,6 +28,7 @@ import {
   accountHere,
   fetchPhotos,
   finishJob,
+  jobOf,
   type Kind,
   noteChange,
   photoJobs,
@@ -40,7 +41,7 @@ import {
   wantKey,
   whenChanged,
 } from "./outbox";
-import { clearLeftoverPhotos, deletePhoto, photoUri, writePhoto } from "./photos";
+import { clearLeftoverPhotos, deletePhoto, photoFinder, photoUri, writePhoto } from "./photos";
 import { reloadPlaces } from "./places";
 import {
   insertRecord,
@@ -303,6 +304,9 @@ async function failed(): Promise<never> {
 }
 
 function readUnsent(): Change[] {
+  const waiting = readWaiting();
+  // Most times there is nothing, and reading a long diary takes a while.
+  if (waiting.length === 0) return [];
   const { places, visits, wants } = readRecords();
   const place = new Map(places.map((one) => [one.id, one]));
   const unknown = new Map(
@@ -320,7 +324,7 @@ function readUnsent(): Change[] {
     const body = { ...want, place: place.get(placeId)! };
     bodies.set(wantKey(body.place), withUnknown(body, unknown.get(placeId)!));
   }
-  return readWaiting().map(({ id, kind, changed_at }) => ({
+  return waiting.map(({ id, kind, changed_at }) => ({
     id,
     kind,
     changedAt: changed_at,
@@ -337,8 +341,12 @@ async function fetchChanges(check: () => void) {
     const page = (await response.json()) as { changes: Change[]; next: number; more: boolean };
     check();
     const gone: string[] = [];
+    places = undefined;
+    // No photo comes or goes while a page is taken in.
+    hasPhoto = photoFinder();
     db.withTransactionSync(() => {
       for (const change of page.changes) gone.push(...take(change, seen));
+      if (page.changes.length > 0) removeUnusedPlaces();
       setAccountHere({ personId, seen: page.next });
     });
     // Only once nothing on this phone uses them.
@@ -356,6 +364,16 @@ async function fetchChanges(check: () => void) {
 }
 
 /**
+ * One look at the places here serves a whole page of changes, or a long diary would be read again
+ * for each visit in it. Undefined once a place has gone, so that the next change looks again.
+ */
+let places: ReturnType<typeof placeFinder> | undefined;
+const knownPlaces = () => (places ??= placeFinder());
+
+/** Whether this phone has a photo. Made again for each page. */
+let hasPhoto: ReturnType<typeof photoFinder>;
+
+/**
  * Makes one change from the account here too, or leaves everything as it was and remembers to ask
  * for it again. One that this phone can't take mustn't hold up the rest. Gives the names of photos
  * that are no longer used.
@@ -368,6 +386,8 @@ function take(change: Change, since: number): string[] {
   } catch (error) {
     console.error(error);
     db.execSync("ROLLBACK TO one_change");
+    // It may know a place that is no longer here.
+    places = undefined;
   }
   db.execSync("RELEASE one_change");
   if (gone) forgetUnread(change.id);
@@ -401,17 +421,18 @@ function applyVisit({ id, changedAt, body }: Change): string[] | undefined {
   const before = db
     .getAllSync<{ file: string }>("SELECT file FROM photos WHERE visit_id = ?", [id])
     .map(({ file }) => file);
+  const [old] = db.getAllSync<{ place_id: string }>("SELECT place_id FROM visits WHERE id = ?", [
+    id,
+  ]);
   db.runSync("DELETE FROM visits WHERE id = ?", [id]);
   if (visit) {
-    const placeId = placeFinder().findOrAdd(visit.place, changedAt);
+    const placeId = knownPlaces().findOrAdd(visit.place, changedAt);
     // The same as logging a visit: somewhere you've been is no longer somewhere to try.
     takeOffWants(placeId);
     insertRecord(visit, placeId, changedAt, unknownIn("visit", body as VisitBody));
-    fetchPhotos(
-      visit.photos.filter((name) => !before.includes(name) && !new File(photoUri(name)).exists),
-    );
+    fetchPhotos(visit.photos.filter((name) => !before.includes(name) && !hasPhoto(name)));
   }
-  removeUnusedPlaces();
+  if (old) removeIfUnused(old.place_id);
   return before.filter((name) => !visit?.photos.includes(name));
 }
 
@@ -421,7 +442,7 @@ function applyWant({ id, changedAt, body }: Change): string[] | undefined {
   const old = readWantRows().find(({ key }) => key === id);
   if (old) db.runSync("DELETE FROM wants WHERE place_id = ?", [old.place_id]);
   if (want) {
-    const known = placeFinder().find(want.place);
+    const known = knownPlaces().find(want.place);
     const twin = readWantRows().find(({ place_id }) => place_id === known);
     const isVisited =
       known !== undefined &&
@@ -435,13 +456,13 @@ function applyWant({ id, changedAt, body }: Change): string[] | undefined {
       if (twin) {
         takeOffWants(twin.place_id);
         // So that the place is added again with the spelling that the key was made from.
-        removeUnusedPlaces();
+        removeIfUnused(twin.place_id);
       }
       db.runSync(
         `INSERT INTO wants (place_id, note, link, lists, created_at, changed_at, unknown)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [
-          placeFinder().findOrAdd(want.place, changedAt),
+          knownPlaces().findOrAdd(want.place, changedAt),
           want.note ?? null,
           want.link ?? null,
           fromLists(want.lists),
@@ -452,10 +473,20 @@ function applyWant({ id, changedAt, body }: Change): string[] | undefined {
       );
     }
   }
-  removeUnusedPlaces();
+  if (old) removeIfUnused(old.place_id);
   return [];
 }
 
+function removeIfUnused(placeId: string) {
+  const { changes } = db.runSync(
+    `DELETE FROM places WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM visits WHERE place_id = ?1)
+       AND NOT EXISTS (SELECT 1 FROM wants WHERE place_id = ?1)`,
+    [placeId],
+  );
+  if (changes > 0) places = undefined;
+}
+
+/** Any that nothing uses, whatever left them. It looks at every place, so once for each page. */
 const removeUnusedPlaces = () =>
   db.runSync(
     "DELETE FROM places WHERE id NOT IN (SELECT place_id FROM visits UNION SELECT place_id FROM wants)",
@@ -515,7 +546,6 @@ async function sendPhotoFiles(check: () => void) {
       if (!response.ok) await failed();
     }
     finishJob(photo.file);
-    refreshStatus();
   }
 }
 
@@ -524,7 +554,6 @@ async function fetchPhotoFiles(check: () => void) {
     // The phone that took it hasn't sent it yet. It is asked for again another time.
     if (await fetchPhoto(photo, check)) finishJob(photo.file);
     else noteNotThere(photo.file);
-    refreshStatus();
   }
 }
 
@@ -537,7 +566,7 @@ async function fetchPhoto(photo: { file: string; visit_id: string }, check: () =
   const bytes = new Uint8Array(await response.arrayBuffer());
   check();
   // It may have been deleted here while it was on its way.
-  if (photoJobs().some(({ file }) => file === photo.file)) await writePhoto(photo.file, bytes);
+  if (jobOf(photo.file)) await writePhoto(photo.file, bytes);
   return true;
 }
 

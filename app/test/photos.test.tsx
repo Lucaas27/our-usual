@@ -282,6 +282,17 @@ it("pictures a place with the first photo from its highest-scored visit that has
   expect(pictures.map(({ props }) => props.source)).toEqual([best, best]);
 });
 
+it("doesn't open each saved photo to see that it is still needed", () => {
+  const photos = Array.from({ length: 5 }, (_, index) => picked(`${index}`).assets[0]!.uri);
+  saveVisit({ place: { name: "Test Café", kind: "Coffee" }, score: 6, photos });
+  // What a file and a folder have in common. On a phone, each look at it leaves the app's own code.
+  const nameOf = jest.spyOn(Object.getPrototypeOf(File.prototype), "name", "get");
+  clearLeftoverPhotos();
+  expect(nameOf).not.toHaveBeenCalled();
+  nameOf.mockRestore();
+  expect(savedFiles()).toHaveLength(5);
+});
+
 it("clears files left by a visit that was never saved, and keeps the saved ones", () => {
   saveVisit({
     place: { name: "Test Café", kind: "Coffee" },
@@ -289,6 +300,7 @@ it("clears files left by a visit that was never saved, and keeps the saved ones"
     photos: [picked("saved").assets[0]!.uri],
   });
   void new File(Paths.document, "photos", "orphan.jpg").write("orphan");
+  void new File(Paths.document, "photos", "folder", "inside.jpg").write("orphan");
   clearLeftoverPhotos();
   expect(savedFiles()).toEqual(["saved"]);
   expect(temporaryFiles()).toEqual([]);
