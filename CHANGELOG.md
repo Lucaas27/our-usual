@@ -1,5 +1,19 @@
 # What's new in TasteDiary
 
+## 1.27.0 (2026-12-26)
+
+### New
+
+- Hide likely racy photos and explain checks
+- Say when a photo can’t be shared, and let people ask us to look again
+- Hold reports for the law and add reports for child danger, list names and places to try
+- Read how to report, block and stop sharing in Help and safety
+- People outside a public list see the month of a visit
+
+### Fixed
+
+- Let the calendars change month, also by swiping
+
 ## 1.26.2 (2026-12-26)
 
 ### Fixed

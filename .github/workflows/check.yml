@@ -151,8 +151,15 @@ jobs:
       # Two merges close together can get here in the wrong order. The older one must not go last.
       - name: See if this is still the newest
         id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" ]; then
+          newest="$(git ls-remote origin refs/heads/main | cut -f1)"
+          # A release adds its notes to main and deploys nothing, so it doesn't count as newer.
+          newer="$(gh api "repos/$GH_REPO/compare/$GITHUB_SHA...$newest" \
+            --jq '.status + " " + ([.files[].filename] | join(" "))')"
+          if [ "$newest" = "$GITHUB_SHA" ] || [ "$newer" = "ahead CHANGELOG.md" ]; then
             echo "yes=true" >> "$GITHUB_OUTPUT"
           else
             echo "::notice::main has something newer, which deploys itself. This one is skipped."

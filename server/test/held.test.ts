@@ -13,7 +13,9 @@ beforeEach(async () => {
 	vi.restoreAllMocks();
 	mail.mockReset().mockResolvedValue({ messageId: "m" });
 	await env.DB.batch(
-		["reports", "held_reports"].map((table) => env.DB.prepare(`DELETE FROM ${table}`)),
+		["reports", "held_reports", "photo_checking"].map((table) =>
+			env.DB.prepare(`DELETE FROM ${table}`),
+		),
 	);
 });
 
@@ -514,4 +516,138 @@ it("still lets go of what is over when something else can't be copied", async ()
 	vi.restoreAllMocks();
 	expect(await under(`held/${over.id}/`)).toEqual([]);
 	expect(await count("held_reports")).toBe(1);
+});
+
+/** Sam's reported visit has more photos, and others see none of those. */
+async function withHidden(states = ["flagged", "waiting", "failed"]) {
+	const { alex, sam, us } = await reported();
+	const names = ["bad", ...states];
+	await env.DB.prepare(
+		"UPDATE diary SET body = json_set(body, '$.photos', json(?)) WHERE person_id = ? AND id = 'bad'",
+	)
+		.bind(JSON.stringify(names.map((name) => `${name}.jpg`)), sam.id)
+		.run();
+	await env.DB.batch([
+		env.DB.prepare("INSERT INTO photo_checking (only) VALUES (1) ON CONFLICT DO NOTHING"),
+		env.DB.prepare("DELETE FROM photo_checks WHERE person_id = ?").bind(sam.id),
+		...names.map((name) =>
+			env.DB.prepare(
+				`INSERT INTO photo_checks (person_id, visit_id, photo, state, said)
+				VALUES (?, 'bad', ?, ?, 'adult LIKELY')`,
+			).bind(sam.id, `${name}.jpg`, name === "bad" ? "clear" : name.replace(/\d+/, "")),
+		),
+		env.DB.prepare(
+			"INSERT INTO photo_checks (person_id, visit_id, photo, state, said) VALUES (?, '', ?, 'flagged', 'racy')",
+		).bind(sam.id, `people/${sam.id}/face.jpg`),
+	]);
+	for (const name of names) {
+		await env.PHOTOS.put(`people/${sam.id}/visits/bad/${name}.jpg`, `photo ${name}`);
+	}
+	const send = async (reason: string, about: object = { listId: us, entryId: "bad" }) => {
+		const id = crypto.randomUUID();
+		// Another person each time, because the same one can't report the same thing twice.
+		const kim = await person("Kim");
+		expect(await kim.status("PUT", `/reports/${id}`, { personId: sam.id, reason, ...about })).toBe(
+			204,
+		);
+		return id;
+	};
+	return { alex, sam, us, send };
+}
+const allOfIt = [
+	"profile.jpg",
+	"reported-bad.jpg",
+	"reported-failed.jpg",
+	"reported-flagged.jpg",
+	"reported-waiting.jpg",
+];
+
+it("holds the photos of a reported visit that a check hid, by itself and by hand", async () => {
+	const { sam, send } = await withHidden();
+	const [urgentOne, other] = [await send("child_in_danger"), await send("other")];
+	expect(await under(`held/${urgentOne}/`)).toEqual(allOfIt);
+	expect(await textOf(`held/${urgentOne}/reported-flagged.jpg`)).toBe("photo flagged");
+	await type(`live hold ${other}`);
+	await check();
+	expect(await under(`held/${other}/`)).toEqual([...allOfIt, "shared-before-before.jpg"]);
+
+	const [report, account] = await held(urgentOne);
+	expect(report?.body).toMatchObject({
+		seen: { photos: ["bad.jpg"] },
+		hiddenPhotos: 3,
+		checks: { "flagged.jpg": "flagged, adult LIKELY", "waiting.jpg": "waiting, adult LIKELY" },
+	});
+	expect(account?.body).toMatchObject({ photoCheck: "flagged, racy" });
+	expect(await under(`people/${sam.id}/reports/${urgentOne}/`)).toEqual(["bad.jpg"]);
+
+	const { text } = await type("live reports");
+	expect(text).toContain("Photos: 1, kept with the report");
+	expect(text.match(/Hidden: 3 more photos of it, which others didn’t see/g)).toHaveLength(3);
+	expect(text).not.toMatch(/flagged\.jpg|waiting\.jpg|failed\.jpg/);
+	expect(await sam.status("POST", "/me/delete", {})).toBe(204);
+	expect(await under(`held/${urgentOne}/`)).toEqual(allOfIt);
+});
+
+it("holds someone's own photo that a check hid", async () => {
+	const { send } = await withHidden();
+	const id = await send("child_in_danger", {});
+	expect(await under(`held/${id}/`)).toEqual(["profile.jpg"]);
+	expect((await held(id))[0]?.body).toMatchObject({ hiddenPhotos: 1 });
+	expect((await type("live reports")).text).toContain("Hidden: 1 more photo of it");
+});
+
+it("holds hidden photos within the same limit, and leaves a visit that is private again", async () => {
+	const { us, send } = await withHidden(
+		Array.from({ length: 25 }, (_, index) => `waiting${index}`),
+	);
+	const id = await send("child_in_danger");
+	const ofIt = `held_files WHERE report_id = '${id}' AND name LIKE 'reported-%'`;
+	expect(await count(ofIt)).toBe(20);
+	expect(await textOf(`held/${id}/reported-bad.jpg`)).toBe("photo bad");
+	await type(`live hold ${id}`);
+	expect(await count(ofIt)).toBe(26);
+
+	await env.DB.prepare("DELETE FROM list_entries WHERE list_id = ? AND entry_id = 'bad'")
+		.bind(us)
+		.run();
+	const gone = await send("child_in_danger");
+	expect(await under(`held/${gone}/`)).toEqual(["profile.jpg"]);
+	expect((await held(gone))[0]?.body).toMatchObject({ hiddenPhotos: 0, checks: null });
+});
+
+it("holds the photos of a visit when what was reported is a comment on it", async () => {
+	const { alex, sam, us } = await reported();
+	const comment = await env.DB.prepare("SELECT id FROM list_comments WHERE author_id = ?")
+		.bind(sam.id)
+		.first<string>("id");
+	const id = crypto.randomUUID();
+	const about = { personId: sam.id, listId: us, entryId: "before", commentId: comment };
+	expect(await alex.status("PUT", `/reports/${id}`, { ...about, reason: "other" })).toBe(204);
+	// Said a moment after the visit was shared, so that the visit is in the two weeks before.
+	await env.DB.prepare("UPDATE list_comments SET created_at = created_at + 5 WHERE id = ?")
+		.bind(comment)
+		.run();
+	await env.DB.prepare("UPDATE reports SET created_at = created_at + 5 WHERE id = ?")
+		.bind(id)
+		.run();
+	await type(`live hold ${id}`);
+	await check();
+	expect(await textOf(`held/${id}/shared-before-before.jpg`)).toBe("photo before");
+});
+
+it("warns before showing a photo of someone in an open urgent report, and gives no address", async () => {
+	const { sam, send } = await withHidden();
+	const photo = await env.DB.prepare(
+		"UPDATE photo_checks SET asked_at = 1 WHERE person_id = ? AND photo = 'flagged.jpg' RETURNING id",
+	)
+		.bind(sam.id)
+		.first<string>("id");
+	expect((await type("live photos")).text).toContain(`people/${sam.id}/visits/bad/flagged.jpg`);
+	const id = await send("child_in_danger");
+	const { text } = await type("live photos");
+	expect(text).toContain(`don’t open it. Report ${id} says that a child may be in danger`);
+	expect(text).not.toContain("flagged.jpg");
+	expect((await type(`live show-photo ${photo}`)).text).toContain(
+		`Report ${id} about them says that a child may be in danger, and it is still open.`,
+	);
 });
