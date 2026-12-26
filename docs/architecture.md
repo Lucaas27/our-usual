@@ -97,6 +97,7 @@ The server keeps lists and who is in them. The app shows them to people with an 
 6. When someone leaves, their visits leave the list with them. The owner can also take out a single visit, and then it stays out for good.
 
 7. Comments and reactions belong to one visit in one list. They go when the visit leaves the list, or when whoever wrote them does.
+   - "Interested" is kept apart from reactions, in `list_interests` (`server/src/list-interests.ts`). Only people in the list can say it or see it, only about a place to try, and nobody is notified. The row hangs on the person's place in the list, so it goes however they leave.
 8. The server counts what others added since someone last looked. The phone sends back the time it got with the list, so nothing added in between is missed.
 
 9. The phone keeps the server's last answers in its `answers` table, so lists can be read without signal. `app/src/lists.ts` is the only file that asks. Another account on the same phone starts with none.
@@ -227,7 +228,7 @@ They are far above what anyone does by hand, and stop one person or script from 
 | Photos in an account | 5,000, of 3 MB each |
 | Visits and places to try of one person in a list | 500 |
 | Saving to the account | About 60 batches of changes and 300 photos a minute, and 25,000 database rows a day |
-| Changes to lists, invitations, comments and reactions | About 60 a minute for each person |
+| Changes to lists, invitations, comments, reactions and "Interested" | About 60 a minute for each person |
 | Lists | 100 of your own, and 200 with those of others |
 | People in a list | 10, with those who were asked |
 | Unused links for a list | 20, for 14 days each |

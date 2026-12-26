@@ -15,6 +15,7 @@
 - While a list is "Only me", it is paused for everyone. Its owner sees only what they put in it themselves, and what was said about that. The others stay in it, but their phones no longer name it, and nothing of theirs shows or counts anywhere (`isPaused` in `server/src/lists.ts`). It all comes back if the list is shared again, and then they can leave it as before.
 - Anyone else reads a public list only through `server/src/public-lists.ts`, which has one rule of its own, `isShown`. It shows visits and what was said about them in public, and no places to try.
 - Anyone signed in can comment on and react to what they see in a public list. Only its owner and the people they invite can add visits. The server marks each comment and reaction with whether the list was public at that moment, and what was said in private stays between the people in the list.
+- "Interested" on a place to try means "I'd go", so it is no reaction: only people in the list say it or see it, also while the list is public. Adding a place doesn't say it for its author.
 - Making a list public shows only its owner. Everyone else in it is hidden, with what they say there, until they agree, and making it private forgets their answers. An app too old to ask leaves them hidden.
 - Someone who joins a list that is already public shows at once, but only if their app told them so before they joined. Older apps promised to ask first, so the phone says which it was.
 - Looking at public lists needs an account, and the phone sends the middle of the town someone chose, not where they are.
