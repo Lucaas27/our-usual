@@ -90,7 +90,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - add their own visits and places to try
 - review a place someone else added, starting from "I've been too", with the place already filled in
 - comment on a visit, and react to it with one tap: 😋 🔥 😂 👀. Comments stay folded away until you tap the visit.
-- decide together: tap the star, **Interested**, on any place to try that they would go to. "Want to try" can then show only the places both of two people are interested in. With more people it shows who and how many, most first. Only the people in the list see this, also when it is public, and nobody is notified.
+- decide together: tap the star, **Interested**, on any place to try that they would go to. Whoever adds a place counts as interested straight away, and can tap the star to take that back. "Want to try" can then show only the places both of two people are interested in. With more people it shows who and how many, most first. Only the people in the list see this, also when it is public, and nobody is notified.
 - see how their tastes compare with one other person's: how many places they agree on, up to three biggest disagreements, and places the other loved (8 or more) that they haven't reviewed in the list, each with a button to save it to "Want to try". Two people agree when their scores are no more than 1 point apart. It takes three places that both reviewed, and uses only what is in that list.
 - see what's new from the others since they last looked.
 
