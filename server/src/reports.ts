@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { holdUrgent, saveHeldOf } from "./held.ts";
 import { forOthers, photoKeyOf } from "./list-entries.ts";
 import { mailProblem, mailUs } from "./mail.ts";
 import { faceFor, photosFor } from "./photo-checks.ts";
@@ -92,22 +93,28 @@ reports.put("/reports/:report", bodyLimit({ maxSize: 16 * 1024 }), async (c) => 
 			? c.body(null, 204)
 			: c.json({ error: "nothing_there" }, 404);
 	}
-	await keepWhatItIsAbout(c.env, id).catch((error: unknown) => console.error(error));
-	// The report is safe by now, so this mustn't look as if it had failed.
-	await mailUs(c.env, mailAbout(id, reason, details !== null)).catch((error: unknown) =>
+	// The report is safe by now, so nothing below may look as if it had failed.
+	const isHeld = await keepWhatItIsAbout(c.env, id, reason === inDanger);
+	await mailUs(c.env, mailAbout(id, reason, details !== null, isHeld)).catch((error: unknown) =>
 		console.error(mailProblem(error)),
 	);
 	return c.body(null, 204);
 });
 
+const log = (error: unknown) => console.error(error);
+
 /** Never says what was reported, or what someone added. */
-const mailAbout = (id: string, reason: string, hasDetails: boolean) => {
+const mailAbout = (id: string, reason: string, hasDetails: boolean, isHeld: boolean) => {
 	const isUrgent = reason === inDanger;
 	return {
 		subject: isUrgent ? "URGENT: a child may be in danger" : "Something was reported",
 		text: `${
 			isUrgent
-				? "Someone reported that a child may be in danger. Please look now, before any other report. If a child is in danger at this moment, call 999."
+				? `Someone reported that a child may be in danger. Please look now, before any other report. If a child is in danger at this moment, call 999. ${
+						isHeld
+							? "The server holds a copy for up to 7 days, even if the account is deleted."
+							: "It ISN'T held, so it may go if they delete something: use the hold command first."
+					}`
 				: `The reason given is "${reason}". The app promises that we look within 3 to 5 business days.`
 		}${hasDetails ? " They added something in their own words." : ""} docs/safety.md says how.
 
@@ -136,8 +143,27 @@ const keptPhoto = (personId: string, reportId: string, name: string) =>
  * a list are only words, and the report has those already.
  *
  * A visit that isn't in that list any more is its author's alone again, so nothing of it is copied.
+ *
+ * An urgent one is also held, before its photos are copied, so that deleting the account can't undo it.
+ * Says whether that worked. It never throws.
  */
-async function keepWhatItIsAbout(env: Cloudflare.Env, id: string) {
+async function keepWhatItIsAbout(env: Cloudflare.Env, id: string, isUrgent: boolean) {
+	const about = await noteWhatItIsAbout(env, id).catch(log);
+	const isHeld = isUrgent && (await holdUrgent(env, id).catch(log)) === true;
+	if (about) {
+		await copyPhotos(env, id, about).catch(log);
+	}
+	if (isHeld) {
+		await saveHeldOf(env, id).catch(log);
+	}
+	// Without a note of what it is about, only the account and the words are held.
+	return isHeld && about !== undefined;
+}
+
+type About = { personId: string; photos: Array<{ name: string; key: string }> };
+
+/** Nothing to look up is null, and undefined is only for one that failed. */
+async function noteWhatItIsAbout(env: Cloudflare.Env, id: string): Promise<About | null> {
 	const about = await env.DB.prepare(
 		`SELECT reports.person_id AS personId, reports.entry_id AS entryId,
 			json_set(diary.body, '$.photos', json(${photosFor("''")})) AS body, ${faceFor("''")} AS photo
@@ -156,7 +182,7 @@ async function keepWhatItIsAbout(env: Cloudflare.Env, id: string) {
 			photo: string | null;
 		}>();
 	if (!about) {
-		return;
+		return null;
 	}
 	const { personId, entryId, body, photo } = about;
 	const visit = body === null ? undefined : forOthers(body, false);
@@ -167,10 +193,13 @@ async function keepWhatItIsAbout(env: Cloudflare.Env, id: string) {
 				: [{ name: "face.jpg", key: photo }]
 			: namesIn(visit?.photos).map((name) => ({ name, key: photoKeyOf(personId, entryId, name) }));
 	// The words first, because they are the quickest to lose.
-	const names = photos.map(({ name }) => name);
 	await env.DB.prepare("UPDATE reports SET kept = ? WHERE id = ?")
-		.bind(JSON.stringify({ visit, photos: names }), id)
+		.bind(JSON.stringify({ visit, photos: photos.map(({ name }) => name) }), id)
 		.run();
+	return { personId, photos };
+}
+
+async function copyPhotos(env: Cloudflare.Env, id: string, { personId, photos }: About) {
 	await Promise.all(
 		photos.map(async ({ name, key }) => {
 			const file = await env.PHOTOS.get(key);
@@ -181,7 +210,7 @@ async function keepWhatItIsAbout(env: Cloudflare.Env, id: string) {
 	);
 	// The account may have been deleted meanwhile, and then nothing of it may stay.
 	if (!(await env.DB.prepare("SELECT 1 FROM reports WHERE id = ?").bind(id).first())) {
-		await env.PHOTOS.delete(names.map((name) => keptPhoto(personId, id, name)));
+		await env.PHOTOS.delete(photos.map(({ name }) => keptPhoto(personId, id, name)));
 	}
 }
 

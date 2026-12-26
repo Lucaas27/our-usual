@@ -42,17 +42,21 @@ Never edit someone's diary, and read only what the report is about.
 
 ## Child sexual abuse
 
+**The server holds urgent reports by itself first.** When someone reports that a child may be in danger, it keeps what was reported and the account's details at once, for up to 7 days, even if the account is deleted. That gives you time to look. It isn't enough for the law, so if this may be the sexual abuse of a child, hold it by hand as below. If the email says that it isn't held, or `reports` does, hold it before anything else.
+
+If the account is deleted before you look, the report goes with it, and `npm run safety live reports` shows what is held instead. `hold`, `held`, `sent` and `release` still work with the same ID.
+
 UK law asks us to report it to the National Crime Agency, and to keep what we reported. If a child is in danger now, call 999 first. Then, in this order:
 
 1. **Hide it.** `npm run safety live ban PERSON`. Nobody else sees anything of theirs from then on.
-2. **Hold it.** `npm run safety live hold REPORT`. The server keeps the report, what it is about, the account, and what the account did in the two weeks before the thing was shared, with its photos. It stays when the report is closed, when something is changed or deleted, and when the account is deleted. The app can't show any of it. The photos are copied from one place on the server to another within a day, and before anything of theirs can be deleted, so none of it comes to your Mac.
+2. **Hold it.** `npm run safety live hold REPORT`. The server keeps the report, what it is about, the account, and what the account did in the two weeks before the thing was shared, with its photos. What was held by itself stays as it was, and this adds to it. It stays when the report is closed, when something is changed or deleted, and when the account is deleted. The app can't show any of it. The photos are copied from one place on the server to another within a day, and before anything of theirs can be deleted, so none of it comes to your Mac.
 3. **Report it** to the Agency. `npm run safety live held REPORT` shows what is held, in words. Don't download the photos for this: ask the Agency how it wants to receive them.
-4. **Write down the reference,** on the same day. `npm run safety live sent REPORT REFERENCE`. The year counts from then. Use it again to correct the reference.
-5. **Close the report.** `npm run safety live close REPORT`. What is held stays.
+4. **Write down the reference,** on the same day. `npm run safety live sent REPORT REFERENCE`. The year counts from then. If you forgot to hold it, this does that too. Use it again to correct the reference.
+5. **Close the report.** `npm run safety live close REPORT`. What is held by hand stays.
 
 Don't tell the person why, unless the Agency says that you may.
 
-`npm run safety live holds` shows everything that is held, and until when. If it turns out that you didn't have to report it, `npm run safety live release REPORT` stops holding it, and it is deleted within a day. Otherwise it goes by itself: a year after you sent it, or after you held it if you never did. The reference stays for five years. On the test server nothing goes by itself.
+`npm run safety live holds` shows everything that is held, whether by itself or by hand, and until when. What is held by itself goes after 6 days, at the next of three checks a day, so that it is gone within 7 even if one check fails. Closing the report doesn't end it sooner, and `release` does. If it turns out that you didn't have to report it, `npm run safety live release REPORT` stops holding it, and it is deleted within a day. Otherwise it goes by itself: a year after you sent it, or after you held it if you never did. The reference stays for five years. On the test server nothing goes by itself.
 
 ## Stop someone
 

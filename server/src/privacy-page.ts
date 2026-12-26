@@ -125,6 +125,7 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 <li><strong>Safety copies of the database:</strong> what you delete can stay in these for up to 30 days, in case something breaks. Then it’s gone.</li>
 <li><strong>Reports:</strong> until the account they are about is deleted. If you delete yours, your name is taken off the reports you sent. The copy of a visit or profile goes within a day of us dealing with the report.</li>
 <li><strong>Child sexual abuse: if we have to report it to the National Crime Agency, we keep it, what we know about the account, and what it did in the two weeks before, for a year, even if the account is deleted.</strong> The law requires this. We keep the reference of the report for five years.</li>
+<li>If someone reports that a child may be in danger, we keep a copy of what was reported and the account’s details for up to 7 days, even if the account is deleted, so that we can look into it.</li>
 <li><strong>Records of errors on our server:</strong> up to 7 days.</li>
 <li><strong>Messages you send us:</strong> up to a year after the last one.</li>
 </ul>

@@ -1,7 +1,7 @@
 // What we do about reports, so that nobody types SQL into the live database. `run.ts` starts it, and
 // docs/safety.md says when to use which. Each command says what it will do, and waits for a yes.
 
-import { holdSteps } from "./hold.ts";
+import { holdSteps, isByItself } from "../src/hold.ts";
 
 export const databases = {
 	test: "b63a076c-76b6-44a3-a39d-26a33e82ad33",
@@ -28,6 +28,8 @@ type Command = {
 	says: (found: Row) => { will: string } | { cannot: string };
 	/** Each takes the ID once or more, as ?1. */
 	steps: Array<string>;
+	/** Gives a row if it worked, when what it is about may go while someone thinks about the answer. */
+	proof?: string;
 };
 
 /** The reason that comes first. See `server/src/reports.ts`. */
@@ -52,14 +54,31 @@ const itsPlaces = `(person_id, entry_id) = (SELECT person_id, entry_id FROM repo
 	AND taken_out = 0 AND list_id IN (SELECT list_id FROM reports WHERE id = ?1
 		UNION SELECT id FROM lists WHERE audience = 'public')`;
 
+/** Whether report `reports.id` is held by hand, and until when the server holds it by itself. */
+const howHeld = `EXISTS (SELECT 1 FROM held_reports AS held WHERE held.id = reports.id
+		AND NOT ${isByItself}) AS is_held,
+	(SELECT date(until, 'unixepoch') FROM held_reports AS held WHERE held.id = reports.id
+		AND ${isByItself} AND until > unixepoch()) AS held_until`;
+
 const reported = `SELECT reports.*, people.name,
 	(SELECT count(*) FROM list_comments WHERE id = reports.comment_id
 		AND author_id = reports.person_id) AS comments,
 	(SELECT count(*) FROM list_entries WHERE ${itsPlaces}) AS lists,
 	(SELECT name FROM lists WHERE ${itsList}) AS list_name,
 	(SELECT audience FROM lists WHERE ${itsList}) AS audience,
-	EXISTS (SELECT 1 FROM held_reports WHERE id = reports.id) AS is_held
+	${howHeld}
 	FROM reports JOIN people ON people.id = person_id WHERE reports.id = ?1`;
+
+/** Report ?1, or what is still held of it when the account is gone and has taken the report along. */
+const toHold = `SELECT reports.kept, reports.entry_id, reports.comment_id, reports.id IS NULL AS is_gone,
+	coalesce(people.name, (SELECT body ->> '$.name' FROM held_things
+		WHERE report_id = ?1 AND what = 'account')) AS name,
+	held.id IS NOT NULL AND NOT ${isByItself} AS is_held, held.id IS NOT NULL AS has_copy,
+	held.sent_at IS NULL AND held.until <= unixepoch() AS is_over
+	FROM (SELECT ?1 AS id) AS asked LEFT JOIN reports USING (id)
+	LEFT JOIN held_reports AS held ON held.id = asked.id
+	LEFT JOIN people ON people.id = reports.person_id
+	WHERE reports.id IS NOT NULL OR held.id IS NOT NULL`;
 
 const someone = `SELECT people.name, suspensions.for_good,
 	(SELECT count(*) FROM lists WHERE owner_id = people.id AND audience <> 'me') AS lists
@@ -69,13 +88,13 @@ const whatStops = ({ name, lists }: Row) =>
 	`Nobody else sees what ${tidy(name)} shares, and they see nothing of others. ${lists === 1 ? "1 list" : `${lists} lists`} of theirs ${lists === 1 ? "closes" : "close"} to everyone else. They keep their diary, and the app tells them.`;
 
 /** Said before anything that closes a report, because its copy goes soon after. */
-const holdFirst = ({ reason, is_held }: Row) =>
+const holdFirst = ({ reason, is_held, held_until }: Row) =>
 	reason === inDanger && !is_held
-		? " It was sent because a child may be in danger, and it isn’t held. If this may be the sexual abuse of a child, stop here and use hold first."
+		? ` It was sent because a child may be in danger, and ${held_until === null ? "it isn’t held" : `it is only held until ${held_until}`}. If this may be the sexual abuse of a child, stop here and use hold first.`
 		: "";
 
-const heldOne = `SELECT *, date(sent_at, 'unixepoch') AS sent,
-	date(until, 'unixepoch') AS goes FROM held_reports WHERE id = ?1`;
+const heldOne = `SELECT *, ${isByItself} AS is_short, date(sent_at, 'unixepoch') AS sent,
+	date(until, 'unixepoch') AS goes FROM held_reports AS held WHERE id = ?1`;
 
 const notAList = { cannot: "That report isn’t about a list, or the list is gone." };
 
@@ -158,34 +177,46 @@ const commands: Record<string, Command> = {
 	},
 	hold: {
 		about: "report",
-		look: reported,
-		says: ({ is_held, name, kept, entry_id, comment_id }) =>
+		look: toHold,
+		says: ({ is_held, is_over, is_gone, has_copy, name, kept, entry_id, comment_id }) =>
 			is_held
-				? { cannot: "That report is held already." }
-				: {
-						will: `Keeps this report for a year, with what it is about, ${tidy(name)}’s account and what they did in the two weeks before. It stays if the report is closed, or the account is deleted. Nobody can see it in the app.${
-							kept === null && entry_id !== null && comment_id === null
-								? " The first copy of the visit is gone, so this takes what is there now."
-								: ""
-						}`,
-					},
+				? {
+						cannot: is_over
+							? "You released that report, and what was held is being deleted. Try again tomorrow."
+							: "That report is held already.",
+					}
+				: is_gone
+					? {
+							will: `Keeps what is held of this report of ${tidy(name)} for a year. The account is gone, so this is all there is.`,
+						}
+					: {
+							will: `Keeps this report for a year, with what it is about, ${tidy(name)}’s account and what they did in the two weeks before. It stays if the report is closed, or the account is deleted. Nobody can see it in the app.${
+								kept === null && !has_copy && entry_id !== null && comment_id === null
+									? " The first copy of the visit is gone, so this takes what is there now."
+									: ""
+							}`,
+						},
 		steps: holdSteps,
+		proof: `SELECT 1 FROM held_reports AS held WHERE id = ?1 AND NOT ${isByItself}`,
 	},
 	sent: {
 		about: "held report",
 		more: { isGood: /^[\w./:#-]{1,100}$/, wants: "the reference on the receipt" },
 		look: heldOne,
-		says: ({ sent }) => ({
+		says: ({ sent, is_short, goes }) => ({
 			will:
 				sent === null
-					? "Writes down that you sent this report today, under that reference. What is held goes a year from now, and the reference after five."
+					? `${is_short ? `It was only held by itself until ${goes}, so this first does what hold does. ` : ""}Writes down that you sent this report today, under that reference. What is held goes a year from now, and the reference after five.`
 					: `Changes the reference of the report you sent on ${sent}. The dates stay the same.`,
 		}),
+		// Holding changes nothing if that is done, and forgetting it could lose what we have to keep.
 		steps: [
+			...holdSteps,
 			`UPDATE held_reports SET reference = ?2,
 				until = iif(sent_at IS NULL, unixepoch('now', '+1 year'), until),
 				sent_at = coalesce(sent_at, unixepoch()) WHERE id = ?1`,
 		],
+		proof: "SELECT 1 FROM held_reports WHERE id = ?1 AND sent_at IS NOT NULL",
 	},
 	release: {
 		about: "held report",
@@ -296,7 +327,7 @@ const usage = `Say which server, then what to do: npm run safety live reports
   close REPORT              says that we looked, and leaves it as it is
   hold REPORT               keeps what a report is about for a year, whatever happens to the account
   sent REPORT REFERENCE     says that you sent a held report to the authorities today
-  release REPORT            stops holding one that you didn’t have to send
+  release REPORT            stops holding one that you don’t have to send
   holds                     shows what is held
   held REPORT               shows all that is held of one, without its photos
   suspend PERSON            stops someone from sharing, until you lift it
@@ -325,10 +356,16 @@ export async function run(
 	}
 	const database = databases[server];
 	if (listing) {
-		const [rows = []] = await query(database, [
+		const { after } = listing;
+		const [rows = [], more = []] = await query(database, [
 			{ sql: listing.sql, ...(listing.about && { params: [id] }) },
+			...(after ? [{ sql: after.sql }] : []),
 		]);
-		print(rows.map((row) => listing.describe(row)).join("\n\n") || listing.none);
+		const lines = [
+			...(after ? more.map((row) => after.describe(row)) : []),
+			...rows.map((row) => listing.describe(row)),
+		];
+		print(lines.join("\n\n") || listing.none);
 		return true;
 	}
 	if (!command) {
@@ -353,10 +390,17 @@ export async function run(
 		print("Nothing was changed.");
 		return false;
 	}
-	await query(
+	const results = await query(
 		database,
-		command.steps.map((sql) => ({ sql, params: command.more ? [id, more] : [id] })),
+		[...command.steps, ...(command.proof ? [command.proof] : [])].map((sql) => ({
+			sql,
+			params: sql.includes("?2") ? [id, more] : [id],
+		})),
 	);
+	if (command.proof && !results.at(-1)?.length) {
+		print("That didn’t work: it went in the meantime.");
+		return false;
+	}
 	print("Done.");
 	return true;
 }
@@ -369,7 +413,7 @@ const waiting = `SELECT reports.*, people.name, datetime(reports.created_at, 'un
 	(SELECT group_concat(value, ', ') FROM json_each(kept, '$.visit.dishes')) AS dishes,
 	(SELECT group_concat(value, char(10)) FROM json_each(kept, '$.photos')) AS photos,
 	(SELECT kind FROM diary WHERE person_id = reports.person_id AND id = reports.entry_id) AS kind,
-	EXISTS (SELECT 1 FROM held_reports WHERE id = reports.id) AS is_held
+	${howHeld}
 	FROM reports JOIN people ON people.id = person_id
 	WHERE handled_at IS NULL ORDER BY reason <> '${inDanger}', reports.created_at, reports.id`;
 
@@ -386,6 +430,7 @@ function describeReport(row: Row) {
 		details,
 		kind,
 		is_held,
+		held_until,
 		sent,
 		about_them,
 		stopped,
@@ -418,6 +463,9 @@ function describeReport(row: Row) {
 			? [`  Held:   yes. Once you have sent it: sent ${id} REFERENCE`]
 			: isUrgent
 				? [
+						held_until === null
+							? "  Held:   no, it isn’t held"
+							: `  Held:   by itself, only until ${held_until}, even if the account is deleted`,
 						"  If it may be the sexual abuse of a child, don’t open or copy any photo. In this order:",
 						`          ban ${person_id}, then hold ${id}`,
 					]
@@ -449,30 +497,65 @@ function describeKept(row: Row) {
 const tidy = (text: string | number | null) =>
 	String(text ?? "someone without a name").replaceAll(/\p{C}+/gu, " ");
 
+type After = { sql: string; describe: (row: Row) => string };
+
+/** Urgent reports whose account was deleted before we looked, so that they don't go unseen. */
+const withoutAccount = `SELECT id, date(until, 'unixepoch') AS goes FROM held_reports AS held
+	WHERE ${isByItself} AND until > unixepoch() AND NOT EXISTS (SELECT 1 FROM reports WHERE id = held.id)
+	ORDER BY held_at, id`;
+const describeWithoutAccount = ({ id, goes }: Row) =>
+	[
+		"FIRST: Reported as a child may be in danger. The account is gone",
+		`  Held:   by itself, only until ${goes}. To see it: held ${id}`,
+		`  Next:   hold ${id}, if it may be the sexual abuse of a child, or release ${id}`,
+	].join("\n");
+
 const listings: Record<
 	string,
 	/** One with `about` needs the ID of that, as ?1. */
-	{ sql: string; about?: "report"; none: string; describe: (row: Row) => string } | undefined
+	| { sql: string; about?: "report"; none: string; describe: (row: Row) => string; after?: After }
+	| undefined
 > = {
-	reports: { sql: waiting, none: "Nothing is waiting.", describe: describeReport },
+	reports: {
+		sql: waiting,
+		none: "Nothing is waiting.",
+		describe: describeReport,
+		after: { sql: withoutAccount, describe: describeWithoutAccount },
+	},
 	holds: {
 		sql: `SELECT id, date(held_at, 'unixepoch') AS held, date(until, 'unixepoch') AS goes, reference,
-			date(sent_at, 'unixepoch') AS sent, date(sent_at, 'unixepoch', '+5 years') AS ends, person_id,
-			(SELECT body ->> '$.name' FROM held_things WHERE report_id = held_reports.id
+			${isByItself} AS is_short, until <= unixepoch() AS is_over, date(sent_at, 'unixepoch') AS sent, date(sent_at, 'unixepoch', '+5 years') AS ends, person_id,
+			(SELECT body ->> '$.name' FROM held_things WHERE report_id = held.id
 				AND what = 'account') AS name,
-			(SELECT count(*) FROM held_files WHERE report_id = held_reports.id AND state = 'waiting') AS waiting
-			FROM held_reports ORDER BY held_at, id`,
+			(SELECT count(*) FROM held_files WHERE report_id = held.id AND state = 'waiting') AS waiting
+			FROM held_reports AS held ORDER BY held_at, id`,
 		none: "Nothing is held.",
-		describe: ({ id, held, goes, reference, sent, ends, person_id, name, waiting }) =>
+		describe: ({
+			id,
+			held,
+			goes,
+			reference,
+			sent,
+			ends,
+			person_id,
+			name,
+			waiting,
+			is_short,
+			is_over,
+		}) =>
 			[
 				`Report ${id}`,
 				person_id === null
 					? "  Only its reference is left"
-					: `  About:  ${tidy(name)}, person ${person_id}\n  Held:   from ${held} to ${goes}`,
+					: `  About:  ${tidy(name)}, person ${person_id}\n  Held:   ${is_short ? "by itself, " : ""}from ${held} to ${goes}`,
 				...(waiting ? [`  Photos: ${waiting} still to copy, within a day`] : []),
-				sent === null
-					? `  Sent:   not yet. Then: sent ${id} REFERENCE. If you don’t have to: release ${id}`
-					: `  Sent:   on ${sent}, as ${tidy(reference)}. The reference goes on ${ends}`,
+				is_over && sent === null
+					? "  Over:   it is deleted within a day"
+					: is_short
+						? `  Next:   hold ${id}, to keep it for a year with the two weeks before, or release ${id}`
+						: sent === null
+							? `  Sent:   not yet. Then: sent ${id} REFERENCE. If you don’t have to: release ${id}`
+							: `  Sent:   on ${sent}, as ${tidy(reference)}. The reference goes on ${ends}`,
 			].join("\n"),
 	},
 	held: {
