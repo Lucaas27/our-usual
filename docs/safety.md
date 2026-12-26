@@ -2,7 +2,20 @@
 
 The app promises that we look at every report within 3 to 5 business days. We look first at those sent because a child may be in danger. Reports wait in the `reports` table of the live database. The server emails us when a new one arrives, without what was said and marked urgent if a child may be in danger, and once a day while one has waited for two days or more. The table is what counts, because an email can go missing.
 
-Everything below is a command, so nobody types SQL into the live database. Run them inside `server/`, after `export CLOUDFLARE_ACCOUNT_ID=…`. Each names the server, `test` or `live`, says what it will do, and waits for you to type `yes`. They are in `server/safety/commands.ts`, with tests.
+## On the page
+
+Open the link in the email, or `https://reports.tastediary.lucasgomes.dev`, and sign in. It works on a phone. It lists what waits, the urgent ones first, and each report has the buttons that fit it. Each button says what it will do and asks before doing it. **Until the page is [set up](#setting-up-the-page), the emails have no link and only the commands work.**
+
+- A photo shows only after you tap **View photo**. Photos can't be opened there at all when a child may be in danger, or when something of that person's is held.
+- For a child who may be in danger, the page shows the steps of [Child sexual abuse](#child-sexual-abuse) in order. On any other report, **This may be the sexual abuse of a child** does the same.
+- To lift a suspension or a ban later, open the person under **Suspended or banned**.
+- At the bottom is what was done lately. That is all that we write down: what, when and on which report. It goes after a year, or with the account.
+
+`check-photos`, `banned` and `let-back` are only commands.
+
+## With commands
+
+They do the same as the page, for when it or its sign-in is down. Nobody types SQL into the live database. Run them inside `server/`, after `export CLOUDFLARE_ACCOUNT_ID=…`. Each names the server, `test` or `live`, says what it will do, and waits for you to type `yes`. What they do is in `server/src/safety-actions.ts`, which the page shares.
 
 ## Look at new ones
 
@@ -30,6 +43,7 @@ The server lets go of these copies within a day of the report being closed, or a
 | `npm run safety live take-out REPORT` | Takes the visit, or the place to try, out of the list it was reported in, and out of any other that is public. What was said about it there is deleted. It stays in its author's own diary, but neither its author nor the list's owner can put it back in those lists. |
 | `npm run safety live rename-list REPORT` | Changes the name of a list that was reported to "List". Its owner can change it again. |
 | `npm run safety live make-private REPORT` | Closes a list that was reported to everyone but its owner, and stops its unused links. Its owner can share it again. |
+| `npm run safety live remove-photo REPORT` | Takes the profile photo of a person who was reported off, for good. They can add another. The server deletes the file within a day, once what is held of theirs is copied. The page does it at once. |
 | `npm run safety live close REPORT` | Says that we looked, and changes nothing else. |
 
 Each of these also closes every other report of the same thing.
@@ -104,3 +118,33 @@ This email comes once, when a photo has waited for an hour. It goes on trying by
 | `http_400` or `http_403` | Google refused the key: it was deleted, isn't allowed to use Cloud Vision, or billing stopped. |
 | `http_429` | Too many at once. Wait. |
 | `http_5…`, `google_…` or `unknown` | Google has a problem. Wait, or look at `https://status.cloud.google.com`. |
+
+## Setting up the page
+
+Only on the live server, never on `tastediary-staging`, and in this order, so that the page is never there without its sign-in. [The decision](adr/2026-12-26-reports-are-handled-on-a-page-of-their-own.md) says why.
+
+1. **The sign-in.** In Cloudflare: Zero Trust, Access controls, Applications, add a self-hosted application.
+
+   | Setting | Value |
+   |---|---|
+   | Name | TasteDiary reports |
+   | Public hostname | `reports.tastediary.lucasgomes.dev`, with no path |
+   | Session | 6 hours. The server never accepts more than 24 |
+   | Policy | One: Allow, Include, Emails, the owner's address. No Bypass and no Service Auth |
+   | Sign-in methods | One that only the owner can pass, such as a one-time PIN sent to that address |
+   | Cookies | HTTP Only on, Same Site **Lax**. Strict can loop when the page is opened from an email |
+   | CORS, and "Bypass options requests" | Off |
+
+   Copy its **Application Audience (AUD) Tag**.
+2. **The name.** Look that nothing is on it: `dig +short reports.tastediary.lucasgomes.dev` prints nothing. Then attach it as a **Custom Domain** to `tastediary`, as in step 4 of [Our own address](our-own-address.md#attaching-it). Cloudflare makes the DNS record and the certificate. Don't put it in `domains` in `server/cloudflare.config.ts`.
+3. **Check the sign-in** before going on. `curl -sI https://reports.tastediary.lucasgomes.dev/` must be a 302 to `…cloudflareaccess.com`.
+4. **Four secrets** on `tastediary`, as in "Secrets" in [the architecture](architecture.md#secrets): `REPORTS_ADDRESS`, `ACCESS_TEAM`, `ACCESS_APP` and `OWNER_EMAIL`. The page is there from then on, and the emails have links.
+5. **Try it.** Open it on a phone and sign in. Then these must print 302, 404 and 404:
+
+   ```bash
+   for host in reports.tastediary.lucasgomes.dev tastediary.lucasgomes.dev tastediary.lucasggomees.workers.dev; do
+     curl -s -o /dev/null -w '%{http_code}\n' https://$host/report/x
+   done
+   ```
+
+To switch it off at once, delete the `ACCESS_APP` secret. If "not_found" shows after signing in, one of the four secrets is wrong.

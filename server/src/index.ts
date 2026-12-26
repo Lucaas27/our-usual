@@ -3,7 +3,7 @@ import { appLinks } from "./app-links.ts";
 import { accounts, forgetDeleted } from "./accounts.ts";
 import { contact } from "./contact.ts";
 import { diary } from "./diary.ts";
-import { clearHeld, saveHeld } from "./held.ts";
+import { clearHeld, deleteRemoved, saveHeld } from "./held.ts";
 import { helpPage } from "./help-page.ts";
 import { joinPage } from "./join-page.ts";
 import { listEntries } from "./list-entries.ts";
@@ -14,6 +14,7 @@ import { logProblem } from "./log.ts";
 import { forgetCounts, notices } from "./notices.ts";
 import { notTooManyPages } from "./not-too-often.ts";
 import { isOurOwn, onlyWhatMayBeRecorded } from "./own-address.ts";
+import { ownerReports } from "./owner-reports.ts";
 import { checkOnTime, everyMinute, photoChecks } from "./photo-checks.ts";
 import { places } from "./places.ts";
 import { privacyPage } from "./privacy-page.ts";
@@ -21,6 +22,7 @@ import { publicLists } from "./public-lists.ts";
 import { clearHandled, remindUs, reports } from "./reports.ts";
 import { rulesPage } from "./rules-page.ts";
 import { safety } from "./safety.ts";
+import { forgetLog } from "./safety-actions.ts";
 import { notTooOld } from "./too-old.ts";
 
 const app = new Hono<{ Bindings: Cloudflare.Env }>();
@@ -35,6 +37,9 @@ app.use(async (c, next) => {
 	}
 });
 
+// The owner's page has an address of its own, and nothing else answers there. Everywhere else, this
+// does nothing.
+app.use(ownerReports);
 // Before the rest, so that nothing else ever answers what our own address may not be asked.
 app.use(onlyWhatMayBeRecorded);
 app.use(notTooOld);
@@ -100,7 +105,8 @@ const scheduled: ExportedHandlerScheduledHandler<Cloudflare.Env> = async (contro
 		// `clearHandled` leaves alone what this couldn't copy.
 		saveHeld,
 		clearHandled,
-		() => env.DB.batch([forgetDeleted(env.DB), forgetCounts(env.DB)]),
+		deleteRemoved,
+		() => env.DB.batch([forgetDeleted(env.DB), forgetCounts(env.DB), forgetLog(env.DB)]),
 	]) {
 		// One that fails mustn't stop the others, today and every day after.
 		try {

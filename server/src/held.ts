@@ -87,6 +87,30 @@ async function copy(bucket: R2Bucket, { reportId, name, source, otherSource }: W
 	return "saved";
 }
 
+/** How many files go at a time. The bucket deletes up to 1,000 in one call. */
+const mostRemoved = 100;
+
+/**
+ * Deletes the files of profile photos that we took off. One that belongs to someone of whom something
+ * still has to be copied stays until that is done, so call `saveHeld` first.
+ */
+export async function deleteRemoved(env: Cloudflare.Env) {
+	const { results } = await env.DB.prepare(
+		`SELECT key FROM removed_photos WHERE NOT EXISTS (SELECT 1 FROM held_files
+			JOIN held_reports ON held_reports.id = report_id
+			WHERE held_reports.person_id = removed_photos.person_id AND state = 'waiting'
+				AND until > unixepoch()) LIMIT ${mostRemoved}`,
+	).all<{ key: string }>();
+	if (results.length === 0) {
+		return;
+	}
+	const keys = results.map(({ key }) => key);
+	await env.PHOTOS.delete(keys);
+	await env.DB.prepare("DELETE FROM removed_photos WHERE key IN (SELECT value FROM json_each(?))")
+		.bind(JSON.stringify(keys))
+		.run();
+}
+
 /** How many held reports are cleared at a time. Each takes two calls, or three. */
 const mostCleared = 100;
 

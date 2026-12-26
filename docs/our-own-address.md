@@ -17,6 +17,8 @@ Cloudflare keeps the address of each request on our own domain for up to 31 days
 | `/me/devices/ID` | The hash of a device's key, which can't be used to sign in | Allowed |
 | `/diary/changes?since=…`, `/lists/ID/entries?…`, `?v=…` on photos | A counter, random IDs, or the hash of a photo's name | Allowed |
 
+The private page for reports has a name of its own, `reports.tastediary.lucasgomes.dev`, and nothing of the app answers there. Its addresses hold the random ID of a report or a photo check, and the name of an action. See [Reports](safety.md#setting-up-the-page).
+
 The list of what is refused is in `server/src/own-address.ts`. Session keys travel in a header, and what people write travels in a body.
 
 ## Attaching it

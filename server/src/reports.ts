@@ -4,6 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { holdUrgent, saveHeldOf } from "./held.ts";
 import { forOthers, photoKeyOf } from "./list-entries.ts";
 import { mailProblem, mailUs } from "./mail.ts";
+import { reportsLink } from "./owner.ts";
 import { faceFor, photosFor } from "./photo-checks.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
@@ -95,8 +96,8 @@ reports.put("/reports/:report", bodyLimit({ maxSize: 16 * 1024 }), async (c) => 
 	}
 	// The report is safe by now, so nothing below may look as if it had failed.
 	const isHeld = await keepWhatItIsAbout(c.env, id, reason === inDanger);
-	await mailUs(c.env, mailAbout(id, reason, details !== null, isHeld)).catch((error: unknown) =>
-		console.error(mailProblem(error)),
+	await mailUs(c.env, mailAbout(c.env, id, reason, details !== null, isHeld)).catch(
+		(error: unknown) => console.error(mailProblem(error)),
 	);
 	return c.body(null, 204);
 });
@@ -104,8 +105,15 @@ reports.put("/reports/:report", bodyLimit({ maxSize: 16 * 1024 }), async (c) => 
 const log = (error: unknown) => console.error(error);
 
 /** Never says what was reported, or what someone added. */
-const mailAbout = (id: string, reason: string, hasDetails: boolean, isHeld: boolean) => {
+const mailAbout = (
+	env: Cloudflare.Env,
+	id: string,
+	reason: string,
+	hasDetails: boolean,
+	isHeld: boolean,
+) => {
 	const isUrgent = reason === inDanger;
+	const link = reportsLink(env, `/report/${id}`);
 	return {
 		subject: isUrgent ? "URGENT: a child may be in danger" : "Something was reported",
 		text: `${
@@ -118,7 +126,7 @@ const mailAbout = (id: string, reason: string, hasDetails: boolean, isHeld: bool
 				: `The reason given is "${reason}". The app promises that we look within 3 to 5 business days.`
 		}${hasDetails ? " They added something in their own words." : ""} docs/safety.md says how.
 
-Report ${id}`,
+Report ${id}${link && `\n${link}`}`,
 	};
 };
 
@@ -254,10 +262,11 @@ export async function remindUs(env: Cloudflare.Env) {
 	if (!waiting) {
 		return;
 	}
+	const link = reportsLink(env, "/");
 	try {
 		await mailUs(env, {
 			subject: waiting === 1 ? "A report is still waiting" : `${waiting} reports are still waiting`,
-			text: "Someone sent it two days ago or more, and the app promises that we look within 3 to 5 business days. docs/safety.md says how.",
+			text: `Someone sent it two days ago or more, and the app promises that we look within 3 to 5 business days. docs/safety.md says how.${link && `\n\n${link}`}`,
 		});
 	} catch (error) {
 		// Not marked, so the next check tries again.
