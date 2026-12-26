@@ -46,6 +46,7 @@ const call = (
 			body: ArrayBuffer.isView(body) ? body : body === undefined ? undefined : JSON.stringify(body),
 		},
 		server,
+		createExecutionContext(),
 	);
 
 async function newCode() {

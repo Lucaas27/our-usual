@@ -4,6 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { notTooMuch, notTooOften } from "./not-too-often.ts";
 import { hashOf, newKey } from "./keys.ts";
 import { tell } from "./notices.ts";
+import { checkPhotos, faceFor, openPhoto } from "./photo-checks.ts";
 import { mustAcceptRules, rulesFirst } from "./rules.ts";
 import { areApart, isSuspended } from "./safety.ts";
 import { noStore, signedIn } from "./signed-in.ts";
@@ -99,7 +100,7 @@ lists.get("/lists", async (c) => {
 			ORDER BY owner_id <> ?1, created_at, id`,
 		).bind(personId),
 		c.env.DB.prepare(
-			`SELECT list_id, people.id, people.name, people.photo, joined_at
+			`SELECT list_id, people.id, people.name, ${faceFor("?1")} AS photo, joined_at
 			FROM list_people JOIN lists ON lists.id = list_id JOIN people ON people.id = person_id
 			WHERE lists.id IN ${mine} AND ${mayOpen} AND (joined_at IS NOT NULL OR lists.owner_id = ?1)
 				AND NOT ${areApart("?1", "people.id")}
@@ -187,6 +188,7 @@ lists.put("/lists/:list", bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
 		).bind(id, personId),
 	]);
 	if (saved?.meta.changes) {
+		c.executionCtx.waitUntil(checkPhotos(c.env));
 		return c.body(null, 204);
 	}
 	const isThere = await c.env.DB.prepare("SELECT 1 FROM lists WHERE id = ?").bind(id).first();
@@ -428,7 +430,8 @@ lists.get("/people/:person/photo", async (c) => {
 		(await c.env.DB.prepare("SELECT photo FROM people WHERE id = ?")
 			.bind(other)
 			.first<string>("photo"));
-	const file = photo && (await c.env.PHOTOS.get(photo));
+	const file =
+		photo && (await openPhoto(c.env, c.get("personId"), { personId: other, visitId: "", photo }));
 	if (!file) {
 		return c.json({ error: "no_photo" }, 404);
 	}

@@ -3,6 +3,7 @@ import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { forOthers, photoKeyOf } from "./list-entries.ts";
 import { mailProblem, mailUs } from "./mail.ts";
+import { faceFor, photosFor } from "./photo-checks.ts";
 import { noStore, signedIn } from "./signed-in.ts";
 import type { SignedIn } from "./signed-in.ts";
 
@@ -117,7 +118,8 @@ const keptPhoto = (personId: string, reportId: string, name: string) =>
  */
 async function keepWhatItIsAbout(env: Cloudflare.Env, id: string) {
 	const about = await env.DB.prepare(
-		`SELECT reports.person_id AS personId, reports.entry_id AS entryId, diary.body, people.photo
+		`SELECT reports.person_id AS personId, reports.entry_id AS entryId,
+			json_set(diary.body, '$.photos', json(${photosFor("''")})) AS body, ${faceFor("''")} AS photo
 		FROM reports JOIN people ON people.id = reports.person_id
 		LEFT JOIN list_entries AS entry ON entry.list_id = reports.list_id
 			AND entry.person_id = reports.person_id AND entry.entry_id = reports.entry_id

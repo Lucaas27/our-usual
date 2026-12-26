@@ -20,8 +20,15 @@ export default defineConfig(({ mode }) => {
 			previewUrls: false,
 			// Looks for reports that have waited too long, three times a day, and clears away what the
 			// privacy policy says goes. Only on the live server, because nobody answers what is reported on
-			// the test one.
-			triggers: isTest ? [] : [triggers.scheduled({ schedule: "0 7,13,19 * * *" })],
+			// the test one. Every minute it also checks a few shared photos that still wait. The test one
+			// does that only after a request.
+			triggers: isTest
+				? []
+				: [
+						triggers.scheduled({ schedule: "0 7,13,19 * * *" }),
+						// `everyMinute` in src/photo-checks.ts.
+						triggers.scheduled({ schedule: "* * * * *" }),
+					],
 			observability: {
 				enabled: true,
 				// A places address names the 3 km square someone is in, and we never store that. Request
@@ -36,6 +43,10 @@ export default defineConfig(({ mode }) => {
 					: bindings.d1({ name: "tastediary", id: "b1394878-f347-4886-b7c2-0fd716cec4f5" }),
 				PHOTOS: bindings.r2({ name: isTest ? "photos-staging" : "photos" }),
 				PLACES: bindings.r2({ name: "places" }),
+				// The most shared photos that Google looks at for us in a calendar month, in UTC, every try
+				// counted. Past it, new ones stay hidden from others. After the first 1,000, each 1,000 cost
+				// $1.50.
+				PHOTO_CHECKS_A_MONTH: bindings.text(isTest ? "200" : "5000"),
 				// Which version is running, so that /health can say it.
 				VERSION: bindings.versionMetadata(),
 				// The oldest version of the app that still works. Read docs/old-versions.md before raising

@@ -16,7 +16,7 @@ Read all of it before launch, and whenever a new company, a paid plan or a new k
 | Unused invitation links, as scrambled codes, for one person once and 14 days, up to 20 per list | `list_links` stores only `code_hash`; `linkLasts` and `mostLinks` in `server/src/lists.ts` set the limits |
 | That we stopped someone, and when | `suspensions`. Only a command in `server/safety/` writes there |
 | A report keeps the words, and what others could see of a visit or profile with its photos | `keepWhatItIsAbout` in `server/src/reports.ts`, through `forOthers`. A new field that others can see is then kept too |
-| One thing a computer decides: which photos wait. Three days, two people, until a person has looked | `whyPhotosWait`, `newFor` and `enoughReports` in `server/src/safety.ts`. Anything else that is decided about a person by itself needs a sentence first |
+| One thing a computer decides: which photos wait. Three days, two people, until a person has looked | `whyPhotosWait`, `newFor` and `enoughReports` in `server/src/safety.ts`. Anything else that is decided about a person by itself needs a sentence first. The checks in `server/src/photo-checks.ts` are such a thing, and send photos to Google, so they stay off until the page says so |
 | No ads and no tracking, and nothing is sold | Habit: no advertising, measuring or crash-reporting service in `app/package.json` or on the server. Look at what a new library sends before adding it |
 
 ## Writing to us
