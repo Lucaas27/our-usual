@@ -365,10 +365,66 @@ it("keeps what was said in private, or by someone hidden, between the people in 
 	await change(alex, list, "people");
 	expect(await eve.status("GET", `/public/lists/${list}`)).toBe(404);
 	const kept = await inside(sam, list);
-	expect(wordsIn(kept)).toEqual(all);
-	expect(kept.guests).toEqual([{ id: eve.id, name: "Eve", photo: null }]);
+	expect(wordsIn(kept)).toEqual(all.filter((words) => words !== "eve"));
+	expect(kept.guests).toEqual([]);
 	// They can still take back what they said.
 	expect(await eve.status("DELETE", `/lists/${list}/comments/eve-${list}`)).toBe(204);
+});
+
+it("hides what guests said while a list isn't public, wherever it counts, and brings it back", async () => {
+	const { alex, sam, eve, list } = await shared("public");
+	const path = `/lists/${list}/people/${alex.id}/entries/a`;
+	const say = (who: Person, id: string) =>
+		who.status("PUT", `${path}/comments/${id}-${list}`, { words: id });
+	expect(await say(sam, "sam")).toBe(204);
+	expect(await say(eve, "eve")).toBe(204);
+	expect(await eve.status("PUT", `${path}/reactions/yum`)).toBe(204);
+	// As if Alex last looked a while ago, because the server counts in whole seconds.
+	await env.DB.prepare("UPDATE list_people SET seen_at = 1 WHERE list_id = ? AND person_id = ?")
+		.bind(list, alex.id)
+		.run();
+	const seen = async () => {
+		const open = await inside(alex, list);
+		return {
+			words: wordsIn(open),
+			reactions: open.entries.flatMap(({ reactions }) => reactions).length,
+			guests: open.guests.map(({ name }) => name),
+			news: (await alex.read()).lists[0]?.news,
+		};
+	};
+	// The third piece of news is Sam's visit.
+	const shown = { words: ["sam", "eve"], reactions: 1, guests: ["Eve"], news: 4 };
+	const hidden = { words: ["sam"], reactions: 0, guests: [], news: 2 };
+	expect(await seen()).toEqual(shown);
+	await change(alex, list, "people");
+	expect(await seen()).toEqual(hidden);
+
+	// What nobody sees doesn't take up the room of those in the list.
+	await env.DB.batch(
+		Array.from({ length: 149 }, (_, n) =>
+			env.DB.prepare(
+				`INSERT INTO list_comments (list_id, person_id, entry_id, author_id, public, id, words)
+				VALUES (?1, ?2, 'a', ?3, 1, ?4, 'Hi')`,
+			).bind(list, alex.id, eve.id, `${n}-${list}`),
+		),
+	);
+	for (let n = 0; n < 51; n += 1) {
+		expect(await say(sam, `more${n}`)).toBe(204);
+	}
+	await env.DB.prepare(
+		"DELETE FROM list_comments WHERE list_id = ? AND (words = 'Hi' OR words LIKE 'more%')",
+	)
+		.bind(list)
+		.run();
+
+	await change(alex, list, "me");
+	expect(await seen()).toMatchObject({ words: ["sam"], reactions: 0, guests: [] });
+	await change(alex, list, "public");
+	expect(await seen()).toEqual(shown);
+	// Someone who joins is no longer a guest, so theirs stay.
+	expect(await join(eve, await alex.link(list))).toBe(200);
+	await change(alex, list, "people");
+	expect(await seen()).toEqual({ ...shown, guests: [] });
 });
 
 it("lets one outsider say only so much about a visit", async () => {

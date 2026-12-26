@@ -77,6 +77,7 @@ People who enjoy eating and drinking out and want their own record, not stranger
 - **Public lists** are found by town and kind of place, on their own page in the menu. They also show on your profile. Lists with places that several people have been to, and lists that people outside them reacted to, come first. Anyone signed in can look, save a place to try, comment and react. Only the owner and the people they invite can add visits.
 - **Going public is each person's own choice.** The owner is asked first, and told how many shared notes anyone could then read. Everyone else in the list stays hidden, with their visits, name and photo, until they say yes. They can change their mind, and are asked again if the list is made public a second time. Someone invited to a list that is already public is told before they join that everyone will see what they add, so they aren't asked again.
 - Everyone sees the comments and reactions on a public list, with the name and photo of whoever left them. What was said while the list was private stays between the people in it. So do places to try.
+- When a list stops being public, what people outside it said there is hidden from everyone. It comes back if the list is public again.
 - One person who isn't in the list can leave up to 20 comments on a visit.
 - Making a list private, or removing someone, works straight away.
 - **"Only me" pauses a list that others are in.** You see only what you put in it, and it goes from their phones. Everyone stays in it, and what they put in it comes back if you share it again.

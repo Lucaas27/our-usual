@@ -3,7 +3,7 @@ import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { hashOf } from "./keys.ts";
 import { inList } from "./list-entries.ts";
-import { mayOpen } from "./lists.ts";
+import { isGuestGone, mayOpen } from "./lists.ts";
 import { problemOf, tell, wants } from "./notices.ts";
 import { isHeard, shownVisits } from "./public-lists.ts";
 import { mustAcceptRules, rulesFirst } from "./rules.ts";
@@ -43,6 +43,11 @@ async function needsRules(c: Context<SignedIn>, bound: Array<string>) {
 	);
 }
 
+/** How many comments on that visit show now, so that nobody is told of too many that they can't see. */
+const commentsThere = `(SELECT count(*) FROM list_comments AS talk JOIN lists ON lists.id = talk.list_id
+	WHERE talk.list_id = ?2 AND talk.person_id = ?3 AND talk.entry_id = ?4
+		AND NOT ${isGuestGone("talk.author_id")})`;
+
 export const listTalk = new Hono<SignedIn>();
 listTalk.use(noStore);
 listTalk.use("/lists/*", signedIn);
@@ -62,8 +67,7 @@ listTalk.put(`${entryPath}/comments/:comment`, bodyLimit({ maxSize: 8 * 1024 }),
 	const { meta } = await c.env.DB.prepare(
 		`INSERT INTO list_comments (list_id, person_id, entry_id, author_id, public, id, words)
 		SELECT found.*, ?5, ?6 FROM (${entryToTalkAbout}) AS found
-		WHERE (SELECT count(*) FROM list_comments
-			WHERE list_id = ?2 AND person_id = ?3 AND entry_id = ?4) < iif(${isIn}, ${mostComments}, ${mostComments - forThoseInIt})
+		WHERE ${commentsThere} < iif(${isIn}, ${mostComments}, ${mostComments - forThoseInIt})
 			AND (${isIn} OR (SELECT count(*) FROM list_comments WHERE list_id = ?2 AND person_id = ?3
 				AND entry_id = ?4 AND author_id = ?1) < ${mostFromGuest})
 		ON CONFLICT (id) DO NOTHING`,
