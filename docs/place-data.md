@@ -4,7 +4,7 @@
 
 1. `.github/workflows/places.yml` runs on the 25th of each month, after Overture's monthly release, or by hand from the Actions tab.
 2. `place-data/` reads the UK's food and drink places and writes one compressed file per map square. The squares are standard web map tiles at zoom 13, about 3 km across.
-3. It stops, changing nothing, if the result looks wrong: too few places, places outside the UK, an empty town or kind, files too big, or a sudden drop.
+3. It stops, changing nothing, if the result looks wrong: too few places, places outside the UK, an empty town or kind, files too big, or a sudden drop. GitHub then opens an issue for Lucas, which closes itself after a run that works.
 4. It uploads everything as a new version, named by date and time, and reads the list back to check that every file arrived.
 5. Last, it switches `current.json` to the new version. Older versions stay in the bucket, about 20 MB each.
 6. The phone asks the server which version is current at most once a day, then downloads the squares around you. It does the same for the part of the map you look at. `app/src/uk-places.ts` keeps and searches them.
