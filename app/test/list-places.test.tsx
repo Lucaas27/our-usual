@@ -5,8 +5,10 @@ import {
   findPlace,
   type Group,
   groupPlaces,
+  interestLine,
   namesOf,
   newsIn,
+  pickTogether,
   shotsOf,
 } from "../src/list-places";
 import type { SharedEntry } from "../src/lists";
@@ -190,4 +192,55 @@ it("names people, and someone who has left", () => {
     people: [person("alex", "Alex"), person("sam", "Sam")],
   };
   expect(namesOf(group, ["alex", "sam", "gone"])).toBe("Sam, Someone and you");
+});
+
+describe("where people in a list would all go", () => {
+  const groupOf = (...ids: string[]): Group => ({
+    listId: "us",
+    me: "alex",
+    people: ids.map((id) => ({
+      id,
+      name: id === "sam" ? "Sam" : "Mina",
+      photo: null,
+      joined: true,
+    })),
+  });
+  const wanted = (name: string, ...interested: string[]) => ({
+    ...want("sam", { ...noodles, name, overtureId: name }),
+    interested,
+  });
+  const names = (group: Group, entries: SharedEntry[]) =>
+    pickTogether(group, arrange(groupPlaces(entries)).toTry).map(({ place }) => place.name);
+
+  it("needs both of two people, and never counts someone who left", () => {
+    const entries = [
+      wanted("One", "alex"),
+      wanted("Both", "alex", "sam"),
+      wanted("Left", "alex", "tom"),
+      // From an answer kept by an older app.
+      want("sam", { ...noodles, name: "Old", overtureId: "Old" }),
+    ];
+    expect(names(groupOf("alex", "sam"), entries)).toEqual(["Both"]);
+  });
+
+  it("puts what most of a group would go to first, whoever's entry each marked", () => {
+    const entries = [
+      wanted("One", "mina"),
+      wanted("None"),
+      wanted("Three", "alex", "sam"),
+      { ...want("mina", { ...noodles, name: "Three", overtureId: "Three" }), interested: ["mina"] },
+      wanted("Two", "sam", "mina"),
+    ];
+    expect(names(groupOf("alex", "sam", "mina"), entries)).toEqual(["Three", "Two", "One"]);
+  });
+
+  it("says who", () => {
+    const [pair, three] = [groupOf("alex", "sam"), groupOf("alex", "sam", "mina")];
+    expect(interestLine(pair, [])).toBeUndefined();
+    expect(interestLine(pair, ["alex"])).toBe("You’re interested");
+    expect(interestLine(pair, ["sam"])).toBe("Sam is interested");
+    expect(interestLine(pair, ["alex", "sam"])).toBe("You’re both interested");
+    expect(interestLine(three, ["alex", "sam"])).toBe("2 of 3 interested: Sam and you");
+    expect(interestLine(three, ["alex", "sam", "mina"])).toBe("All 3 of you are interested");
+  });
 });

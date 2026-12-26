@@ -16,6 +16,8 @@ export type Group = {
   guests?: Member[];
   /** When the server last answered. */
   asOf?: number;
+  /** Whether this person is in it with someone else, and it isn't "Only me". */
+  isTogether?: boolean;
   /** For someone looking at a public list that they aren't in. */
   isPublic?: boolean;
   /** Asks for that public list again, because the phone never keeps it. */
@@ -136,6 +138,31 @@ export function arrange(places: SharedPlace[]) {
       .filter(({ visits }) => visits.length === 0)
       .sort((a, b) => lastAdded(b.wants) - lastAdded(a.wants)),
   };
+}
+
+/** Everyone in the list who said "Interested" about a place to try. Someone who left never counts. */
+export const interestedIn = ({ people }: Group, { wants }: SharedPlace) =>
+  people.map(({ id }) => id).filter((id) => wants.some((want) => want.interested?.includes(id)));
+
+/** The places both of two people are interested in. In a bigger group, those most would go to first. */
+export function pickTogether(group: Group, toTry: SharedPlace[]) {
+  const isPair = group.people.length === 2;
+  return toTry
+    .map((place) => ({ place, count: interestedIn(group, place).length }))
+    .filter(({ count }) => count >= (isPair ? 2 : 1))
+    .sort((a, b) => b.count - a.count)
+    .map(({ place }) => place);
+}
+
+/** "You’re both interested", or who is. */
+export function interestLine(group: Group, who: string[]) {
+  const all = group.people.length;
+  if (who.length === 0) return undefined;
+  if (who.length === all) {
+    return all === 2 ? "You’re both interested" : `All ${all} of you are interested`;
+  }
+  if (all > 2) return `${who.length} of ${all} interested: ${namesOf(group, who)}`;
+  return who[0] === group.me ? "You’re interested" : `${nameOf(group, who[0]!)} is interested`;
 }
 
 export type Cups = {

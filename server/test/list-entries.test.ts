@@ -113,6 +113,7 @@ it("never shares a private note, a price, who was there, or anything it doesn't 
 				body: { place: { name, kind, address } },
 				comments: [],
 				reactions: [],
+				interested: [],
 			},
 		]);
 	}

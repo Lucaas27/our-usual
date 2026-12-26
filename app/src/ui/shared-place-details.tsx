@@ -25,6 +25,7 @@ import { dateName } from "../places";
 import { useTheme } from "../theme";
 import { Button } from "./button";
 import { CommentBox } from "./comment-box";
+import { Interested } from "./interested";
 import { KindPicture } from "./kind-picture";
 import { ListNotice } from "./list-notice";
 import { MemberFace } from "./member-face";
@@ -192,13 +193,16 @@ export function SharedPlaceDetails({
                 <WantToTry place={place.place} />
               </View>
             ) : (
-              <Button
-                label={addLabel}
-                icon={Plus}
-                height={48}
-                onPress={addVisit}
-                style={{ alignSelf: "center", marginBottom: 22 }}
-              />
+              <>
+                {group.isTogether && !hasVisits ? <Interested group={group} place={place} /> : null}
+                <Button
+                  label={addLabel}
+                  icon={Plus}
+                  height={48}
+                  onPress={addVisit}
+                  style={{ alignSelf: "center", marginBottom: 22 }}
+                />
+              </>
             )}
             {/* With an average, this says who gave what. */}
             {other && "people" in other ? <Everyone group={group} place={place} /> : null}
