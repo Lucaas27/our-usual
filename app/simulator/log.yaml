@@ -41,12 +41,19 @@ appId: com.tastediary.app
     start: 50%, 80%
     end: 50%, 50%
 - tapOn: "Note for future me What.*"
-# The form moves up for the keyboard, and a tap in the meantime would land on a key.
 - extendedWaitUntil:
     visible: space
     timeout: 60000
 - waitForAnimationToEnd
 - inputText: Made up for a test.
+# On a busy Mac the form moves up seconds after the keyboard. Until then, a tap would land on a key.
+- extendedWaitUntil:
+    visible:
+      text: Save visit
+      above:
+        text: space
+    timeout: 60000
+- waitForAnimationToEnd
 - tapOn: Save visit
 - extendedWaitUntil:
     notVisible: Save visit
