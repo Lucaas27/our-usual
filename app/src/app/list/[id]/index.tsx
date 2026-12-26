@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { ChevronDown, Plus } from "lucide-react-native";
+import { ChevronDown, ChevronRight, Plus, UsersRound } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -247,6 +247,19 @@ export default function SharedListScreen() {
               />
             ) : null}
             {news ? <WhatsNew group={group} news={news} /> : null}
+            {!isTry && group.isTogether && been.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push({ pathname: "/list/[id]/compare", params: { id } })}
+                style={[styles.compare, { backgroundColor: colours.card }]}
+              >
+                <UsersRound size={20} color={colours.accent} />
+                <Text weight={600} style={{ flex: 1 }}>
+                  How your tastes compare
+                </Text>
+                <ChevronRight size={20} color={colours.muted} />
+              </Pressable>
+            ) : null}
             {canPick ? (
               <Choices
                 choices={[
@@ -417,6 +430,17 @@ const styles = StyleSheet.create({
     marginHorizontal: 20,
     marginBottom: 24,
     padding: 14,
+    borderRadius: 18,
+  },
+  compare: {
+    minHeight: 52,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginHorizontal: 20,
+    marginBottom: 24,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
     borderRadius: 18,
   },
   bottom: {

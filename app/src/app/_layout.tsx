@@ -67,6 +67,7 @@ function Screens() {
         <Stack.Screen name="place/[id]" />
         <Stack.Screen name="list/[id]/index" />
         <Stack.Screen name="list/[id]/place/[key]" />
+        <Stack.Screen name="list/[id]/compare" />
         <Stack.Screen name="settings" />
         <Stack.Screen name="blocked" />
         <Stack.Screen name="devices" />
