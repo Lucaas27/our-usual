@@ -288,17 +288,26 @@ export function searchUkPlaces(text: string, near: Position, limit = 20): UkPlac
  * The one place on the phone that a maps app must mean, by its name and where it put the pin. Maps
  * differ by a few metres, and one may say "Dishoom" where another says "Dishoom Covent Garden".
  * Undefined when none fits or more than one does: then a person has to choose.
+ *
+ * With an `address`, the pin is only the middle of its postcode. Then it looks further, and the
+ * number in the street says which one it is.
  */
-export function sharedNamed(name: string, pin: Position) {
+export function sharedNamed(name: string, pin: Position, address?: string) {
   const wanted = plain(name);
   if (!wanted) return undefined;
   const near = openSquares(squaresAround(pin))
     .map((one) => ({ name: one.name, place: placeOf(one.row, pin) }))
-    .filter(({ place }) => place.metresAway <= 200);
-  const same = near.filter((one) => one.name === wanted);
+    .filter(({ place }) => place.metresAway <= (address ? 500 : 200));
+  const numbers = numbersIn(address);
+  const isThere = ({ place }: (typeof near)[number]) => {
+    const its = numbersIn(place.address);
+    return its.length > 0 && its.every((number) => numbers.includes(number));
+  };
+  const named = near.filter((one) => one.name === wanted);
+  const same = named.length > 1 && named.some(isThere) ? named.filter(isThere) : named;
   const alike = near.filter(
     (one) =>
-      one.place.metresAway <= 75 &&
+      (address ? isThere(one) : one.place.metresAway <= 75) &&
       one.name !== "" &&
       (`${wanted} `.startsWith(`${one.name} `) || `${one.name} `.startsWith(`${wanted} `)),
   );
@@ -307,6 +316,8 @@ export function sharedNamed(name: string, pin: Position) {
   const { metresAway: _, ...place } = found.place;
   return place;
 }
+
+const numbersIn = (address = ""): string[] => address.match(/\d+/g) ?? [];
 
 /** West, south, east and north. */
 export type Bounds = [west: number, south: number, east: number, north: number];

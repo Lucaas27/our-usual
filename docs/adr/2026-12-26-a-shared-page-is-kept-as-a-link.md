@@ -5,6 +5,7 @@
 - Sharing something from another app to TasteDiary opens "Add a place to try". Text as short as a name goes in the search, and so does a name that a maps app wrote in its own link. A place from a maps app is filled in when exactly one real place fits its name and pin. The person still taps Save, and can change it. Otherwise they pick the real place from the usual search, or add it by hand.
 - The app never opens or fetches the shared page. It opens only when the person taps "Where I saw this", over the app.
 - One exception, since 26 December 2026: a short link from Google Maps names nothing, so the phone asks Google where it leads. It sends no cookies, stops at Google's first answer, and never goes through our server. Google sees the link and the internet address. The code is in `app/src/maps-link.ts`.
+- Links made on the web hold a pin. Those that the Google Maps app shares hold only a name and an address, so the phone finds the postcode in the list that comes with the app, and tells places apart by the number in the street.
 - Apple Maps shares a short link too, but attaches the place with it. Our part in the share sheet reads its name and position there, so nobody is asked.
 - The title that another app gives beside a link goes in the search. Our plugin adds this and the line above to Expo's part, and stops the build if Expo's code changes.
 - The share sheet offers TasteDiary for anything with a page or words in it. Photos and files that come with them are left behind.
