@@ -226,6 +226,9 @@ it("names a date in few words, even just after midnight on New Year's Day", () =
   expect(dateName("2026-01-01")).toBe("today");
   expect(dateName("2025-12-31")).toBe("yesterday");
   expect(dateName("2025-12-30", "short")).toBe("30 Dec 2025");
+  // Only the month is known, so it never becomes a day, and always says the year.
+  expect(dateName("2026-01")).toBe("January 2026");
+  expect(dateName("2025-12", "short")).toBe("December 2025");
   jest.useRealTimers();
 });
 

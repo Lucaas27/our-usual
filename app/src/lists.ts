@@ -48,10 +48,13 @@ export type Reaction = keyof typeof reactions;
 export type SharedEntry = {
   id: string;
   personId: string;
-  /** In whole seconds since 1970, like every time here. */
+  /** In whole seconds since 1970, like every time here. Zero for someone outside a public list. */
   addedAt: number;
   place: Omit<SavedPlace, "id" | "createdAt">;
-  /** Missing for a place to try. Its note is there only if its author shares it. */
+  /**
+   * Missing for a place to try. Its note is there only if its author shares it. For someone outside a
+   * public list, `visitedOn` is only the month, such as 2026-12.
+   */
   visit?: Pick<SavedVisit, "visitedOn" | "score" | "wouldGoBack" | "dishes" | "photos" | "note">;
   /** In a visit of one's own: why people outside the list don't see its photos yet. */
   photosWait?: PhotosWait;
@@ -422,6 +425,12 @@ export async function readPublicPerson(personId: string) {
 }
 export type PublicPerson = Awaited<ReturnType<typeof readPublicPerson>>;
 
+/** The server gives the first of the month, for older apps. It is no day that anyone went. */
+const onlyMonth = (entry: SharedEntry): SharedEntry =>
+  entry.visit
+    ? { ...entry, visit: { ...entry.visit, visitedOn: entry.visit.visitedOn.slice(0, 7) } }
+    : entry;
+
 /** Everything that people who aren't in a public list may see of it. */
 export async function readPublicList(listId: string) {
   const entries: SharedEntry[] = [];
@@ -435,7 +444,7 @@ export async function readPublicList(listId: string) {
       more: boolean;
       asOf: number;
     };
-    entries.push(...page.entries.flatMap((entry) => entryFrom(entry) ?? []));
+    entries.push(...page.entries.flatMap((entry) => entryFrom(entry) ?? []).map(onlyMonth));
     const last = page.entries.at(-1);
     if (!page.more || !last) {
       const people = page.people.map((one) => ({ ...one, name: one.name ?? "Someone" }));
