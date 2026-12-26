@@ -6,6 +6,7 @@ import { KindPicture } from "./kind-picture";
 import { KindTitle } from "./kind-title";
 import { ListTicks } from "./list-ticks";
 import { actionsHeight, PlaceActions } from "./place-actions";
+import { SawThis } from "./saw-this";
 import { RimWithSeat, StatusBarOverPicture, usePastPicture } from "./rim";
 import { Text } from "./text";
 import { WantMark } from "./want-mark";
@@ -64,6 +65,7 @@ export function WantDetails({ want, onRemoved }: { want: Want; onRemoved: () => 
             On your want to try list
           </Text>
           {want.note ? <Text style={{ textAlign: "center" }}>{want.note}</Text> : null}
+          {want.link ? <SawThis link={want.link} /> : null}
           <ListTicks of="want" ticked={want.lists} onTick={tick} />
           <Pressable accessibilityRole="button" onPress={confirm} style={styles.remove}>
             <Text weight={600} colour={colours.muted}>

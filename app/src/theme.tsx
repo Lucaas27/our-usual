@@ -1,4 +1,13 @@
-import { createContext, type ReactNode, use, useCallback, useMemo, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { Appearance } from "react-native";
 import { readSetting, saveSetting } from "./settings";
 
 const dark = {
@@ -69,6 +78,8 @@ export function ThemeProvider({
     setLook(chosen);
     saveSetting("look", chosen);
   }, []);
+  // For what the phone draws over the app, such as a web page. It would follow the phone otherwise.
+  useEffect(() => Appearance.setColorScheme(look), [look]);
   const isDark = look === "dark";
   const theme = useMemo(
     () => ({ colours: isDark ? dark : light, isDark, look, setLook: chooseLook }),

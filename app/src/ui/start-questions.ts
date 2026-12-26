@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, type AlertButton } from "react-native";
 import { readAccount, refreshAccount, useProfile } from "../account";
 import { forgetDraft, readDraft, startOf } from "../draft";
+import { isOpeningShared, useSharedFromOtherApps } from "../from-other-apps";
 import { forgetLastError, takeLastError } from "../last-error";
 import { clearLeftoverPhotos } from "../photos";
 import { asksForRules } from "../rules";
@@ -10,12 +11,13 @@ import { useTheme } from "../theme";
 import { useIsTooOld } from "../version";
 import { suspensions } from "./suspension";
 
-// What opens by itself, mostly when the app starts. One at a time, so that nothing piles up, in this
+// What opens by itself, mostly when the app starts. Something shared from another app goes first, and
+// the rest wait until its screen has closed. They go one at a time, so that nothing piles up, in this
 // order: a version that is too old, the rules, a suspension, what went wrong last time, and the visit
 // that was being written.
 
 /** Someone is in the middle of something here, so the next one waits until they are done. */
-const busyScreens = /^\/(?:update|rules|name|sign-in|welcome|contact|log)$/;
+const busyScreens = /^\/(?:update|rules|name|sign-in|welcome|contact|log|want)$/;
 
 /** How long the last two wait for the server, which may have something that goes before them. */
 const patience = 2000;
@@ -46,6 +48,8 @@ export function StartQuestions() {
   const { isDark } = useTheme();
   const isTooOld = useIsTooOld();
   const answer = useFirstAnswer();
+  // Before the effect below, because someone is waiting for it.
+  useSharedFromOtherApps();
   const suspended = useProfile()?.suspended ?? undefined;
   /** What they were told already. After that, their profile says so. */
   const told = useRef(suspended);
@@ -83,7 +87,7 @@ export function StartQuestions() {
       done.tooOld = true;
       return open({ pathname: "/update" });
     }
-    if (busyScreens.test(path) || answer === "waiting") return;
+    if (busyScreens.test(path) || isOpeningShared() || answer === "waiting") return;
 
     if (answer === "heard" && !done.rules) {
       done.rules = true;

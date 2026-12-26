@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { usePathname } from "expo-router";
+import { type ReactNode, useEffect, useRef } from "react";
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "../theme";
@@ -8,6 +9,16 @@ type Props = { title: string; onClose: () => void; children: ReactNode; footer?:
 
 /** A panel that comes up from the bottom, over a dimmed screen. Tapping outside closes it. */
 export function Sheet(props: Props) {
+  const { onClose } = props;
+  const pathname = usePathname();
+  const under = useRef(pathname);
+  // Something shared from another app, or an invitation link, can open a screen while this is up.
+  // It would be hidden behind this.
+  useEffect(() => {
+    if (under.current === pathname) return;
+    under.current = pathname;
+    onClose();
+  }, [pathname, onClose]);
   return (
     <Modal transparent animationType="fade" onRequestClose={props.onClose}>
       <SafeAreaProvider>

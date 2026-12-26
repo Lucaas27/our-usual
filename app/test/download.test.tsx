@@ -39,8 +39,9 @@ const logSome = () => {
     photos: [photo("one"), photo("two")],
   });
   saveVisit({ place: { name: "A/B: Shed", kind: "Bakery" }, score: 4, visitedOn: "2026-01-03" });
-  saveWant({ name: "Test Pub", kind: "Pub or bar", note: "Pies" });
+  saveWant({ name: "Test Pub", kind: "Pub or bar", note: "Pies", link: pubPage });
 };
+const pubPage = "https://example.com/pub?a=1&b=2";
 const photoNames = () =>
   db.getAllSync<{ file: string }>("SELECT file FROM photos ORDER BY rowid").map(({ file }) => file);
 
@@ -132,7 +133,7 @@ it("makes one file with every visit, place to try and photo, without an account"
     },
     { visitedOn: "2026-01-03", score: 4 },
   ]);
-  expect(data.wants).toMatchObject([{ note: "Pies" }]);
+  expect(data.wants).toMatchObject([{ note: "Pies", link: pubPage }]);
   expect(data.places.map(({ name }: { name: string }) => name)).toEqual([
     "Test Café",
     "A/B: Shed",
@@ -150,6 +151,7 @@ it("makes one file with every visit, place to try and photo, without an account"
     "A/B: Shed",
     "Test Pub",
     "Pies",
+    '<a href="https://example.com/pub?a=1&amp;b=2">',
     'src="photos/2026-01-02%20Test%20Caf%C3%A9%201.jpg"',
   ]) {
     expect(page).toContain(text);
