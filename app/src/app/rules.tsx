@@ -25,7 +25,7 @@ const inShort = [
   "Be kind. No threats, bullying or hate.",
   "Nothing illegal, sexual or violent. No spam or made-up visits.",
   "Share only your own words and photos, and nobody’s private details.",
-  "We look at every report as soon as possible. We remove what breaks the terms, and can ban whoever posted it.",
+  "We look at every report within 3 to 5 business days. We remove what breaks the terms, and can ban whoever posted it.",
 ];
 
 /**

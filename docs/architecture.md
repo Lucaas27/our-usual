@@ -194,6 +194,8 @@ See `docs/adr/2026-12-25-a-download-is-a-copy-to-keep.md`.
 
 ## Privacy
 
+Help and safety is `server/src/help-page.ts`, at `/help`. It names buttons and says what they do, so change it with them.
+
 The privacy policy is `server/src/privacy-page.ts`, at `/privacy` on the server. The app's Settings open it over the app, as `openPage` in `app/src/link.ts` does for every web page. Its sentences are promises, so when what is kept, shared or logged changes, change the page in the same pull request. [Privacy promises](privacy-promises.md) says what each one rests on.
 
 - With an account, notes and the names of who was there are stored on the server too. Only that person can read them.
@@ -267,6 +269,6 @@ They are far above what anyone does by hand, and stop one person or script from 
 | Messages from Contact us | 3 a minute from one internet address, and 20 in all. What the first turns down doesn't count for the second. |
 | Codes for signing in | 10 a minute from one internet address |
 | Files of UK places | 300 a minute from one internet address. A move of the map asks for up to nine |
-| `/health`, `/join`, `/privacy`, `/terms`, `/rules` and the file that links the app to our address | 60 a minute each from one internet address |
+| `/health`, `/join`, `/privacy`, `/help`, `/terms`, `/rules` and the file that links the app to our address | 60 a minute each from one internet address |
 
 A whole IPv6 network, a /64, counts as one internet address. The server reads the address to count and never logs or saves it. Cloudflare counts in each of its locations separately, and only roughly. We tried it on the test server: a steady stream over one connection was held back, but hundreds of requests over new connections all got through. So these slow a careless script down, and don't stop a determined one.

@@ -52,11 +52,14 @@ it("refuses a flood of map requests, while everyone else carries on", async () =
 	expect((await ask("/places/current", "192.0.2.2")).status).toBe(200);
 });
 
-it.each(["/health", "/join", "/privacy"])("limits how often one address opens %s", async (path) => {
-	const all = await statuses(130, () => ask(path, "192.0.2.3"));
-	expect(all.slice(0, 60)).toEqual(Array(60).fill(200));
-	expect(all).toContain(429);
-});
+it.each(["/health", "/join", "/privacy", "/help"])(
+	"limits how often one address opens %s",
+	async (path) => {
+		const all = await statuses(130, () => ask(path, "192.0.2.3"));
+		expect(all.slice(0, 60)).toEqual(Array(60).fill(200));
+		expect(all).toContain(429);
+	},
+);
 
 it("asks nothing of the database or the files once /health is refused, and never says ok", async () => {
 	vi.spyOn(env.PAGE_LIMIT, "limit").mockResolvedValue(refused);

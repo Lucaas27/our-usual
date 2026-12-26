@@ -9,6 +9,9 @@ import { readSetting, saveSetting } from "./settings";
 /** The whole rules, as a web page that opens over the app. */
 export const rulesAddress = `${serverAddress}/terms`;
 
+/** How to report, block and stop sharing, and who to call. */
+export const helpAddress = `${serverAddress}/help`;
+
 /** Who is asked about which rules, if there are any left to accept. */
 const question = () => {
   const { id, rules } = readAccount()?.profile ?? {};

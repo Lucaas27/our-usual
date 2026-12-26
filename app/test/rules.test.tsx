@@ -242,6 +242,12 @@ it("opens the whole rules from Settings without an account", async () => {
   expect(openBrowserAsync).toHaveBeenCalledWith(`${serverAddress}/terms`, expect.anything());
 });
 
+it("opens help and safety from Settings without an account", async () => {
+  await go("/settings");
+  await press("Help and safety");
+  expect(openBrowserAsync).toHaveBeenCalledWith(`${serverAddress}/help`, expect.anything());
+});
+
 it("opens what is left to accept from Settings, with a link to the whole rules", async () => {
   await signedIn();
   saveSetting("rules-asked", `alex ${version}`);

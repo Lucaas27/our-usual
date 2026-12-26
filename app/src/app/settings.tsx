@@ -6,7 +6,7 @@ import { confirmsWith, useProfile } from "../account";
 import { openPage } from "../link";
 import { type Status, useStatus } from "../outbox";
 import { countOf, useTotals } from "../places";
-import { rulesAddress } from "../rules";
+import { helpAddress, rulesAddress } from "../rules";
 import { readBlocked } from "../safety";
 import { serverAddress } from "../server";
 import { deleteEverything, isAllSaved, signOutAndClear } from "../sync";
@@ -131,6 +131,9 @@ export default function SettingsScreen() {
             <ChevronRight size={18} color={colours.muted} />
           </Row>
           <Row label="Privacy policy" onPress={() => void openPage(`${serverAddress}/privacy`)}>
+            <ChevronRight size={18} color={colours.muted} />
+          </Row>
+          <Row label="Help and safety" onPress={() => void openPage(helpAddress)}>
             <ChevronRight size={18} color={colours.muted} />
           </Row>
           <Row label="Map and data credits" onPress={() => router.push("/credits")}>

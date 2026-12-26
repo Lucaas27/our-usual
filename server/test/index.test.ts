@@ -72,7 +72,7 @@ it("logs nothing about an address that holds something private", async () => {
 	expect(log).toHaveBeenCalledOnce();
 });
 
-it.each(["/join", "/privacy", "/terms"])(
+it.each(["/join", "/privacy", "/terms", "/help"])(
 	"asks browsers to open %s only with encryption",
 	async (path) => {
 		const response = await app.request(path, { headers: { "CF-Connecting-IP": path } }, env);

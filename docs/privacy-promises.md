@@ -84,5 +84,6 @@ Read all of it before launch, and whenever a new company, a paid plan or a new k
 | Download the diary, with its photos, in Settings | `app/src/download.ts` |
 | Delete the account in Settings, or by writing to us | `app/src/app/settings.tsx`, and answering the inbox |
 | An answer within a month | Habit: look at the inbox every few days |
+| A complaint about privacy is confirmed within 30 days, looked into and answered | Habit: look at the inbox every few days, confirm each complaint on the day it is read, and write back with what was found |
 | People say that they are 13 or over, and we don't ask for an age | `app/src/app/rules.tsx`. The server keeps only that the Terms and Conditions were accepted |
 | We tell people in the app before a change that matters to them | Habit: nothing in the app does this by itself. Decide how each time the page changes |
